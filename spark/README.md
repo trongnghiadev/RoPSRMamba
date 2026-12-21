@@ -10,6 +10,7 @@
 | `queries/check_answers.py` | So kết quả với đáp án chuẩn `ref/query_answers.csv` và với MongoDB; sai là lỗi |
 | `queries/write_back.py` | Ghi `dup_summary` về `images`, chỉ ghi document thay đổi |
 | `jobs/bronze_local.py` | Bảng `local.bronze.raw_files` từ tệp gốc trong `data/raw/` (vai `landing/`), giữ nguyên giá trị như nguồn ghi |
+| `jobs/export_stats.py` | Bảng nhỏ cho báo cáo R (`work/stats/r/`): bệnh nhân, ảnh, nhãn trước/sau sửa, 22 cặp trùng giữa nguồn |
 | `repair/rules.yaml`, `repair/rules.py` | 12 quy tắc sửa dữ liệu (§6.12), mỗi quy tắc có `expect` làm data contract |
 | `repair/run.py` | Chạy quy tắc, ghi `local.dq.repairs` (trước/sau) và `local.silver.images_repaired`; bảng trước/sau ở `work/stats/repair_report.csv` |
 | `tests/` | Đọc MongoDB (số dòng = `countDocuments`, đẩy lọc, Int64, `labels.raw`); quy tắc sửa trên các ca thật đã biết |

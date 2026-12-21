@@ -1,0 +1,189 @@
+"""API cục bộ (đề tài §6.14, đề xuất website §9): kiểm quyền bằng effective_mask, cache Redis, rate limit.
+
+    uvicorn services.api.app.main:app --host 0.0.0.0 --port 8000
+
+Biến môi trường: MONGO_URI, MONGO_DB (mặc định rop_ops), REDIS_URL (bỏ trống = không cache),
+RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET.
+"""
+import json
+import os
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from bson.int64 import Int64
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel
+from pymongo import MongoClient
+
+from services.api.app import auth
+from services.api.app.cache import Cache
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+REG = json.load(open(os.path.join(ROOT, "seed", "permissions.json"), encoding="utf-8"))
+BIT = {p["name"]: 1 << p["bit"] for p in REG["permissions"]}
+ORG_GRANTABLE = int(REG["org_grantable"], 16)
+PERM_TTL, JOB_TTL_RUNNING, JOB_TTL_DONE, PRED_TTL, CASES_TTL, MODEL_TTL, DASH_TTL = 900, 10, 3600, 3600, 300, 300, 300
+
+
+@dataclass
+class User:
+    id: str
+    org_id: str
+    mask: int
+
+
+class PermChange(BaseModel):
+    grant_mask: int | None = None
+    deny_mask: int | None = None
+
+
+def jsonable(doc):
+    return json.loads(json.dumps(doc, default=lambda o: o.isoformat() if isinstance(o, datetime) else str(o)))
+
+
+def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None):
+    mongo_uri = mongo_uri or os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")
+    db = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)[mongo_db or os.environ.get("MONGO_DB", "rop_ops")]
+    cache = Cache(redis_url if redis_url is not None else os.environ.get("REDIS_URL", ""))
+    limit = rate_limit or int(os.environ.get("RATE_LIMIT_PER_MIN", "120"))
+    app = FastAPI(title="ROP API (prototype)")
+    app.state.db, app.state.cache, app.state.fills = db, cache, 0
+
+    def current_user(authorization: str = Header(None)):
+        p = auth.verify(authorization[7:]) if authorization and authorization.startswith("Bearer ") else None
+        if not p:
+            raise HTTPException(401, "invalid_token")
+        perm = cache.get_json(f"perm:{p['sub']}")
+        if perm is None:
+            u = db.users.find_one({"_id": p["sub"]}, {"effective_mask": 1, "perm_version": 1, "org_id": 1, "status": 1})
+            if not u:
+                raise HTTPException(401, "invalid_token")
+            perm = {"mask": int(u["effective_mask"]), "version": u["perm_version"], "org_id": u["org_id"], "status": u["status"]}
+            cache.set_json(f"perm:{p['sub']}", perm, PERM_TTL)
+        if perm["status"] != "active":
+            raise HTTPException(401, "user_disabled")
+        if perm["version"] != p["pv"]:
+            raise HTTPException(401, "perm_stale")      # quyền đã đổi sau khi cấp token → lấy token mới
+        return User(p["sub"], perm["org_id"], perm["mask"])
+
+    def guard(u, route, *names):
+        if not cache.allow(u.id, route, limit):
+            raise HTTPException(429, "rate_limited")
+        need = sum(BIT[n] for n in names)
+        if u.mask & need != need:
+            raise HTTPException(403, "missing_permission")
+
+    def same_org(u, org):
+        if org != u.org_id:
+            raise HTTPException(404, "not_found")     # 404, không 403: không lộ việc bản ghi tồn tại ở đơn vị khác
+
+    @app.get("/health")
+    def health():
+        db.command("ping")
+        return {"mongo": "ok", "redis": "ok" if cache._do(lambda r: r.ping(), False) else "unavailable"}
+
+    @app.get("/jobs/{job_id}")
+    def get_job(job_id: str, u: User = Depends(current_user)):
+        guard(u, "jobs", "RESULT_VIEW")
+        key = f"job:{job_id}:v1"
+        job = cache.get_json(key)
+        if job is None:
+            doc = db.jobs.find_one({"_id": job_id}, {"image_ids": 0})
+            if doc:
+                job = jsonable(doc)
+                cache.set_json(key, job, JOB_TTL_RUNNING if job["status"] in ("queued", "running") else JOB_TTL_DONE)
+        if not job:
+            raise HTTPException(404, "not_found")
+        same_org(u, job["org_id"])
+        return job
+
+    def active_model():
+        m = cache.get_json("model:active")
+        if m is None:
+            m = db.models.find_one({"status": "active"}, {"_id": 1})["_id"]
+            cache.set_json("model:active", m, MODEL_TTL)
+        return m
+
+    @app.get("/images/{image_id}/prediction")
+    def get_prediction(image_id: str, u: User = Depends(current_user)):
+        guard(u, "prediction", "RESULT_VIEW")
+        img = db.images.find_one({"_id": image_id}, {"org_id": 1})
+        if not img:
+            raise HTTPException(404, "not_found")
+        same_org(u, img["org_id"])
+        mv = active_model()
+        key = f"pred:{u.org_id}:{image_id}:{mv}"
+        pred = cache.get_json(key)
+        if pred is None:
+            doc = db.predictions.find_one({"image_id": image_id, "model_version": mv})
+            if not doc:
+                raise HTTPException(404, "no_prediction")
+            pred = jsonable(doc)
+            cache.set_json(key, pred, PRED_TTL)
+        return pred
+
+    @app.get("/orgs/{org}/cases")
+    def list_cases(org: str, u: User = Depends(current_user)):
+        guard(u, "cases", "CASE_READ")
+        same_org(u, org)
+        key = f"cases:{org}:p1:v{cache.version(f'cases_ver:{org}')}"
+        page = cache.get_json(key)
+        if page is None:
+            page = jsonable(list(db.cases.find({"org_id": org}, {"case_code": 1, "exam_date": 1, "n_images": 1, "has_rop": 1,
+                                                                  "max_stage": 1, "device": 1})
+                                 .sort([("exam_date", -1), ("_id", 1)]).limit(20)))
+            cache.set_json(key, page, CASES_TTL)
+        return page
+
+    @app.get("/orgs/{org}/dashboard")
+    def dashboard(org: str, u: User = Depends(current_user)):
+        guard(u, "dashboard", "ORG_STATS_VIEW")
+        same_org(u, org)
+
+        def compute():
+            app.state.fills += 1
+            st = {d["_id"]: d["n"] for d in db.images.aggregate([{"$match": {"org_id": org}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
+            js = {d["_id"]: d["n"] for d in db.jobs.aggregate([{"$match": {"org_id": org}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
+            return {"cases": db.cases.count_documents({"org_id": org}), "cases_with_rop": db.cases.count_documents({"org_id": org, "has_rop": True}),
+                    "images_by_status": st, "jobs_by_status": js}
+        data, how = cache.get_or_fill(f"dash:org_summary:{org}", DASH_TTL, compute)
+        return {"data": data, "cache": how}
+
+    @app.post("/orgs/{org}/users/{uid}/permissions")
+    def change_permissions(org: str, uid: str, body: PermChange, u: User = Depends(current_user)):
+        guard(u, "permissions", "ORG_USER_MANAGE")
+        same_org(u, org)
+        t = db.users.find_one({"_id": uid, "org_id": org})
+        if not t:
+            raise HTTPException(404, "not_found")
+        if uid == u.id:
+            raise HTTPException(403, "self_change")
+        grant = int(t["grant_mask"]) if body.grant_mask is None else body.grant_mask
+        deny = int(t["deny_mask"]) if body.deny_mask is None else body.deny_mask
+        old = int(t["grant_mask"])
+        if grant < 0 or deny < 0 or (grant & ~old) & ~ORG_GRANTABLE or (grant ^ old) & ~ORG_GRANTABLE:
+            # bit ngoài ORG_GRANTABLE (vd. bit 23 do quản trị hệ thống cấp) không được thêm, cũng không được gỡ ở đây
+            raise HTTPException(403, "grant_outside_org_grantable")
+        if (grant & ~old) & ~u.mask:
+            raise HTTPException(403, "grant_bits_not_held")
+        role = 0
+        for r in db.roles.find({"_id": {"$in": t["roles"]}}, {"mask": 1}):
+            role |= int(r["mask"])
+        eff = ((role | grant) & ~deny) & int(db.organizations.find_one({"_id": org})["feature_mask"])
+        now = datetime.now(timezone.utc)
+        res = db.users.update_one({"_id": uid, "perm_version": t["perm_version"]},       # chặn hai lần sửa chen nhau
+                                  {"$set": {"grant_mask": Int64(grant), "deny_mask": Int64(deny), "effective_mask": Int64(eff),
+                                            "effective_mask_hex": "0x%X" % eff, "updated_at": now}, "$inc": {"perm_version": 1}})
+        if res.modified_count != 1:
+            raise HTTPException(409, "concurrent_change")
+        db.audit_logs.insert_one({"org_id": org, "actor_id": u.id, "action": "user.permission_change", "target": uid, "at": now,
+                                  "before": {"grant_mask": "0x%X" % int(t["grant_mask"]), "deny_mask": "0x%X" % int(t["deny_mask"]),
+                                             "effective_mask": "0x%X" % int(t["effective_mask"])},
+                                  "after": {"grant_mask": "0x%X" % grant, "deny_mask": "0x%X" % deny, "effective_mask": "0x%X" % eff}})
+        cache.delete(f"perm:{uid}")   # ghi MongoDB trước, rồi xóa key (không cập nhật key)
+        return {"user_id": uid, "effective_mask_hex": "0x%X" % eff, "perm_version": t["perm_version"] + 1}
+
+    return app
+
+
+app = create_app() if os.environ.get("ROP_API_AUTOSTART", "1") == "1" else None

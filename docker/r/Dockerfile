@@ -6,4 +6,5 @@ RUN set -eux; apt-get update; apt-get install -y --no-install-recommends curl ca
     curl -fsSL -o /tmp/q.deb "https://github.com/quarto-dev/quarto-cli/releases/download/v${QUARTO}/quarto-${QUARTO}-linux-amd64.deb"; \
     apt-get install -y /tmp/q.deb; rm /tmp/q.deb; rm -rf /var/lib/apt/lists/*
 
-RUN install2.r --error --skipinstalled arrow dplyr ggplot2 gtsummary knitr rmarkdown mongolite
+RUN install2.r --error --skipinstalled arrow dplyr tidyr ggplot2 gtsummary gt knitr rmarkdown mongolite \
+    rstatix lme4 irr boot broom.mixed

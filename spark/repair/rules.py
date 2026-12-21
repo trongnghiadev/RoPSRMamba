@@ -1,6 +1,5 @@
 """Cài đặt các quy tắc trong rules.yaml. Mỗi hàm nhận DataFrame làm việc `w` (một dòng/tệp) và trả về
 (w mới, DataFrame thay đổi [record_id, field, before, after], số đối tượng bị ảnh hưởng theo đơn vị của quy tắc)."""
-from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 CH = ["record_id", "field", "before", "after"]
