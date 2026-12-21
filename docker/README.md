@@ -26,6 +26,15 @@ docker compose -f docker/compose.yaml exec r quarto render docker/examples/hello
 
 Kết quả mong đợi: `1`, `PONG`, `Tất cả kiểm tra đạt.`, 5 bộ dữ liệu và `iceberg rows: 5`, tệp `work/quarto/hello.html`.
 
+Báo cáo R (A1–A5) và API (cần đã chạy `spark/repair/run.py` và `spark/jobs/export_stats.py`, xem `spark/README.md`):
+
+```powershell
+docker compose -f docker/compose.yaml exec r bash reports/render.sh
+docker compose -f docker/compose.yaml exec api python -m pytest services/api/tests -q -p no:cacheprovider
+```
+
+Kết quả mong đợi: `work/reports/rop_stats_local-<ngày>.html`; `16 passed` (tắt Redis bằng `docker compose -f docker/compose.yaml stop redis` thì các test cần Redis được bỏ qua, phần còn lại vẫn đạt).
+
 Trong Git Bash, đặt `MSYS_NO_PATHCONV=1` trước các lệnh có đường dẫn `/seed/...` để Git Bash không đổi thành đường dẫn Windows.
 
 ## Kết nối từ máy
@@ -34,6 +43,7 @@ Trong Git Bash, đặt `MSYS_NO_PATHCONV=1` trước các lệnh có đường d
 |---|---|
 | MongoDB | `mongodb://localhost:27017/?directConnection=true` |
 | Redis | `redis://localhost:6379` |
+| API | `http://localhost:8000/docs` (token: `docker compose -f docker/compose.yaml exec api python -m services.api.mint_token usr_bs_rop_vl`) |
 
 Chỉ mở trên `127.0.0.1`. Đổi cổng bằng biến `MONGO_PORT`, `REDIS_PORT` (xem `.env.example`).
 

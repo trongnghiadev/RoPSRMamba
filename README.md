@@ -34,7 +34,7 @@ spark/
   repair/          quy tắc sửa dữ liệu kèm test
 notebooks/         notebook truy vấn Q1–Q10
 ref/               đáp án chuẩn để kiểm độ đúng của truy vấn
-r/                 báo cáo thống kê Quarto A1–A8, thẻ sức khỏe
+reports/           báo cáo thống kê Quarto A1–A8 (R), thẻ sức khỏe
 colab/             notebook huấn luyện trên Colab
 web/               giao diện: upload, kết quả, dashboard, quản trị, thống kê chung, tìm ca, dòng thời gian
 infra/             AWS CDK
