@@ -83,7 +83,12 @@ def main(sims, seed):
                  .groupBy("source").count().toPandas())
     lab = (silver.groupBy("source", "label_raw")
            .agg(F.countDistinct("patient_raw").alias("patients"), F.count("*").alias("files")).toPandas())
+    # chất lượng tính trên ảnh dùng được sau sửa: images.parquet giữ trạng thái trước sửa của MongoDB nên bỏ
+    # các ảnh silver đã cách ly. Không nối theo ảnh dùng được vì ảnh có chữ in đè được thay bằng bản không chữ
+    # khi nạp (SHA256 trong MongoDB khác SHA256 tệp gốc)
+    bad = silver.where(F.col("status") != "ingested").select(F.col("sha256").alias("image_id")).distinct()
     qual = (spark.read.parquet("work/stats/r/images.parquet").where(F.col("status") == "ingested")
+            .join(bad, "image_id", "left_anti")
             .groupBy("source", F.coalesce("device", F.lit("(không rõ)")).alias("device"))
             .agg(F.count("*").alias("n"), F.expr("percentile(blur, 0.5)").alias("blur_med"),
                  F.expr("percentile(brightness, 0.5)").alias("bright_med")).toPandas())
@@ -159,6 +164,10 @@ def main(sims, seed):
     spark.stop()
 
 
+def pct(x):
+    return f"{100 * x:.1f}".replace(".", ",") + "%"
+
+
 def grade(df):
     """Mỗi nhóm một mức theo luật đơn giản, ghi kèm lý do (không gộp thành một điểm)."""
     out = []
@@ -189,10 +198,10 @@ def grade(df):
         leak = d[(d.group == "ro_ri") & d.metric.str.startswith("ảnh test")].value.iloc[0]
         noid_leak = d[(d.group == "ro_ri") & d.note.fillna("").str.contains("cận dưới")]
         if len(noid_leak):
-            out.append((s, "ro_ri", "chưa đánh giá được", f"{leak:.1%} là cận dưới (không có ID bệnh nhân)"))
+            out.append((s, "ro_ri", "chưa đánh giá được", f"{pct(leak)} là cận dưới (không có ID bệnh nhân)"))
         else:
             out.append((s, "ro_ri", "nghiêm trọng" if leak > 0.2 else "cần lưu ý" if leak > 0.05 else "tốt",
-                        f"{leak:.1%} ảnh test rò rỉ khi chia theo ảnh"))
+                        f"{pct(leak)} ảnh test rò rỉ khi chia theo ảnh"))
     return pd.DataFrame(out, columns=["source", "group", "grade", "why"])
 
 
