@@ -73,8 +73,10 @@ class Bench:
         self.host = {"cpus": psutil.cpu_count(), "mem_gb": round(psutil.virtual_memory().total / 2**30, 1),
                      "python": platform.python_version(), "machine": platform.machine()}
 
+    # peak_rss_mb tính cả JVM của Spark. JVM không trả bộ nhớ về hệ điều hành nên trong một tiến trình đo,
+    # con số này chỉ tăng: dùng làm mức trần, không dùng để so bộ nhớ giữa các cấu hình Spark.
     def measure(self, config, fn, repeats=5, warmup=1, **extra):
-        """fn() trả về dict tùy ý (vd. {"rows_out": n, "docs_read": m}); lưu kèm mỗi lần chạy."""
+        """fn() trả về dict tùy ý (vd. {"rows_out": n, "mongo_docs": m}); lưu kèm mỗi lần chạy."""
         for i in range(warmup + repeats):
             with PeakRSS() as mem:
                 t = time.perf_counter()
@@ -102,7 +104,7 @@ class Bench:
             q1, med, q3 = quartiles([r["seconds"] for r in rs])
             out.append({"config": cfg, "n": len(rs), "median_s": round(med, 3), "iqr_s": round(q3 - q1, 3),
                         "peak_rss_mb": max(r["peak_rss_mb"] for r in rs),
-                        **{k: rs[0][k] for k in rs[0] if k in ("rows_out", "docs_read", "check")}})
+                        **{k: rs[0][k] for k in rs[0] if k in ("rows_out", "mongo_docs", "check")}})
         return out
 
 

@@ -19,9 +19,9 @@ def session(app="rop-mongo"):
             .getOrCreate())
 
 
-def read(spark, coll, pipeline=None, schema=None):
+def read(spark, coll, pipeline=None, schema=None, db=DB):
     """Đọc một collection; `pipeline` được đẩy xuống MongoDB ($match/$project chạy phía máy chủ)."""
-    r = spark.read.format("mongodb").option("database", DB).option("collection", coll)
+    r = spark.read.format("mongodb").option("database", db).option("collection", coll)
     if pipeline:
         r = r.option("aggregation.pipeline", json.dumps(pipeline))
     if schema is not None:
