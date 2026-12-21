@@ -79,6 +79,19 @@ services:
     working_dir: /work
     command: ["sleep", "infinity"]
 
+  # CDK cho AWS (infra/). Chỉ synth/test trên máy; deploy cần khóa AWS của chủ tài khoản:
+  #   docker compose -f docker/compose.yaml run --rm infra cdk synth
+  infra:
+    build: ./infra
+    image: rop-infra:0.1
+    profiles: ["tools"]
+    environment:
+      CDK_DEFAULT_REGION: "ap-southeast-1"
+      HOME: "/tmp"
+    volumes: ["../:/work"]
+    working_dir: /work/infra
+    command: ["cdk", "synth", "--quiet"]
+
 volumes:
   mongo-data:
   redis-data:
