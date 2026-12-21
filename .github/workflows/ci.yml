@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Commit message, tệp cấm, bí mật
+        if: github.event_name == 'pull_request'
+        run: python -I .githooks/checks.py ci "origin/${{ github.base_ref }}"
+
+      - name: Checklist PR
+        if: github.event_name == 'pull_request'
+        run: python -I .githooks/checks.py pr-body "$GITHUB_EVENT_PATH"
+
+      - name: Quét bí mật (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lint Python (lỗi cú pháp, tên chưa định nghĩa)
+        run: |
+          pip install --quiet ruff
+          ruff check --select E9,F63,F7,F82 .
+
+      - name: Test
+        run: |
+          if [ -d tests ]; then
+            pip install --quiet pytest
+            [ -f requirements.txt ] && pip install --quiet -r requirements.txt
+            pytest -q
+          else
+            echo "Chưa có thư mục tests/"
+          fi
