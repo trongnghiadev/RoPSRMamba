@@ -13,7 +13,8 @@ RUN set -eux; cd /opt/spark/jars; \
       org/apache/iceberg/iceberg-spark-runtime-3.5_2.12/1.6.1/iceberg-spark-runtime-3.5_2.12-1.6.1.jar ; \
     do curl -fsSLO "$MAVEN/$j"; done
 
-RUN pip install --no-cache-dir pyarrow==17.0.0 pandas==2.2.3 pymongo==4.10.1
+RUN pip install --no-cache-dir pyarrow==17.0.0 pandas==2.2.3 pymongo==4.10.1 \
+    pytest==8.3.4 nbconvert==7.16.4 nbformat==5.10.4 ipykernel==6.29.5
 
 COPY spark-defaults.conf /opt/spark/conf/spark-defaults.conf
 ENV PATH="/opt/spark/bin:${PATH}" PYSPARK_PYTHON=python3
