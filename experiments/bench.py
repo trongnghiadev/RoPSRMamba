@@ -91,6 +91,13 @@ class Bench:
                                       note=self.note, at=datetime.now(timezone.utc)))
         return [r for r in self.rows if r["config"] == config]
 
+    def tag(self, config, **fields):
+        """Gắn thêm trường (vd. check) cho mọi lần chạy của một cấu hình, cả trong CSV lẫn pipeline_runs."""
+        for r in self.rows:
+            if r["config"] == config:
+                r.update(fields)
+        self.coll.update_many({"batch": self.batch, "config": config}, {"$set": fields})
+
     def summary(self, path=None):
         os.makedirs(OUT, exist_ok=True)
         path = path or f"{OUT}/{self.experiment}_{self.scale}.csv"

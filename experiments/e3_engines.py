@@ -5,6 +5,9 @@ Job = QC tổng hợp + Q2, trên ảnh dùng được (status = ingested):
   q2: theo nguồn × thiết bị × rop_binary: số ảnh, số ảnh đã điều trị, số ảnh plus
 Mọi engine đọc cùng tệp Parquet phẳng (tạo một lần, ngoài phần đo) và phải ra cùng kết quả (cột `check`).
 Pandas chạy một luồng; DuckDB, Polars và Spark (local[*]) dùng mọi nhân của container.
+SparkSession có sẵn suốt lần đo nên peak_rss_mb của mọi engine đều gồm JVM: không dùng cột này để so bộ nhớ.
+Polars cảnh báo fork khi Spark khởi chạy tiến trình con; tiến trình con chạy exec ngay (fork_exec), không chạy
+mã Polars nên không bị treo.
 Cần chạy trước: python3 -m experiments.make_scaled 1 10
 
     python3 -m experiments.e3_engines [1 10]
@@ -44,7 +47,7 @@ def make_flat(spark, s):
 def run_pandas(path):
     df = pd.read_parquet(glob.glob(path)[0])
     df = df[df.status == "ingested"]
-    qc = (df.groupby(["source", "device"]).agg(n=("blur", "size"), blur_med=("blur", "median"),
+    qc = (df.groupby(["source", "device"], dropna=False).agg(n=("blur", "size"), blur_med=("blur", "median"),
                                               bright_mean=("brightness", "mean"), bright_max=("brightness", "max"))
           .reset_index())
     d = df.assign(treated=df.treated.astype("boolean").fillna(False).astype(int),
@@ -121,8 +124,8 @@ def main(scales):
                 return {"rows_out": len(qc) + len(q2)}
             b.measure(name, job, threads=1 if name == "pandas" else os.cpu_count())
         ref = sigs["pandas"]
-        for r in b.rows:
-            r["check"] = "giống" if sigs[r["config"]] == ref else "KHÁC"
+        for name in engines:
+            b.tag(name, check="giống" if sigs[name] == ref else "KHÁC")
         print(f"\n== E3 {s}x")
         print_table(b.summary())
         bad = [k for k, v in sigs.items() if v != ref]

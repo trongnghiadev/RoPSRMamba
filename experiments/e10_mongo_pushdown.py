@@ -65,9 +65,8 @@ def main(scales):
             for kind in ("pushdown", "spark_filter", "parquet"):
                 b.measure(f"{q}:{kind}", lambda k=kind: run(k), query=q)
             same = len(set(sigs.values())) == 1
-            for r in b.rows:
-                if r["query"] == q:
-                    r["check"] = "giống" if same else "KHÁC"
+            for kind in ("pushdown", "spark_filter", "parquet"):
+                b.tag(f"{q}:{kind}", check="giống" if same else "KHÁC")
         print(f"\n== E10 {s}x ({total} document)")
         print_table(b.summary())
     spark.stop()
