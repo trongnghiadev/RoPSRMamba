@@ -30,10 +30,12 @@ Báo cáo R (A1–A5) và API (cần đã chạy `spark/repair/run.py` và `spar
 
 ```powershell
 docker compose -f docker/compose.yaml exec r bash reports/render.sh
+docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j11_health.py
+docker compose -f docker/compose.yaml exec r bash reports/render_health.sh
 docker compose -f docker/compose.yaml exec api python -m pytest services/api/tests -q -p no:cacheprovider
 ```
 
-Kết quả mong đợi: `work/reports/rop_stats_local-<ngày>.html`; `16 passed` (tắt Redis bằng `docker compose -f docker/compose.yaml stop redis` thì các test cần Redis được bỏ qua, phần còn lại vẫn đạt).
+Kết quả mong đợi: `work/reports/rop_stats_local-<ngày>.html` và 5 thẻ `work/reports/health_<bộ>_local-<ngày>.html`; `16 passed` (tắt Redis bằng `docker compose -f docker/compose.yaml stop redis` thì các test cần Redis được bỏ qua, phần còn lại vẫn đạt).
 
 Trong Git Bash, đặt `MSYS_NO_PATHCONV=1` trước các lệnh có đường dẫn `/seed/...` để Git Bash không đổi thành đường dẫn Windows.
 
