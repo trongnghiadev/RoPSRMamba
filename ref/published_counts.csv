@@ -24,5 +24,3 @@ farfum,patients,68,Abstract; Dataset,10.1038/s41597-024-03897-7,
 farfum,images_table1,3000,Table 1,10.1038/s41597-024-03897-7,Table 1 ghi 2085 ảnh bệnh + 915 ảnh không bệnh; khác 1533 ở Abstract
 hvdropdb,images_acquired,18850,Mục 4.1,10.1016/j.dib.2023.109839,10570 RetCam + 8280 Neo lúc thu thập; không phải số ảnh phát hành
 hvdropdb,patients_acquired,1100,Mục 4.1,10.1016/j.dib.2023.109839,không có ID bệnh nhân trong tệp phát hành
-hvdropdb,images_classification,,,10.1016/j.dib.2023.109839,bài báo không ghi số ảnh của phần phân loại
-rop_vl,images,,,10.6084/m9.figshare.30143461,chưa đọc được trang mô tả; điền sau
