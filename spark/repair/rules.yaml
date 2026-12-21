@@ -1,0 +1,53 @@
+# Quy tắc sửa dữ liệu (đề tài §6.12). Mỗi quy tắc: sửa (fix) khi biết giá trị đúng, đánh cờ (flag) khi nghi ngờ
+# nhưng vẫn dùng được, cách ly (quarantine) khi không biết giá trị đúng. Không đoán nhãn.
+# expect = data contract: số đối tượng bị ảnh hưởng phải đúng bằng số đã kiểm trong khảo sát.
+repair_version: rr-0.1
+rules:
+  - id: R01_label_conflict_exact_dup
+    action: quarantine
+    description: Ảnh trùng tuyệt đối (cùng SHA256, cùng nguồn) mang nhãn gốc khác nhau
+    expect: {count: 24, unit: ảnh}
+  - id: R02_cross_source_dup
+    action: quarantine
+    description: Ảnh trùng gần giữa Shenzhen và ROP-VL gộp chung dup_group; cặp khác nhãn bị cách ly cả hai bản
+    expect: {count: 22, unit: cặp}
+  - id: R03_undefined_label_dg13
+    action: quarantine
+    description: Mã chẩn đoán DG13 của Ostrava không có trong bảng mã
+    expect: {count: 114, unit: ảnh}
+  - id: R04_png_named_jpg
+    action: fix
+    description: Định dạng lấy theo magic bytes, không theo đuôi tệp (PNG mang đuôi .jpg)
+    expect: {count: 536, unit: tệp}
+  - id: R05_metadata_out_of_range
+    action: flag
+    description: Cân nặng < 300 g hoặc tuổi thai < 22 tuần (FARFUM), cân nặng 0 hoặc trống (Shenzhen) → null + cờ
+    expect: {count: 4, unit: bệnh nhân}
+  - id: R06_sex_mismatch
+    action: fix
+    description: Giới tính trong tên tệp khác bảng metadata (Ostrava) → lấy theo bảng, cờ source_inconsistency
+    expect: {count: 1, unit: lượt khám}
+  - id: R07_pma_from_table
+    action: fix
+    description: PMA trong tên tệp bị làm tròn → lấy giá trị có phần lẻ trong bảng (Ostrava)
+    expect: {count: 55, unit: lượt khám}
+  - id: R08_caption_overlay
+    action: fix
+    description: Ảnh máy D2/D3 có chữ in đè đặc trưng theo máy → dùng bản images_stack_without_captions
+    expect: {count: 3426, unit: tệp}
+  - id: R09_exif_identifiers
+    action: fix
+    description: EXIF chứa ngày khám, serial máy, GUID bệnh nhân → xóa EXIF khi ingest (không mã hóa lại ảnh)
+    expect: {count: 2507, unit: tệp}
+  - id: R10_neo_mask_not_binary
+    action: fix
+    description: Mask phân đoạn của máy Neo có 256 mức xám → ngưỡng hóa > 127
+    expect: {count: 150, unit: mask}
+  - id: R11_possible_twins
+    action: flag
+    description: Bệnh nhân trùng giới + tuổi thai + cân nặng (Ostrava) hoặc ngày sinh + cân nặng + tuổi thai (FARFUM) → chung nhóm khi chia tập
+    expect: {count: 19, unit: cặp}
+  - id: R12_no_patient_id
+    action: flag
+    description: HVDROPDB không có mã bệnh nhân → nhóm chia tập theo ảnh (gộp bản trùng tuyệt đối), không dùng làm test ngoài
+    expect: {count: 329, unit: ảnh}
