@@ -46,6 +46,8 @@ services:
       mongo: { condition: service_healthy }
     environment:
       MONGO_URI: "mongodb://mongo:27017/?directConnection=true"
+      PYTHONPATH: "/work:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip"
+      HOME: "/tmp"
     volumes:
       - ../:/work
       - spark-warehouse:/warehouse
