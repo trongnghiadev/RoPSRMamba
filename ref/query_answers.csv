@@ -1,0 +1,25 @@
+id,query,source,metric,value,method,checked_by,checked_on
+A01_ostrava,Q1,ostrava,files,6004,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A02_ostrava,Q1,ostrava,unique_images,5985,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A03_ostrava,Q1,ostrava,patients,188,đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc,tools/query_answers.py,2026-12-21
+A04_ostrava,Q4,ostrava,exact_dup_label_conflict_images,19,ảnh trùng SHA256 mang nhãn gốc khác nhau,tools/query_answers.py,2026-12-21
+A05_ostrava,Q1,ostrava,undefined_label_dg13_images,114,tên tệp chứa DG13,tools/query_answers.py,2026-12-21
+A01_shenzhen,Q1,shenzhen,files,1099,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A02_shenzhen,Q1,shenzhen,unique_images,1092,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A03_shenzhen,Q1,shenzhen,patients,483,đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc,tools/query_answers.py,2026-12-21
+A04_shenzhen,Q4,shenzhen,exact_dup_label_conflict_images,3,ảnh trùng SHA256 mang nhãn gốc khác nhau,tools/query_answers.py,2026-12-21
+A01_rop_vl,Q1,rop_vl,files,2020,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A02_rop_vl,Q1,rop_vl,unique_images,2019,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A03_rop_vl,Q1,rop_vl,patients,1116,đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc,tools/query_answers.py,2026-12-21
+A04_rop_vl,Q4,rop_vl,exact_dup_label_conflict_images,1,ảnh trùng SHA256 mang nhãn gốc khác nhau,tools/query_answers.py,2026-12-21
+A01_farfum,Q1,farfum,files,1533,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A02_farfum,Q1,farfum,unique_images,1533,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A03_farfum,Q1,farfum,patients,68,đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc,tools/query_answers.py,2026-12-21
+A04_farfum,Q4,farfum,exact_dup_label_conflict_images,0,ảnh trùng SHA256 mang nhãn gốc khác nhau,tools/query_answers.py,2026-12-21
+A01_hvdropdb,Q1,hvdropdb,files,485,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A02_hvdropdb,Q1,hvdropdb,unique_images,329,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
+A03_hvdropdb,Q1,hvdropdb,patients,,nguồn không có mã bệnh nhân,tools/query_answers.py,2026-12-21
+A04_hvdropdb,Q4,hvdropdb,exact_dup_label_conflict_images,1,ảnh trùng SHA256 mang nhãn gốc khác nhau,tools/query_answers.py,2026-12-21
+A02_all,Q1,all,unique_images,10958,hợp SHA256 của 5 nguồn,tools/query_answers.py,2026-12-21
+A06_cross,Q4,shenzhen|rop_vl,cross_source_near_dup_pairs,22,khảo sát: tương quan mạch máu vùng trung tâm (KHAO_SAT_BO_DU_LIEU_ROP.md),tools/query_answers.py,2026-12-21
+A07_cross,Q4,shenzhen|rop_vl,cross_source_pairs_label_differs,4,khảo sát: so nhãn gốc từng cặp,tools/query_answers.py,2026-12-21
