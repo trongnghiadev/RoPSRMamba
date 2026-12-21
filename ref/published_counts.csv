@@ -1,0 +1,28 @@
+source,metric,value,where,doi,note
+ostrava,images,6004,Abstract; Table 2,10.1038/s41597-024-03409-7,
+ostrava,patients,188,Abstract; Table 2,10.1038/s41597-024-03409-7,
+ostrava,cases,484,Table 2 (cột Cases),10.1038/s41597-024-03409-7,
+ostrava,patients_female,96,Methods,10.1038/s41597-024-03409-7,96 nữ + 94 nam = 190 khác 188 bệnh nhân ghi ở cùng câu
+ostrava,patients_male,94,Methods,10.1038/s41597-024-03409-7,
+ostrava,images_female,3081,Methods,10.1038/s41597-024-03409-7,
+ostrava,images_male,2923,Methods,10.1038/s41597-024-03409-7,
+ostrava,ga_mean_weeks,33,Methods,10.1038/s41597-024-03409-7,
+ostrava,bw_mean_g,2017,Methods,10.1038/s41597-024-03409-7,
+shenzhen,images,1099,Abstract; Table 1,10.1038/s41597-024-03362-5,
+shenzhen,patients,483,Abstract; Table 1,10.1038/s41597-024-03362-5,
+shenzhen,eyes,789,Table 1,10.1038/s41597-024-03362-5,
+shenzhen,images_normal,236,Table 1,10.1038/s41597-024-03362-5,
+shenzhen,images_stage1,94,Table 1,10.1038/s41597-024-03362-5,
+shenzhen,images_stage2,165,Table 1,10.1038/s41597-024-03362-5,
+shenzhen,images_stage3,261,Table 1,10.1038/s41597-024-03362-5,
+shenzhen,images_laser,343,Table 1,10.1038/s41597-024-03362-5,
+shenzhen,female_pct,36.44,Technical Validation,10.1038/s41597-024-03362-5,
+shenzhen,ga_mean_weeks,29.10,Technical Validation,10.1038/s41597-024-03362-5,
+shenzhen,bw_mean_g,1247,Technical Validation,10.1038/s41597-024-03362-5,
+farfum,images,1533,Abstract; Methods,10.1038/s41597-024-03897-7,
+farfum,patients,68,Abstract; Dataset,10.1038/s41597-024-03897-7,
+farfum,images_table1,3000,Table 1,10.1038/s41597-024-03897-7,Table 1 ghi 2085 ảnh bệnh + 915 ảnh không bệnh; khác 1533 ở Abstract
+hvdropdb,images_acquired,18850,Mục 4.1,10.1016/j.dib.2023.109839,10570 RetCam + 8280 Neo lúc thu thập; không phải số ảnh phát hành
+hvdropdb,patients_acquired,1100,Mục 4.1,10.1016/j.dib.2023.109839,không có ID bệnh nhân trong tệp phát hành
+hvdropdb,images_classification,,,10.1016/j.dib.2023.109839,bài báo không ghi số ảnh của phần phân loại
+rop_vl,images,,,10.6084/m9.figshare.30143461,chưa đọc được trang mô tả; điền sau
