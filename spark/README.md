@@ -9,13 +9,18 @@
 | `queries/run_all.py` | Chạy Q1–Q10, ghi Parquet vào `work/stats/`, in thời gian |
 | `queries/check_answers.py` | So kết quả với đáp án chuẩn `ref/query_answers.csv` và với MongoDB; sai là lỗi |
 | `queries/write_back.py` | Ghi `dup_summary` về `images`, chỉ ghi document thay đổi |
-| `tests/` | Số dòng đọc qua Spark = `countDocuments`, đẩy lọc, kiểu Int64, `labels.raw` dạng JSON |
+| `jobs/bronze_local.py` | Bảng `local.bronze.raw_files` từ tệp gốc trong `data/raw/` (vai `landing/`), giữ nguyên giá trị như nguồn ghi |
+| `repair/rules.yaml`, `repair/rules.py` | 12 quy tắc sửa dữ liệu (§6.12), mỗi quy tắc có `expect` làm data contract |
+| `repair/run.py` | Chạy quy tắc, ghi `local.dq.repairs` (trước/sau) và `local.silver.images_repaired`; bảng trước/sau ở `work/stats/repair_report.csv` |
+| `tests/` | Đọc MongoDB (số dòng = `countDocuments`, đẩy lọc, Int64, `labels.raw`); quy tắc sửa trên các ca thật đã biết |
 | `../notebooks/pyspark_mongo_queries.ipynb` | Notebook chạy Q1–Q10 và kiểm đáp án |
 
 ```powershell
 docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/run_all.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/check_answers.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/write_back.py
+docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/bronze_local.py
+docker compose -f docker/compose.yaml exec spark spark-submit spark/repair/run.py
 docker compose -f docker/compose.yaml exec spark python3 -m pytest spark/tests -q -p no:cacheprovider
 docker compose -f docker/compose.yaml exec spark jupyter nbconvert --to notebook --execute --inplace notebooks/pyspark_mongo_queries.ipynb
 ```
@@ -29,3 +34,26 @@ python -I tools/query_answers.py .
 ```
 
 Ghi chú: đếm bệnh nhân/ca chỉ theo `images.patient_key` sẽ thiếu bệnh nhân có toàn bộ ảnh trùng tuyệt đối với ảnh của người khác (Shenzhen: 482 thay vì 483). Q1 đếm cả các bản trùng đã gộp trong `also_seen_at`.
+
+## Sửa dữ liệu
+
+Không sửa bronze; mỗi quy tắc chỉ đổi cột ở silver và ghi từng thay đổi vào `dq.repairs` (`run_id`, `repair_version`, quy tắc, bản ghi, trường, trước, sau). Ba cách xử lý: sửa khi biết giá trị đúng, đánh cờ khi nghi ngờ, cách ly (`status = excluded` kèm lý do) khi không biết. Không quy tắc nào đổi nhãn.
+
+Kết quả chạy trên prototype (rr-0.1, 12/12 khớp data contract, 9.818 dòng thay đổi):
+
+| Quy tắc | Cách xử lý | Bị ảnh hưởng | Ảnh được dùng trước → sau |
+|---|---|---:|---|
+| R01 ảnh trùng tuyệt đối khác nhãn | cách ly | 24 ảnh | 10.958 → 10.934 |
+| R02 trùng giữa Shenzhen và ROP-VL | gộp `dup_group`; cặp khác nhãn cách ly | 22 cặp (4 khác nhãn) | 10.934 → 10.926 |
+| R03 mã DG13 | cách ly | 114 ảnh | 10.926 → 10.812 |
+| R04 PNG mang đuôi `.jpg` | sửa định dạng | 536 tệp | |
+| R05 metadata ngoài khoảng | `null` + cờ | 4 bệnh nhân | |
+| R06 giới tính lệch | lấy theo bảng + cờ | 1 lượt khám | |
+| R07 PMA làm tròn | lấy theo bảng | 55 lượt khám | |
+| R08 chữ in đè (D2/D3) | dùng bản không chữ | 3.426 tệp | |
+| R09 EXIF có định danh | xóa EXIF | 2.507 tệp | |
+| R10 mask Neo 256 mức | ngưỡng > 127 | 150 mask | |
+| R11 có thể sinh đôi | chung nhóm chia tập + cờ | 19 cặp (Ostrava 14, FARFUM 5) | |
+| R12 không có mã bệnh nhân | nhóm theo ảnh + cờ | 329 ảnh | |
+
+`--rules none` chạy 0 quy tắc, cho 0 thay đổi.

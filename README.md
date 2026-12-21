@@ -31,7 +31,7 @@ spark/
   common/          đọc/ghi MongoDB từ PySpark, schema
   jobs/            J1–J11: đồng bộ, QC, khử trùng, hợp nhất nhãn, chia tập, phiên bản dữ liệu
   queries/         truy vấn Q1–Q10 trên MongoDB và Iceberg
-  repair_rules/    quy tắc sửa dữ liệu kèm test
+  repair/          quy tắc sửa dữ liệu kèm test
 notebooks/         notebook truy vấn Q1–Q10
 ref/               đáp án chuẩn để kiểm độ đúng của truy vấn
 r/                 báo cáo thống kê Quarto A1–A8, thẻ sức khỏe
