@@ -9,7 +9,7 @@ Cần Docker Desktop (Compose v2) và khoảng 8 GB RAM trống. Mọi lệnh ch
 ```powershell
 docker compose -f docker/compose.yaml up -d mongo redis
 docker compose -f docker/compose.yaml run --rm seed --drop
-docker compose -f docker/compose.yaml up -d --build spark r
+docker compose -f docker/compose.yaml up -d --build spark r api
 ```
 
 Bước 2 cần dump `seed/rop_ops/` (không có trong repo, xem `seed/README.md` để dựng lại).
@@ -55,14 +55,14 @@ Thứ tự: dựng dump (`seed/README.md`) → mục **Dựng từ đầu** ở 
 
 Đã chạy như vậy trên volume mới tinh (22/12/2026, image đã có sẵn): khoảng 9,5 phút, mọi bước đạt. Kết quả không phụ thuộc thời gian đo (dump, Q1–Q10, bảng sửa dữ liệu, bảng cho R, thẻ sức khỏe, đáp án E19) giống hệt lần chạy trước.
 
-Để chạy thử mà không đụng môi trường đang dùng, đặt tên project và cổng khác:
+Để chạy thử trên MongoDB, Redis và kho Iceberg mới mà vẫn giữ môi trường đang dùng, đặt tên project và cổng khác. Spark, R và API vẫn ghi chung thư mục `work/` của repo, nên chuyển `work/` sang chỗ khác trước (lần chạy trên đã làm vậy để so kết quả); image dùng tag cố định nên `--build` dựng lại cả image của môi trường đang dùng.
 
 ```powershell
 $env:MONGO_PORT=27117; $env:REDIS_PORT=6479; $env:API_PORT=8100
 docker compose -p rop-fresh -f docker/compose.yaml up -d mongo redis
 ```
 
-rồi thêm `-p rop-fresh` vào mọi lệnh sau; xong thì `docker compose -p rop-fresh -f docker/compose.yaml down -v`.
+rồi thêm `-p rop-fresh` vào mọi lệnh sau; xong thì `docker compose -p rop-fresh -f docker/compose.yaml down -v` và `Remove-Item Env:MONGO_PORT,Env:REDIS_PORT,Env:API_PORT` để các lệnh sau trong cùng phiên quay về cổng mặc định.
 
 ## Xóa sạch
 
