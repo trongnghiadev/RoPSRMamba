@@ -15,37 +15,37 @@ docker compose -f docker/compose.yaml exec spark python3 -m experiments.e19_loca
 
 ## Kết quả trên prototype (22/12/2026)
 
-Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí mạng). Thời gian là trung vị 5 lần, giây.
+Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí mạng). Thời gian là trung vị 5 lần, giây; bộ nhớ đỉnh trong CSV gồm cả JVM của Spark ở mọi cấu hình nên không dùng để so bộ nhớ. Số dưới đây lấy từ các batch ghi trong `pipeline_runs` (cột `batch`). Chạy lại toàn bộ cho trung vị lệch tới khoảng 30% so với lần trước, nên chênh lệch dưới khoảng 0,1 s không nên diễn giải; thứ tự các engine ở E3 và kết quả đúng/sai ở E19 không đổi giữa các lần chạy.
 
-**E10 — truy vấn MongoDB bằng PySpark** (1× = 10.958 document, 10× = 109.580)
+**E10 — truy vấn MongoDB bằng PySpark** (1× = 10.958 document, batch `E10-20261221T182313-a32d4a`; 10× = 109.580, batch `E10-20261221T182341-475f9c`)
 
 | Truy vấn | Cỡ | Đẩy `$match/$project` xuống Mongo | Lọc trong Spark | Parquet đã đồng bộ | Document kéo về (đẩy xuống / lọc trong Spark) |
 |---|---|---|---|---|---|
-| ảnh dùng được của 2 nguồn, đếm theo nguồn | 1× | 0,354 | 0,316 | 0,405 | 3.107 / 10.958 |
-| | 10× | 0,179 | 0,209 | 0,351 | 31.070 / 109.580 |
-| ảnh dùng được theo nguồn × nhãn | 1× | 0,334 | 0,340 | 0,360 | 10.820 / 10.958 |
-| | 10× | 1,277 | 1,762 | 0,304 | 108.200 / 109.580 |
-| trung vị độ nét theo thiết bị | 1× | 0,357 | 0,240 | 0,372 | 7.713 / 10.958 |
-| | 10× | 1,048 | 1,079 | 0,348 | 77.130 / 109.580 |
+| ảnh dùng được của 2 nguồn, đếm theo nguồn | 1× | 0,341 | 0,259 | 0,470 | 3.107 / 10.958 |
+| | 10× | 0,206 | 0,237 | 0,379 | 31.070 / 109.580 |
+| ảnh dùng được theo nguồn × nhãn | 1× | 0,289 | 0,345 | 0,323 | 10.820 / 10.958 |
+| | 10× | 1,425 | 2,121 | 0,294 | 108.200 / 109.580 |
+| trung vị độ nét theo thiết bị | 1× | 0,268 | 0,333 | 0,341 | 7.713 / 10.958 |
+| | 10× | 0,989 | 1,205 | 0,518 | 77.130 / 109.580 |
 
-Ở 1× ba cách gần như bằng nhau (chi phí cố định của Spark lấn át). Ở 10×: đẩy xuống giảm số document và nhanh hơn lọc trong Spark khi bộ lọc chọn lọc hoặc phải kéo nhiều trường; đọc Parquet gần như không đổi theo cỡ (0,30–0,35 s) và nhanh hơn đọc Mongo 3–6 lần ở hai truy vấn quét gần hết collection.
+Ở 1× ba cách trong khoảng 0,26–0,47 s, không có cách nào hơn rõ (chi phí cố định của Spark lấn át). Truy vấn đầu ở 10× nhanh hơn ở 1× vì Spark và MongoDB đã "nóng" sau lượt 1×. Ở 10×, đẩy xuống nhanh hơn lọc trong Spark ở cả ba truy vấn, rõ nhất ở truy vấn theo nguồn × nhãn (1,43 so với 2,12 s); ở truy vấn độ nét các lần chạy chồng lên nhau (0,88–1,29 so với 1,02–1,25 s). Đọc Parquet đã đồng bộ nhanh hơn đẩy xuống Mongo 1,9–4,8 lần ở hai truy vấn quét gần hết collection; truy vấn chọn lọc (2 nguồn) thì đẩy xuống Mongo nhanh hơn Parquet.
 
-**E3 — cùng job (QC tổng hợp + Q2) trên 4 engine**
+**E3 — cùng job (QC tổng hợp + Q2) trên 4 engine** (batch `E3-20261221T182040-9f7e0e`, `E3-20261221T182055-dc8447`)
 
 | Engine | 1× | 10× |
 |---|---|---|
-| Pandas (1 luồng) | 0,030 | 0,100 |
-| DuckDB | 0,096 | 0,376 |
-| Polars | 0,028 | 0,038 |
-| Spark local[8] | 0,843 | 0,675 |
+| Pandas (1 luồng) | 0,058 | 0,107 |
+| DuckDB | 0,101 | 0,386 |
+| Polars | 0,038 | 0,043 |
+| Spark local[8] | 1,035 | 0,679 |
 
-Ở cỡ này Spark chậm nhất (chi phí lập lịch job), Polars nhanh nhất. Chưa thấy điểm Spark nhanh hơn một tiến trình; cần đo ở 50× và trên EMR Serverless.
+Ở cỡ này Spark chậm nhất (chi phí lập lịch job), Polars nhanh nhất; cả hai lần chạy đầy đủ cho cùng thứ tự. Chưa thấy điểm Spark nhanh hơn một tiến trình; cần đo ở 50× và trên EMR Serverless.
 
-**E19 — có và không có pipeline** (24 câu hỏi đếm có đáp án chuẩn, 1×)
+**E19 — có và không có pipeline** (24 câu hỏi đếm có đáp án chuẩn, 1×, batch `E19-20261221T181627-36a226`)
 
 | Cách | Số câu sai | Trung vị thời gian |
 |---|---|---|
-| (A) đọc thẳng tệp gốc bằng Pandas | 11/24 | 0,695 s |
-| (B) PySpark trên MongoDB đã nạp và sửa | 0/24 | 3,872 s |
+| (A) đọc thẳng tệp gốc bằng Pandas | 11/24 | 0,658 s |
+| (B) PySpark trên MongoDB đã nạp và sửa | 0/24 | 3,066 s |
 
-(A) sai mọi câu cần khử trùng hoặc đối chiếu: đếm 11.141 ảnh thay vì 10.958 (sai 1,7%), HVDROPDB 485 thay vì 329 (sai 47%), không thấy 24 ảnh trùng mâu thuẫn nhãn và 22 cặp trùng giữa Shenzhen và ROP-VL. (A) nhanh hơn ở 1×. Chi tiết từng câu: `work/stats/bench/E19_answers.csv`.
+(A) sai mọi câu cần khử trùng hoặc đối chiếu (5 trong 11 câu sai là các câu (A) không có cách nào trả lời nếu không băm hoặc so ảnh, nên được tính là 0): đếm 11.141 ảnh thay vì 10.958 (sai 1,7%), HVDROPDB 485 thay vì 329 (sai 47%), không thấy 24 ảnh trùng mâu thuẫn nhãn và 22 cặp trùng giữa Shenzhen và ROP-VL. (A) nhanh hơn ở 1×. Chi tiết từng câu: `work/stats/bench/E19_answers.csv`.
