@@ -49,6 +49,21 @@ Trong Git Bash, đặt `MSYS_NO_PATHCONV=1` trước các lệnh có đường d
 
 Chỉ mở trên `127.0.0.1`. Đổi cổng bằng biến `MONGO_PORT`, `REDIS_PORT` (xem `.env.example`).
 
+## Chạy lại toàn bộ từ đầu
+
+Thứ tự: dựng dump (`seed/README.md`) → mục **Dựng từ đầu** ở trên → các lệnh Spark trong `spark/README.md` theo thứ tự (truy vấn, ghi ngược, bronze, sửa dữ liệu, xuất bảng cho R, test) → báo cáo R, `j11_health`, thẻ sức khỏe, test API (mục **Kiểm tra**) → thí nghiệm (`experiments/README.md`).
+
+Đã chạy như vậy trên volume mới tinh (22/12/2026, image đã có sẵn): khoảng 9,5 phút, mọi bước đạt. Kết quả không phụ thuộc thời gian đo (dump, Q1–Q10, bảng sửa dữ liệu, bảng cho R, thẻ sức khỏe, đáp án E19) giống hệt lần chạy trước.
+
+Để chạy thử mà không đụng môi trường đang dùng, đặt tên project và cổng khác:
+
+```powershell
+$env:MONGO_PORT=27117; $env:REDIS_PORT=6479; $env:API_PORT=8100
+docker compose -p rop-fresh -f docker/compose.yaml up -d mongo redis
+```
+
+rồi thêm `-p rop-fresh` vào mọi lệnh sau; xong thì `docker compose -p rop-fresh -f docker/compose.yaml down -v`.
+
 ## Xóa sạch
 
 ```powershell
