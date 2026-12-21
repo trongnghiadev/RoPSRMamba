@@ -1,0 +1,504 @@
+{
+  "images": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "source",
+      "source_path",
+      "org_id",
+      "case_id",
+      "width",
+      "height",
+      "bytes",
+      "format",
+      "s3",
+      "labels",
+      "qc",
+      "license",
+      "status",
+      "updated_at"
+    ],
+    "properties": {
+      "_id": {
+        "bsonType": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "source": {
+        "enum": [
+          "ostrava",
+          "shenzhen",
+          "farfum",
+          "hvdropdb",
+          "rop_vl",
+          "upload"
+        ]
+      },
+      "eye": {
+        "enum": [
+          "OD",
+          "OS",
+          null
+        ]
+      },
+      "width": {
+        "bsonType": "int",
+        "minimum": 1
+      },
+      "height": {
+        "bsonType": "int",
+        "minimum": 1
+      },
+      "bytes": {
+        "bsonType": "int",
+        "minimum": 1,
+        "maximum": 26214400
+      },
+      "format": {
+        "enum": [
+          "jpeg",
+          "png",
+          "tiff"
+        ]
+      },
+      "s3": {
+        "bsonType": "object",
+        "required": [
+          "landing",
+          "bronze",
+          "thumb"
+        ]
+      },
+      "labels": {
+        "bsonType": "object",
+        "required": [
+          "raw",
+          "unified"
+        ],
+        "properties": {
+          "unified": {
+            "bsonType": "object",
+            "required": [
+              "rop_binary",
+              "rop_stage",
+              "plus_status",
+              "mapping_version"
+            ],
+            "properties": {
+              "rop_binary": {
+                "enum": [
+                  0,
+                  1,
+                  null
+                ]
+              },
+              "rop_stage": {
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  null
+                ]
+              },
+              "aggressive_rop": {
+                "bsonType": [
+                  "bool",
+                  "null"
+                ]
+              },
+              "plus_status": {
+                "enum": [
+                  "normal",
+                  "pre-plus",
+                  "plus",
+                  null
+                ]
+              },
+              "treated": {
+                "bsonType": [
+                  "bool",
+                  "null"
+                ]
+              },
+              "mapping_version": {
+                "bsonType": "string"
+              }
+            }
+          }
+        }
+      },
+      "qc": {
+        "bsonType": "object",
+        "required": [
+          "flags"
+        ],
+        "properties": {
+          "flags": {
+            "bsonType": "array",
+            "items": {
+              "bsonType": "string"
+            }
+          }
+        }
+      },
+      "dup_group": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "enum": [
+          "ingested",
+          "excluded",
+          "deleted"
+        ]
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "cases": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "org_id",
+      "case_code",
+      "source",
+      "exam_date",
+      "n_images",
+      "consent_research_use",
+      "simulated_fields",
+      "updated_at"
+    ],
+    "properties": {
+      "sex": {
+        "enum": [
+          "M",
+          "F",
+          null
+        ]
+      },
+      "ga_weeks": {
+        "bsonType": [
+          "number",
+          "null"
+        ],
+        "minimum": 20,
+        "maximum": 45
+      },
+      "birth_weight_g": {
+        "bsonType": [
+          "int",
+          "null"
+        ],
+        "minimum": 300,
+        "maximum": 6000
+      },
+      "pma_weeks": {
+        "bsonType": [
+          "number",
+          "null"
+        ]
+      },
+      "exam_date": {
+        "bsonType": "date"
+      },
+      "n_images": {
+        "bsonType": "int",
+        "minimum": 1
+      },
+      "consent_research_use": {
+        "bsonType": "bool"
+      },
+      "simulated_fields": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "string"
+        }
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "jobs": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "type",
+      "user_id",
+      "image_ids",
+      "model_version",
+      "status",
+      "progress",
+      "created_at",
+      "updated_at"
+    ],
+    "properties": {
+      "type": {
+        "enum": [
+          "infer",
+          "ingest",
+          "export"
+        ]
+      },
+      "image_ids": {
+        "bsonType": "array",
+        "minItems": 1
+      },
+      "status": {
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "progress": {
+        "bsonType": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "created_at": {
+        "bsonType": "date"
+      },
+      "finished_at": {
+        "bsonType": [
+          "date",
+          "null"
+        ]
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "predictions": {
+    "bsonType": "object",
+    "required": [
+      "image_id",
+      "job_id",
+      "model_version",
+      "data_version",
+      "probs",
+      "pred",
+      "confidence",
+      "updated_at"
+    ],
+    "properties": {
+      "probs": {
+        "bsonType": "object",
+        "required": [
+          "ensemble"
+        ],
+        "properties": {
+          "ensemble": {
+            "bsonType": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "pred": {
+        "enum": [
+          "rop",
+          "no_rop"
+        ]
+      },
+      "confidence": {
+        "bsonType": "number",
+        "minimum": 0.5,
+        "maximum": 1
+      },
+      "drift_score": {
+        "bsonType": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "models": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "onnx_sha256",
+      "data_version",
+      "metrics",
+      "status",
+      "uploaded_by",
+      "activated_by"
+    ],
+    "properties": {
+      "onnx_sha256": {
+        "bsonType": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "status": {
+        "enum": [
+          "candidate",
+          "active",
+          "retired"
+        ]
+      }
+    }
+  },
+  "users": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "email",
+      "roles",
+      "grant_mask",
+      "deny_mask",
+      "effective_mask",
+      "perm_version",
+      "status",
+      "updated_at"
+    ],
+    "properties": {
+      "org_id": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "email": {
+        "bsonType": "string",
+        "pattern": "^[^@\\s]+@[^@\\s]+$"
+      },
+      "roles": {
+        "bsonType": "array",
+        "minItems": 1,
+        "items": {
+          "enum": [
+            "technician",
+            "doctor",
+            "org_admin",
+            "sys_admin"
+          ]
+        }
+      },
+      "grant_mask": {
+        "bsonType": "long",
+        "minimum": 0
+      },
+      "deny_mask": {
+        "bsonType": "long",
+        "minimum": 0
+      },
+      "effective_mask": {
+        "bsonType": "long",
+        "minimum": 0
+      },
+      "effective_mask_hex": {
+        "bsonType": "string",
+        "pattern": "^0x[0-9A-F]+$"
+      },
+      "perm_version": {
+        "bsonType": "int",
+        "minimum": 1
+      },
+      "password_hash": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "enum": [
+          "invited",
+          "active",
+          "disabled"
+        ]
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "organizations": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "name",
+      "status",
+      "feature_mask",
+      "updated_at"
+    ],
+    "properties": {
+      "feature_mask": {
+        "bsonType": "long",
+        "minimum": 0
+      },
+      "status": {
+        "enum": [
+          "active",
+          "locked"
+        ]
+      },
+      "data_retention_days": {
+        "bsonType": "int",
+        "minimum": 1
+      }
+    }
+  },
+  "support_grants": {
+    "bsonType": "object",
+    "required": [
+      "org_id",
+      "user_id",
+      "mask",
+      "reason",
+      "granted_by",
+      "expires_at"
+    ],
+    "properties": {
+      "mask": {
+        "bsonType": "long",
+        "minimum": 0
+      },
+      "reason": {
+        "bsonType": "string",
+        "minLength": 5
+      },
+      "expires_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "audit_logs": {
+    "bsonType": "object",
+    "required": [
+      "actor_id",
+      "action",
+      "target",
+      "at"
+    ],
+    "properties": {
+      "org_id": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "action": {
+        "bsonType": "string",
+        "pattern": "^[a-z_]+\\.[a-z_]+$"
+      },
+      "at": {
+        "bsonType": "date"
+      }
+    }
+  }
+}
