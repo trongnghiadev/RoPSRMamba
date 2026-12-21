@@ -23,6 +23,7 @@ docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/chec
 docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/write_back.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/bronze_local.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/repair/run.py
+docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/export_stats.py
 docker compose -f docker/compose.yaml exec spark python3 -m pytest spark/tests -q -p no:cacheprovider
 docker compose -f docker/compose.yaml exec spark jupyter nbconvert --to notebook --execute --inplace notebooks/pyspark_mongo_queries.ipynb
 ```
