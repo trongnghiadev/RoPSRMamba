@@ -8,6 +8,7 @@ seed/rop_ops/
 
 # Thư mục làm việc tạm
 work/
+infra/cdk.out/
 
 # Bí mật
 .env

@@ -1,0 +1,31 @@
+"""CDK app: hạ tầng nền trên AWS (đề tài §6.2, §8, §9). Vùng cố định ap-southeast-1.
+
+    cdk synth                                   kiểm tra trên máy, không cần khóa AWS
+    cdk deploy --all -c alertEmail=<email>      cần khóa AWS; email chỉ truyền lúc deploy, không ghi vào repo
+    cdk destroy --all -c retainData=false       xóa cả bucket (mặc định bucket được giữ lại)
+"""
+import os
+
+import aws_cdk as cdk
+from cdk_nag import AwsSolutionsChecks
+
+from rop_infra.base import BaseStack
+from rop_infra.catalog import CatalogStack
+
+REGION = "ap-southeast-1"
+
+
+def build(app):
+    env = cdk.Environment(account=os.environ.get("CDK_DEFAULT_ACCOUNT"), region=REGION)
+    retain = str(app.node.try_get_context("retainData") or "true").lower() != "false"
+    base = BaseStack(app, "RopBase", env=env, alert_email=app.node.try_get_context("alertEmail"), retain_data=retain)
+    catalog = CatalogStack(app, "RopCatalog", env=env, bucket=base.bucket, workgroup_name=base.workgroup_name)
+    cdk.Tags.of(app).add("project", "rop-lake")
+    cdk.Validations.of(app).add_plugins(AwsSolutionsChecks(app))
+    return base, catalog
+
+
+if __name__ == "__main__":
+    app = cdk.App()
+    build(app)
+    app.synth()
