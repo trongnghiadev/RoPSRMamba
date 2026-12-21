@@ -8,6 +8,11 @@ from constructs import Construct
 from rop_infra.nag import ack
 
 # prefix ngoài models/: bản cũ (versioning) hết hạn sau 1 ngày
+# Budget EMR Serverless là trần tổng cho cả đề tài: một kỳ năm 12/2026–11/2027 phủ hết dự án (kết thúc 05/2027)
+EMR_BUDGET_START = "1796083200"  # 2026-12-01T00:00:00Z
+# Tên dịch vụ trong Cost Explorer; kiểm lại bằng `aws ce get-dimension-values --dimension SERVICE` sau lần
+# tính phí EMR đầu tiên (tên không khớp thì budget âm thầm ghi $0)
+EMR_SERVICE_NAMES = ["Amazon Elastic MapReduce", "Amazon EMR"]
 SHORT_VERSION_PREFIXES = ["landing/", "objects/", "warehouse/", "shards/", "outputs/", "athena-results/"]
 
 AUTO_STOP_CODE = '''
@@ -46,6 +51,8 @@ class BaseStack(Stack):
             s3.LifecycleRule(id="abort-multipart", abort_incomplete_multipart_upload_after=Duration.days(1)),
             s3.LifecycleRule(id="athena-results", prefix="athena-results/", expiration=Duration.days(7)),
             s3.LifecycleRule(id="colab-landing", prefix="landing/_colab/", expiration=Duration.days(30)),
+            # delete marker do các rule hết hạn ở trên sinh ra (bucket có versioning)
+            s3.LifecycleRule(id="delete-markers", expired_object_delete_marker=True),
             s3.LifecycleRule(id="models-old-versions", prefix="models/",
                              noncurrent_version_expiration=Duration.days(30)),
         ] + [s3.LifecycleRule(id="old-versions-" + p.strip("/").replace("_", "-"), prefix=p,
@@ -96,7 +103,8 @@ class BaseStack(Stack):
                                             notify("FORECASTED", 100)])
         budgets.CfnBudget(self, "EmrBudget", budget=budgets.CfnBudget.BudgetDataProperty(
             budget_name="rop-emr-serverless", budget_type="COST", time_unit="ANNUALLY",
-            cost_filters={"Service": ["Amazon EMR"]},
+            time_period=budgets.CfnBudget.TimePeriodProperty(start=EMR_BUDGET_START),
+            cost_filters={"Service": EMR_SERVICE_NAMES},
             budget_limit=budgets.CfnBudget.SpendProperty(amount=emr_usd, unit="USD")),
             notifications_with_subscribers=[notify("ACTUAL", 80), notify("ACTUAL", 100)])
 

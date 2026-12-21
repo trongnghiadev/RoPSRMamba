@@ -5,7 +5,7 @@ import re
 import aws_cdk as cdk
 import pytest
 from aws_cdk import aws_iam as iam
-from aws_cdk.assertions import Annotations, Match, Template
+from aws_cdk.assertions import Match, Template
 from cdk_nag import AwsSolutionsChecks
 
 import app as rop_app
@@ -39,6 +39,26 @@ def statements(t):
     for kind in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy"):
         for v in resources(t, kind).values():
             yield from v["Properties"]["PolicyDocument"]["Statement"]
+    for v in resources(t, "AWS::IAM::Role").values():
+        for p in v["Properties"].get("Policies", []):
+            yield from p["PolicyDocument"]["Statement"]
+
+
+def as_list(x):
+    return x if isinstance(x, list) else [x]
+
+
+def role_statements(t):
+    """{tên role: [statement]} cho các policy gắn vào role."""
+    out = {}
+    for v in resources(t, "AWS::IAM::Policy").values():
+        role = v["Properties"]["Roles"][0]["Ref"].split("Role")[0]
+        out.setdefault(role, []).extend(v["Properties"]["PolicyDocument"]["Statement"])
+    return out
+
+
+def actions_on(stmts, action):
+    return [r for s in stmts if action in as_list(s["Action"]) for r in map(flat, as_list(s["Resource"]))]
 
 
 def flat(x):
@@ -55,7 +75,7 @@ def flat(x):
         if "Fn::GetAtt" in x:
             return "<" + ".".join(x["Fn::GetAtt"]) + ">"
         if "Fn::ImportValue" in x:
-            return "<import>"
+            return "<import:" + x["Fn::ImportValue"] + ">"
     return json.dumps(x)
 
 
@@ -87,6 +107,9 @@ def test_lake_bucket(stacks):
     assert rules["abort-multipart"]["AbortIncompleteMultipartUpload"]["DaysAfterInitiation"] == 1
     assert rules["colab-landing"]["ExpirationInDays"] == 30
     assert rules["models-old-versions"]["NoncurrentVersionExpiration"]["NoncurrentDays"] == 30
+    assert rules["delete-markers"]["ExpiredObjectDeleteMarker"] is True
+    short = {r["Prefix"] for r in rules.values() if r.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays") == 1}
+    assert short == {"landing/", "objects/", "warehouse/", "shards/", "outputs/", "athena-results/"}
     # mọi bucket đều từ chối kết nối không TLS
     for v in resources(b, "AWS::S3::BucketPolicy").values():
         st = v["Properties"]["PolicyDocument"]["Statement"]
@@ -96,9 +119,13 @@ def test_lake_bucket(stacks):
     assert all("AccessControl" not in v["Properties"] for v in resources(b, "AWS::S3::Bucket").values())
 
 
-def test_destroy_only_when_asked():
+def test_destroy_only_when_asked(stacks):
+    _, b0, *_ = stacks
+    assert not [v for v in resources(b0).values() if v["Type"] == "Custom::S3AutoDeleteObjects"]
     _, b, *_ = synth(retainData="false")
     assert {v["DeletionPolicy"] for v in resources(b, "AWS::S3::Bucket").values()} == {"Delete"}
+    # bucket có versioning phải được dọn object trước khi xóa
+    assert len([v for v in resources(b).values() if v["Type"] == "Custom::S3AutoDeleteObjects"]) == 2
 
 
 def test_budgets(stacks):
@@ -108,8 +135,15 @@ def test_budgets(stacks):
     assert m["Budget"]["TimeUnit"] == "MONTHLY" and m["Budget"]["BudgetLimit"] == {"Amount": 10, "Unit": "USD"}
     got = sorted((n["Notification"]["NotificationType"], n["Notification"]["Threshold"]) for n in m["NotificationsWithSubscribers"])
     assert got == [("ACTUAL", 50), ("ACTUAL", 80), ("ACTUAL", 100), ("FORECASTED", 100)]
-    e = bud["rop-emr-serverless"]
-    assert e["Budget"]["BudgetLimit"]["Amount"] == 10 and e["Budget"]["CostFilters"] == {"Service": ["Amazon EMR"]}
+    e = bud["rop-emr-serverless"]["Budget"]
+    assert e["BudgetLimit"]["Amount"] == 10 and "Amazon Elastic MapReduce" in e["CostFilters"]["Service"]
+    # một kỳ duy nhất phủ hết dự án (12/2026–11/2027), không bị đặt lại giữa chừng
+    assert e["TimeUnit"] == "ANNUALLY" and e["TimePeriod"]["Start"] == "1796083200"
+    for p in bud.values():
+        assert {s["SubscriptionType"] for n in p["NotificationsWithSubscribers"] for s in n["Subscribers"]} == {"SNS"}
+    pol = list(resources(b, "AWS::SNS::TopicPolicy").values())[0]["Properties"]["PolicyDocument"]["Statement"]
+    pub = [s for s in pol if s["Effect"] == "Allow" and s.get("Principal", {}).get("Service") == "budgets.amazonaws.com"]
+    assert len(pub) == 1 and "aws:SourceAccount" in pub[0]["Condition"]["StringEquals"]
 
 
 def test_alert_email_only_from_context(stacks):
@@ -124,6 +158,10 @@ def test_athena_limit(stacks):
     _, b, *_ = stacks
     b.has_resource_properties("AWS::Athena::WorkGroup", {"Name": "rop", "WorkGroupConfiguration": Match.object_like({
         "BytesScannedCutoffPerQuery": GB, "EnforceWorkGroupConfiguration": True})})
+    wg = list(resources(b, "AWS::Athena::WorkGroup").values())[0]["Properties"]["WorkGroupConfiguration"]
+    rc = wg["ResultConfiguration"]
+    assert flat(rc["OutputLocation"]).endswith("/athena-results/")
+    assert rc["EncryptionConfiguration"] == {"EncryptionOption": "SSE_S3"}
 
 
 def test_auto_stop(stacks):
@@ -133,6 +171,8 @@ def test_auto_stop(stacks):
     stop = [s for s in st if s["Action"] == "ec2:StopInstances"][0]
     assert stop["Condition"] == {"StringEquals": {"aws:ResourceTag/auto-stop": "true"}}
     b.has_resource_properties("AWS::Logs::LogGroup", {"RetentionInDays": 14})
+    b.has_resource_properties("AWS::Lambda::Function", {"Runtime": "python3.14", "Handler": "index.handler"})
+    b.has_resource_properties("AWS::AccessAnalyzer::Analyzer", {"Type": "ACCOUNT"})
 
 
 def test_glue_databases(stacks):
@@ -143,42 +183,76 @@ def test_glue_databases(stacks):
     assert all(loc.endswith(f"/warehouse/{n}.db/") for n, loc in dbs.items())
 
 
+LAKE = r"<import:RopBase:ExportsOutputFnGetAttLake[0-9A-F]+Arn[0-9A-F]+>"
+ACC = r"arn:<AWS::Partition>:{svc}:<AWS::Region>:<AWS::AccountId>:"
+# mọi tài nguyên có dấu * phải khớp trọn một mẫu dưới đây, kèm đúng nhóm action được phép
+WILD = [
+    (re.compile(rf"^{LAKE}/(landing|objects|warehouse|shards|outputs|models|athena-results)/[a-z0-9=_/.-]*\*$"),
+     {"s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:DeleteObject"}),
+    (re.compile("^" + ACC.format(svc="ssm") + r"parameter/rop/[a-z]+/\*$"), {"ssm:GetParameter", "ssm:GetParameters"}),
+    (re.compile("^" + ACC.format(svc="logs") + r"log-group:/aws/lambda/rop-[a-z]+\*$"),
+     {"logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"}),
+    (re.compile("^" + ACC.format(svc="glue") + r"table/(bronze|silver|gold|ml|ops|dq)/\*$"),
+     {a for a in __import__("rop_infra.catalog", fromlist=["x"]).GLUE_READ + __import__("rop_infra.catalog", fromlist=["x"]).GLUE_WRITE}),
+    (re.compile("^" + ACC.format(svc="ec2") + r"instance/\*$"), {"ec2:StopInstances"}),
+    (re.compile(r"^\*$"), {"ec2:DescribeInstances"}),
+]
+
+
+def test_wildcard_patterns_are_anchored():
+    """Mẫu phải từ chối bucket khác, vùng/tài khoản bất kỳ và * ở giữa."""
+    lake = "<import:RopBase:ExportsOutputFnGetAttLake5F1B88EAArn65E67816>"
+    bad = ["arn:aws:s3:::*/landing/*", "arn:aws:s3:::other/models/*", lake + "/*", lake + "/landing/*/x",
+           "arn:aws:glue:*:*:table/gold/*", "x" + lake + "/landing/*"]
+    for r in bad:
+        assert not any(p.search(r) for p, _ in WILD), r
+    assert any(p.search(lake + "/landing/source=upload/*") for p, _ in WILD)
+
+
 def test_iam_least_privilege(stacks):
     _, b, c, *_ = stacks
-    allowed_wild = re.compile(r"(^\*$)|(/(landing|objects|warehouse|shards|outputs|models|athena-results)/[^*]*\*$)"
-                              r"|(:parameter/rop/[a-z]+/\*$)|(:log-group:/aws/lambda/rop-[a-z-]+\*$)"
-                              r"|(:table/(bronze|silver|gold|ml|ops|dq)/\*$)|(:instance/\*$)")
     for t in (b, c):
         for s in statements(t):
-            acts = s["Action"] if isinstance(s["Action"], list) else [s["Action"]]
-            assert all(not a.endswith("*") for a in acts), acts
-            res = s["Resource"] if isinstance(s["Resource"], list) else [s["Resource"]]
-            for r in map(flat, res):
+            assert s["Effect"] == "Allow"
+            acts = set(as_list(s["Action"]))
+            assert all("*" not in a for a in acts), acts
+            for r in map(flat, as_list(s["Resource"])):
                 if "*" in r:
-                    assert allowed_wild.search(r), r
-                    if r == "*":
-                        assert acts == ["ec2:DescribeInstances"], acts
+                    ok = [allowed for p, allowed in WILD if p.search(r)]
+                    assert ok and acts <= ok[0], (r, acts)
 
 
 def test_roles_only_reach_their_prefixes(stacks):
     _, _, c, *_ = stacks
-    by_role = {}
-    for k, v in resources(c, "AWS::IAM::Policy").items():
-        role = v["Properties"]["Roles"][0]["Ref"]
-        for s in v["Properties"]["PolicyDocument"]["Statement"]:
-            if "s3:PutObject" in s["Action"]:
-                res = s["Resource"] if isinstance(s["Resource"], list) else [s["Resource"]]
-                by_role.setdefault(role, set()).update(flat(r).split("/", 1)[1] for r in res)
-    writes = {k.split("Role")[0]: sorted(v) for k, v in by_role.items()}
-    assert writes == {
+    rs = role_statements(c)
+
+    def under(stmts, action):
+        return sorted(r.split("/", 1)[1] for r in actions_on(stmts, action))
+
+    assert {k: under(v, "s3:PutObject") for k, v in rs.items()} == {
         "Api": ["athena-results/*", "landing/source=upload/*"],
         "Inference": ["outputs/*"],
-        "Ingest": ["landing/*", "objects/bronze/*", "objects/thumbs/*"],
+        "Ingest": ["objects/bronze/*", "objects/thumbs/*"],
         "Spark": ["objects/silver/*", "shards/*", "warehouse/*"],
     }
-    # Glue: chỉ Spark được ghi; API chỉ đọc gold
-    glue_write = [s for s in statements(c) if any(a in ("glue:CreateTable", "glue:UpdateTable") for a in s["Action"])]
-    assert len(glue_write) == 1
+    # landing/ bất biến: chỉ đọc; chỉ Spark được xóa, và chỉ ở vùng nó ghi
+    assert {k: under(v, "s3:DeleteObject") for k, v in rs.items() if under(v, "s3:DeleteObject")} == {
+        "Spark": ["objects/silver/*", "shards/*", "warehouse/*"]}
+    assert under(rs["Ingest"], "s3:GetObject") == ["landing/*"]
+    # Athena cần GetBucketLocation trên bucket kết quả
+    assert [re.fullmatch(LAKE, r) is not None for r in actions_on(rs["Api"], "s3:GetBucketLocation")] == [True]
+    # Glue: chỉ Spark ghi; API chỉ đọc gold
+    writers = [k for k, v in rs.items() if actions_on(v, "glue:CreateTable")]
+    assert writers == ["Spark"]
+    assert all("/gold" in r or r.endswith(":catalog") for r in actions_on(rs["Api"], "glue:GetTable"))
+
+
+def test_spark_trust_is_scoped(stacks):
+    _, _, c, *_ = stacks
+    spark = [v for k, v in resources(c, "AWS::IAM::Role").items() if k.startswith("SparkRole")][0]
+    st = spark["Properties"]["AssumeRolePolicyDocument"]["Statement"][0]
+    assert st["Principal"] == {"Service": "emr-serverless.amazonaws.com"}
+    assert "aws:SourceAccount" in st["Condition"]["StringEquals"]
 
 
 def test_colab_user_without_keys(stacks):
@@ -194,12 +268,10 @@ def test_nothing_forbidden(stacks):
             assert not any(v["Type"].startswith(f) for f in FORBIDDEN), v["Type"]
 
 
-def test_nag_clean(stacks):
-    app, *_ = stacks
+def test_nag_clean():
+    """cdk-nag 3 chạy như validation plugin: còn vi phạm chưa ghi lý do thì synth ném lỗi."""
+    app, *_ = synth()
     app.synth()
-    for st in app.node.children:
-        if isinstance(st, cdk.Stack):
-            assert Annotations.from_stack(st).find_error("*", Match.string_like_regexp("AwsSolutions-.*")) == []
 
 
 def test_nag_actually_runs():

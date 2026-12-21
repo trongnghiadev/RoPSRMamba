@@ -28,12 +28,16 @@ class CatalogStack(Stack):
         self.roles = {}
 
         r = self.role("Ingest", lam, "ingest")
+        # landing/ bất biến: ingest chỉ đọc (ảnh vào landing/ qua presigned URL hoặc ropctl)
         self.s3_read(r, ["landing/"])
-        self.s3_write(r, ["landing/", "objects/bronze/", "objects/thumbs/"])
+        self.s3_write(r, ["objects/bronze/", "objects/thumbs/"])
 
-        r = self.role("Spark", iam.ServicePrincipal("emr-serverless.amazonaws.com"), "spark", lambda_logs=False)
+        emr = iam.ServicePrincipal("emr-serverless.amazonaws.com",
+                                   conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}})
+        r = self.role("Spark", emr, "spark", lambda_logs=False)
         self.s3_read(r, ["landing/", "objects/", "warehouse/"])
-        self.s3_write(r, ["warehouse/", "objects/silver/", "shards/"])
+        # ghi đè, commit qua _temporary, expire_snapshots/remove_orphan_files của Iceberg đều cần xóa
+        self.s3_write(r, ["warehouse/", "objects/silver/", "shards/"], delete=True)
         self.glue(r, DATABASES, write=True)
 
         r = self.role("Inference", lam, "inference", extra_ssm=["redis"])
@@ -45,6 +49,7 @@ class CatalogStack(Stack):
         self.s3_write(r, ["landing/source=upload/"])
         self.s3_read(r, ["athena-results/"])
         self.s3_write(r, ["athena-results/"])
+        r.add_to_policy(iam.PolicyStatement(actions=["s3:GetBucketLocation"], resources=[bucket.bucket_arn]))
         self.glue(r, ["gold"], write=False)
         r.add_to_policy(iam.PolicyStatement(
             actions=["athena:StartQueryExecution", "athena:GetQueryExecution", "athena:GetQueryResults",
@@ -74,14 +79,15 @@ class CatalogStack(Stack):
         self.roles[name] = r
         return r
 
-    def s3_statements(self, read=(), write=()):
+    def s3_statements(self, read=(), write=(), delete=False):
         b = self.bucket
         out = []
         if read:
             out.append(iam.PolicyStatement(actions=["s3:GetObject"], resources=[b.arn_for_objects(p + "*") for p in read]))
         if write:
-            out.append(iam.PolicyStatement(actions=["s3:PutObject", "s3:AbortMultipartUpload"],
-                                           resources=[b.arn_for_objects(p + "*") for p in write]))
+            out.append(iam.PolicyStatement(
+                actions=["s3:PutObject", "s3:AbortMultipartUpload"] + (["s3:DeleteObject"] if delete else []),
+                resources=[b.arn_for_objects(p + "*") for p in write]))
         prefixes = sorted({p + "*" for p in (*read, *write)})
         out.append(iam.PolicyStatement(actions=["s3:ListBucket"], resources=[b.bucket_arn],
                                        conditions={"StringLike": {"s3:prefix": prefixes}}))
@@ -91,8 +97,8 @@ class CatalogStack(Stack):
         for st in self.s3_statements(read=prefixes):
             role.add_to_policy(st)
 
-    def s3_write(self, role, prefixes):
-        for st in self.s3_statements(write=prefixes):
+    def s3_write(self, role, prefixes, delete=False):
+        for st in self.s3_statements(write=prefixes, delete=delete):
             role.add_to_policy(st)
 
     def glue(self, role, dbs, write):
