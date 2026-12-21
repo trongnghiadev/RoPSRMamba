@@ -28,7 +28,7 @@ Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí
 | trung vị độ nét theo thiết bị | 1× | 0,357 | 0,240 | 0,372 | 7.713 / 10.958 |
 | | 10× | 1,048 | 1,079 | 0,348 | 77.130 / 109.580 |
 
-Ở 1× ba cách gần như bằng nhau (chi phí cố định của Spark lấn át). Ở 10×: đẩy xuống giảm số document và nhanh hơn lọc trong Spark khi bộ lọc chọn lọc hoặc phải kéo nhiều trường; đọc Parquet gần như không đổi theo cỡ (0,30–0,35 s) và nhanh hơn đọc Mongo 3–4 lần ở hai truy vấn quét gần hết collection.
+Ở 1× ba cách gần như bằng nhau (chi phí cố định của Spark lấn át). Ở 10×: đẩy xuống giảm số document và nhanh hơn lọc trong Spark khi bộ lọc chọn lọc hoặc phải kéo nhiều trường; đọc Parquet gần như không đổi theo cỡ (0,30–0,35 s) và nhanh hơn đọc Mongo 3–6 lần ở hai truy vấn quét gần hết collection.
 
 **E3 — cùng job (QC tổng hợp + Q2) trên 4 engine**
 

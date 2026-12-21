@@ -708,6 +708,11 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | Khử trùng lặp | dHash/tương quan ảnh thu nhỏ cho rất nhiều cặp trùng giả giữa các ảnh đáy mắt; tương quan chi tiết mạch máu vùng trung tâm tách rõ cặp trùng (≥ 0,82) và không trùng (≤ 0,3) → cơ sở cho thiết kế `J4_dedup` và tập chuẩn của E2 |
 | Phân bố nhãn | Ostrava có 6.004 ảnh nhưng chỉ khoảng 30 bệnh nhân ROP; AP-ROP chỉ 1 bệnh nhân → số ảnh lớn không đồng nghĩa với đa dạng; ảnh hưởng tới A2, A6 và chia tập |
 | MongoDB | Dump mẫu 13 collection (≈ 24 MB, < 5% giới hạn M0) qua toàn bộ kiểm tra validator, tham chiếu chéo, phân quyền; chưa nạp vào máy chủ thật |
+| Prototype cục bộ (22/12/2026) | MongoDB → PySpark → R → API chạy trong Docker. Q1–Q10 đúng 34/34 mục so với `ref.query_answers`; 12/12 quy tắc sửa đúng data contract (10.958 → 10.812 ảnh dùng được); báo cáo R A1–A5; API 16/16 test, vẫn trả đúng khi tắt Redis |
+| E10 (cục bộ) | 10×: đẩy `$match/$project` xuống Mongo 1,28 s so với lọc trong Spark 1,76 s (truy vấn theo nguồn × nhãn); Parquet đã đồng bộ 0,30–0,35 s ở cả 1× và 10× (chi tiết `experiments/README.md`) |
+| E3 (cục bộ) | Job QC + Q2 ở 10×: Polars 0,038 s, Pandas 0,100 s, DuckDB 0,376 s, Spark 1 nút 0,675 s → ở cỡ dữ liệu này Spark chậm nhất; điểm hòa vốn cần đo ở 50× và EMR Serverless |
+| E19 (cục bộ) | 24 câu hỏi đếm: không pipeline sai 11/24 (ví dụ 11.141 thay vì 10.958 ảnh, HVDROPDB sai 47%, bỏ sót 22 cặp trùng giữa nguồn), có pipeline đúng 24/24; không pipeline nhanh hơn ở 1× (0,70 s so với 3,87 s) |
+| Thẻ sức khỏe (E15, phần rò rỉ) | Chia ngẫu nhiên theo ảnh 8:1:1, 100 lần: ảnh test có bệnh nhân nằm trong train ở Ostrava 100%, FARFUM 100%, Shenzhen 77,1% (CI95 70,2–85,3%), ROP-VL 66,1% (60,4–71,5%); HVDROPDB không có ID bệnh nhân nên không đánh giá được |
 
 #### 7.4.2. Kết quả cần đo (chưa chạy)
 
