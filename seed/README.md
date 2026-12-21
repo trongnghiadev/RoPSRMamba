@@ -11,18 +11,20 @@ Dữ liệu mẫu cho kho vận hành MongoDB của đề tài (`DE_TAI_HE_THONG
 | `datasets` | 5 | **Thật** | License, trích dẫn, số tệp / ảnh / bệnh nhân / ca khám thực đếm |
 | `images` | 10.958 | **Thật** | `_id` = SHA256 của tệp gốc; 11.141 tệp → 10.958 ảnh khác nhau (bản trùng tuyệt đối gộp vào `also_seen_at`) |
 | `cases` | 2.710 | Thật + giả lập | Một ca = một lượt khám của một bệnh nhân. Các trường giả lập liệt kê trong `simulated_fields` |
-| `permissions` | 23 | Thiết kế | Sổ đăng ký bit quyền (bit 0–22), sinh từ `seed/permissions.json` |
+| `permissions` | 24 | Thiết kế | Sổ đăng ký bit quyền (bit 0–23), sinh từ `seed/permissions.json` |
 | `roles` | 4 | Thiết kế | Mask vai trò: `technician 0xB7`, `doctor 0x1FF7`, `org_admin 0xE009`, `sys_admin 0x3F0000` |
-| `organizations` | 5 | Giả lập | Mỗi bộ dữ liệu là một "đơn vị demo"; có `feature_mask` (Int64) |
+| `organizations` | 5 | Giả lập | Mỗi bộ dữ liệu là một "đơn vị demo"; có `feature_mask` (Int64) và `share_aggregate` (đồng ý tham gia thống kê chung; `org_hvdropdb` không đồng ý) |
 | `users` | 18 | Giả lập | Có `roles`, `grant_mask`, `deny_mask`, `effective_mask` (Int64), `perm_version`. Email `@demo.invalid`, **không có mật khẩu** (`password_hash: null`) |
 | `support_grants` | 1 | Giả lập | Quyền hỗ trợ tạm thời cho quản trị hệ thống |
-| `audit_logs` | 34 | Giả lập | Mọi thay đổi quyền, kèm giá trị trước/sau dạng hex |
+| `audit_logs` | 36 | Giả lập | Mọi thay đổi quyền, kèm giá trị trước/sau dạng hex |
 | `jobs` | 2.695 | Giả lập | Mỗi ca một job suy luận trong 60 ngày gần nhất; khoảng 1% thất bại |
 | `predictions` | 10.750 | Giả lập | Xác suất của 4 mô hình + ensemble, Grad-CAM key, `drift_score`, `ood_flag` |
 | `models` | 2 | Giả lập | `0.0.9-sim` (retired), `0.1.0-sim` (active) |
 | `sync_state` | 5 | — | Watermark `null` (chưa đồng bộ sang lakehouse) |
+| `privacy_ledger` | 2 | Giả lập | Ngân sách ε theo người dùng và tháng (đề tài §6.15.3): `epsilon_budget` 2,0; tháng 11 dùng 0,7, tháng 12 dùng 1,0; mỗi truy vấn ghi mẫu, ε, các đơn vị được tính |
+| `image_vectors` | 10.958 | Giả lập | Một vector float32 512 chiều mỗi ảnh (BSON vector, subtype 9) cho tìm ca tương tự (§6.15.4). `backbone_version: sim-random-0`: ngẫu nhiên, ảnh cùng `dup_group` có vector gần nhau; thay bằng embedding thật ở tuần 9 |
 
-Tổng khoảng 24,3 MB JSON, nhỏ hơn nhiều so với giới hạn 512 MB của Atlas M0.
+Tổng khoảng 58 MB JSON (riêng `image_vectors` 34 MB), nhỏ hơn nhiều so với giới hạn 512 MB của Atlas M0.
 
 ## Phần thật
 
@@ -119,6 +121,7 @@ Ngoài ra có 2 quản trị hệ thống `usr_sysadmin` và `usr_sysadmin2` (`0
 | Đổi vai trò | `usr_ktv_ostrava` thành technician + doctor | `0x1FF7` |
 | Hỗ trợ tạm thời | `org_shenzhen` cấp cho `usr_sysadmin` mask `0x4000A1` (`SUPPORT_CASE_ACCESS` + chỉ đọc ca / ảnh / kết quả), hết hạn sau 7 ngày | TTL index tự xóa khi hết hạn |
 | Nguyên tắc hai người | Model do `usr_sysadmin2` tải lên (`MODEL_MANAGE`), `usr_sysadmin` kích hoạt (`MODEL_ACTIVATE`) | |
+| Thống kê chung (bit 23) | `usr_sysadmin` bật bit 23 trong `feature_mask` của `org_shenzhen`, rồi cấp `CROSS_ORG_AGGREGATE` cho `usr_bs_shenzhen` (audit `user.grant_system`, `usr_sysadmin2` duyệt). Bit 23 không thuộc `ORG_GRANTABLE` | `0x1FF7 → 0x801FF7` |
 
 **`check_seed.py` tính lại toàn bộ quyền.** Các kiểm tra:
 - **Sổ đăng ký bit:** bit liên tục, không dùng bit 63; mask vai trò khớp tài liệu.
@@ -185,7 +188,11 @@ python -I tools/check_seed.py .
 - `n_images` của ca khớp số ảnh.
 - Có đúng một model active; không có dự đoán trên ảnh đã loại.
 
-Đã thử với một bản bị làm hỏng có chủ đích: script bắt đủ 6/6 lỗi.
+- Bit 23 chỉ có qua `user.grant_system` của quản trị hệ thống, có người thứ hai duyệt; `privacy_ledger`: người dùng có bit 23, `epsilon_used` = tổng ε các truy vấn và không vượt ngân sách, chỉ tính đơn vị có `share_aggregate`; `image_vectors`: đúng một vector mỗi ảnh, đúng định dạng.
+
+Đã thử với một bản bị làm hỏng có chủ đích: script bắt đủ 6/6 lỗi. `--self-test` cài thêm 3 vi phạm (org_admin cấp bit 23, đơn vị không đồng ý bị tính vào, vượt ngân sách ε) và kiểm tra bắt đủ cả 3.
+
+Trên MongoDB, `check_server.js` còn thử: validator `privacy_ledger` có `$expr epsilon_used <= epsilon_budget` nên mọi ghi vượt ngân sách bị từ chối; trừ ngân sách có điều kiện (còn 1,0 thì yêu cầu 1,5 không khớp, 0,5 khớp); unique `user_id + month`.
 
 ## Câu truy vấn mẫu
 

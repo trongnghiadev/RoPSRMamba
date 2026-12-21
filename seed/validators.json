@@ -434,7 +434,8 @@
       "name",
       "status",
       "feature_mask",
-      "updated_at"
+      "updated_at",
+      "share_aggregate"
     ],
     "properties": {
       "feature_mask": {
@@ -450,6 +451,9 @@
       "data_retention_days": {
         "bsonType": "int",
         "minimum": 1
+      },
+      "share_aggregate": {
+        "bsonType": "bool"
       }
     }
   },
@@ -499,6 +503,124 @@
       "at": {
         "bsonType": "date"
       }
+    }
+  },
+  "privacy_ledger": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "user_id",
+      "org_id",
+      "month",
+      "epsilon_budget",
+      "epsilon_used",
+      "queries",
+      "updated_at"
+    ],
+    "properties": {
+      "month": {
+        "bsonType": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      },
+      "epsilon_budget": {
+        "bsonType": "double",
+        "minimum": 0,
+        "maximum": 10
+      },
+      "epsilon_used": {
+        "bsonType": "double",
+        "minimum": 0
+      },
+      "queries": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "required": [
+            "template",
+            "epsilon",
+            "orgs_included",
+            "at"
+          ],
+          "properties": {
+            "template": {
+              "enum": [
+                "rop_rate_by_ga_bw",
+                "stage_by_device",
+                "cases_by_month"
+              ]
+            },
+            "epsilon": {
+              "bsonType": "double",
+              "minimum": 0.1,
+              "maximum": 1
+            },
+            "orgs_included": {
+              "bsonType": "array",
+              "items": {
+                "bsonType": "string"
+              }
+            },
+            "k_min": {
+              "bsonType": "int",
+              "minimum": 5
+            },
+            "at": {
+              "bsonType": "date"
+            }
+          }
+        }
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "image_vectors": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "org_id",
+      "source",
+      "status",
+      "backbone_version",
+      "dim",
+      "vec",
+      "updated_at"
+    ],
+    "properties": {
+      "_id": {
+        "bsonType": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "status": {
+        "enum": [
+          "ingested",
+          "excluded"
+        ]
+      },
+      "dim": {
+        "bsonType": "int",
+        "enum": [
+          512
+        ]
+      },
+      "vec": {
+        "bsonType": "binData"
+      },
+      "backbone_version": {
+        "bsonType": "string"
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  },
+  "_expr": {
+    "privacy_ledger": {
+      "$lte": [
+        "$epsilon_used",
+        "$epsilon_budget"
+      ]
     }
   }
 }

@@ -6,13 +6,15 @@ const dir = (typeof SEED_DIR !== "undefined") ? SEED_DIR : ".";
 const V = JSON.parse(fs.readFileSync(path.join(dir, "validators.json"), "utf8"));
 const d = db.getSiblingDB("rop_ops");
 
-const ALL = ["datasets", "permissions", "roles", "organizations", "users", "support_grants", "audit_logs", "cases", "images", "jobs", "predictions", "models", "sync_state"];
+const ALL = ["datasets", "permissions", "roles", "organizations", "users", "support_grants", "audit_logs", "cases", "images", "jobs", "predictions", "models", "sync_state", "privacy_ledger", "image_vectors"];
+const EXPR = V._expr || {};  // ràng buộc giữa hai trường, thêm cạnh $jsonSchema (ví dụ epsilon_used <= epsilon_budget)
 if (typeof DROP !== "undefined" && DROP) {
   ALL.forEach(c => { if (d.getCollectionNames().includes(c)) { d.getCollection(c).drop(); print("dropped " + c); } });
 }
 const existing = d.getCollectionNames();
 ALL.forEach(c => {
-  const opts = V[c] ? { validator: { $jsonSchema: V[c] }, validationLevel: "strict", validationAction: "error" } : {};
+  const validator = V[c] ? Object.assign({ $jsonSchema: V[c] }, EXPR[c] ? { $expr: EXPR[c] } : {}) : null;
+  const opts = validator ? { validator: validator, validationLevel: "strict", validationAction: "error" } : {};
   if (!existing.includes(c)) { d.createCollection(c, opts); print("created " + c); }
   else if (V[c]) { d.runCommand(Object.assign({ collMod: c }, opts)); print("updated validator " + c); }
 });
@@ -41,4 +43,7 @@ d.predictions.createIndex({ image_id: 1, model_version: 1 }, { unique: true });
 d.predictions.createIndex({ updated_at: 1 });
 d.predictions.createIndex({ case_id: 1 });
 d.models.createIndex({ status: 1 });
+d.privacy_ledger.createIndex({ user_id: 1, month: 1 }, { unique: true });
+d.image_vectors.createIndex({ org_id: 1, status: 1 });
+d.image_vectors.createIndex({ dup_group: 1 }, { sparse: true });
 print("indexes ok");

@@ -17,7 +17,7 @@ mongosh $Uri --quiet --eval "var SEED_DIR='$seedJs', DROP=$dropJs" --file (Join-
 if ($LASTEXITCODE -ne 0) { throw "mongo-init.js failed" }
 
 # Thứ tự: danh mục trước, dữ liệu phụ thuộc sau
-$order = "datasets","permissions","roles","organizations","users","support_grants","audit_logs","cases","images","models","jobs","predictions","sync_state"
+$order = "datasets","permissions","roles","organizations","users","support_grants","audit_logs","cases","images","models","jobs","predictions","sync_state","privacy_ledger","image_vectors"
 foreach ($c in $order) {
   $f = Join-Path $dir "$c.ndjson"
   mongoimport --uri $Uri --db rop_ops --collection $c --file $f --mode upsert --upsertFields _id

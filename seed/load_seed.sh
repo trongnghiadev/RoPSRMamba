@@ -10,7 +10,7 @@ SEED="$(cd "$(dirname "$0")" && pwd)"
 mongosh "$URI" --quiet --eval "var SEED_DIR='$SEED', DROP=$DROP" --file "$SEED/mongo-init.js"
 
 # Danh mục trước, dữ liệu phụ thuộc sau
-for c in datasets permissions roles organizations users support_grants audit_logs cases images models jobs predictions sync_state; do
+for c in datasets permissions roles organizations users support_grants audit_logs cases images models jobs predictions sync_state privacy_ledger image_vectors; do
   mongoimport --uri "$URI" --db rop_ops --collection "$c" --file "$SEED/rop_ops/$c.ndjson" \
     --mode upsert --upsertFields _id --quiet
 done
