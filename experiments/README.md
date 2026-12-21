@@ -15,7 +15,7 @@ docker compose -f docker/compose.yaml exec spark python3 -m experiments.e19_loca
 
 ## Kết quả trên prototype (22/12/2026)
 
-Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí mạng). Thời gian là trung vị 5 lần, giây; bộ nhớ đỉnh trong CSV gồm cả JVM của Spark ở mọi cấu hình nên không dùng để so bộ nhớ. Số dưới đây lấy từ các batch ghi trong `pipeline_runs` (cột `batch`). Chạy lại toàn bộ cho trung vị lệch tới khoảng 30% so với lần trước, nên chênh lệch dưới khoảng 0,1 s không nên diễn giải; thứ tự các engine ở E3 và kết quả đúng/sai ở E19 không đổi giữa các lần chạy.
+Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí mạng). Thời gian là trung vị 5 lần, giây; bộ nhớ đỉnh trong CSV gồm cả JVM của Spark ở mọi cấu hình nên không dùng để so bộ nhớ. Số dưới đây lấy từ các batch ghi trong `pipeline_runs` (cột `batch`). Chạy lại toàn bộ cho trung vị lệch tới khoảng 50% so với lần trước (Pandas 1× gần gấp đôi nhưng chỉ chênh 0,03 s), nên chênh lệch dưới khoảng 0,1 s không nên diễn giải; thứ tự các engine ở E3 và kết quả đúng/sai ở E19 không đổi giữa các lần chạy.
 
 **E10 — truy vấn MongoDB bằng PySpark** (1× = 10.958 document, batch `E10-20261221T182313-a32d4a`; 10× = 109.580, batch `E10-20261221T182341-475f9c`)
 
