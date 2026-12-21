@@ -12,6 +12,32 @@ Hệ thống dữ liệu lớn trên AWS (Free Tier) cho ảnh đáy mắt bện
 | [KHAO_SAT_BO_DU_LIEU_ROP.md](KHAO_SAT_BO_DU_LIEU_ROP.md) | Khảo sát và kiểm tra 5 bộ dữ liệu ROP công khai |
 | [DE_XUAT_HE_THONG_WEBSITE.md](DE_XUAT_HE_THONG_WEBSITE.md) | Đề xuất website MVP (phân quyền nhị phân §9) |
 | [seed/README.md](seed/README.md) | Dump MongoDB mẫu `rop_ops`: cách dựng, nạp, kiểm tra |
+| [docker/README.md](docker/README.md) | Prototype cục bộ: MongoDB, Redis, Spark, R bằng Docker Compose |
+
+## Cấu trúc thư mục
+
+Mỗi khối của hệ thống có thư mục mã riêng; thư mục chưa có sẽ thêm dần theo kế hoạch.
+
+```text
+docker/            prototype cục bộ (compose, image Spark và R)
+seed/              dump MongoDB mẫu, validator, phân quyền, script nạp và kiểm tra
+tools/             dựng và kiểm tra dump
+services/
+  ingest/          thu nhận: Lambda kiểm tra ảnh, SHA256, xóa EXIF, ghi MongoDB
+  api/             API (FastAPI): xác thực, phân quyền, cache và khóa Redis, thống kê chung
+  inference/       suy luận ONNX, Grad-CAM
+  registry/        đăng ký mô hình
+spark/
+  jobs/            J1–J11: đồng bộ, QC, khử trùng, hợp nhất nhãn, chia tập, phiên bản dữ liệu
+  queries/         truy vấn Q1–Q10 trên MongoDB và Iceberg
+  repair_rules/    quy tắc sửa dữ liệu kèm test
+r/                 báo cáo thống kê Quarto A1–A8, thẻ sức khỏe
+colab/             notebook huấn luyện trên Colab
+web/               giao diện: upload, kết quả, dashboard, quản trị, thống kê chung, tìm ca, dòng thời gian
+infra/             AWS CDK
+experiments/       thí nghiệm E1–E19
+tests/             kiểm thử
+```
 
 ## Dữ liệu
 

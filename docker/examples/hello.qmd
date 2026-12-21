@@ -1,0 +1,14 @@
+---
+title: "Kiểm tra R + Quarto"
+format:
+  html:
+    embed-resources: true
+---
+
+```{r}
+library(arrow)
+library(dplyr)
+df <- read_parquet("/work/work/hello.parquet")
+df |> count(name)
+nrow(df)
+```
