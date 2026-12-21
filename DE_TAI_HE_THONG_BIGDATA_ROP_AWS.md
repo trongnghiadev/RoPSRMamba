@@ -4,7 +4,7 @@
 
 **Tên tiếng Anh:** A Serverless Lakehouse on AWS for Multi-Source Retinopathy of Prematurity Fundus Images: Ingestion, Distributed Processing, Data Versioning and Model Serving
 
-**Phiên bản 2.5 — 21/12/2026** (v2.5: thêm khóa phân tán bằng Redis có fencing token §6.14.1 và thí nghiệm E18; v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
+**Phiên bản 2.6 — 21/12/2026** (v2.6: thêm thí nghiệm E19 so sánh có/không pipeline về độ đúng và thời gian truy vấn, bộ đáp án chuẩn `ref.query_answers`, RQ11; v2.5: thêm khóa phân tán bằng Redis có fencing token §6.14.1 và thí nghiệm E18; v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
 
 > **Định hướng.** Trọng tâm là **kỹ thuật hệ thống dữ liệu lớn**: lakehouse trên S3 với bảng **Apache Iceberg**, xử lý phân tán bằng **Apache Spark** (một nút EC2 cho phát triển, **EMR Serverless** cho thí nghiệm mở rộng), điều phối bằng **Step Functions**, kiểm soát chất lượng và phiên bản dữ liệu, phục vụ mô hình **serverless**. Phần học sâu là một **khách hàng của lakehouse**: dùng các CNN có sẵn và ensemble, huấn luyện trên **Google Colab Pro (GPU T4)**.
 >
@@ -99,6 +99,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 - **RQ8 — Tốc độ:** kiến trúc serverless chịu được luồng ảnh từ nhiều đơn vị cùng lúc đến mức nào (thông lượng, độ trễ, chi phí), và phát hiện drift trực tuyến báo được sự cố đổi thiết bị sau bao nhiêu ảnh, với tỉ lệ báo nhầm bao nhiêu?
 - **RQ9 — Riêng tư:** khi ẩn ô nhỏ và thêm nhiễu differential privacy, thống kê chung giữa các đơn vị mất bao nhiêu độ chính xác ở từng mức ε?
 - **RQ10 — Đồng thời:** khóa phân tán trên một Redis serverless (kèm fencing token) giảm được bao nhiêu việc làm trùng và chi phí thừa khi tải đồng thời, và có giữ được tính đúng (không vượt ngân sách ε, không có hai mô hình active) khi khóa hết hạn giữa chừng hoặc Redis mất kết nối không?
+- **RQ11 — Giá trị của pipeline:** cùng một câu hỏi phân tích, trả lời trên dữ liệu gốc gộp thô so với trên dữ liệu đã qua pipeline (khử trùng, hợp nhất nhãn, sửa, phân vùng) khác nhau bao nhiêu về **độ đúng** của kết quả và **thời gian/chi phí** truy vấn?
 
 ---
 
@@ -438,6 +439,8 @@ images = read("images", [{"$match": {"status": "ingested"}},
 | Q9 | Ai đang có quyền X trong mỗi đơn vị; người dùng có quyền khác vai trò mặc định (có grant/deny) | phép AND bit trên `LongType` |
 | Q10 | Hoạt động hệ thống: job theo trạng thái, thời gian chạy p50/p95, người dùng tạo ca nhiều nhất | `percentile_approx`, join `audit_logs` |
 
+**Đáp án chuẩn để kiểm độ đúng:** bảng `ref.query_answers` ghi kết quả đúng của các truy vấn đếm được bằng tay hoặc bằng cách độc lập với pipeline (số tệp, số ảnh khác nhau theo SHA256, số bệnh nhân theo nguồn, số ảnh trùng giữa nguồn và số cặp khác nhãn, phân bố nhãn sau khi bỏ ảnh mâu thuẫn), mỗi dòng có cách kiểm và người/ngày kiểm. Mỗi lần chạy Q1–Q10, test so kết quả với bảng này; sai lệch là lỗi, không phải số đo. Bảng dùng lại ở E19.
+
 **Ghi ngược:** sau J3/J4/J6, kết quả tóm tắt (`qc`, `dup_group`, `split`) ghi về `images` bằng `.mode("append").option("operationType", "update").option("idFieldList", "_id")`, theo lô nhỏ để không vượt giới hạn thông lượng M0.
 
 ### 6.12. Prototype cục bộ và sửa dữ liệu
@@ -496,7 +499,7 @@ Cùng mã job chạy trên prototype và trên AWS, chỉ khác cấu hình cata
 | A4 | Kiểm tra tính hợp lý của dữ liệu: liên quan giữa tuổi thai, cân nặng và ROP | Hồi quy logistic hỗn hợp, hiệu ứng ngẫu nhiên theo nguồn; kỳ vọng tuổi thai/cân nặng thấp thì nguy cơ cao hơn — nếu ngược lại là dấu hiệu lỗi dữ liệu | Bệnh nhân |
 | A5 | Ảnh hưởng của sửa dữ liệu: phân bố trước/sau; mức đồng thuận nhãn trên các cặp trùng giữa nguồn | Bảng trước/sau; Cohen's kappa trên 22 cặp Shenzhen ↔ ROP-VL (cỡ mẫu nhỏ, báo cáo khoảng tin cậy) | Ảnh |
 | A6 | Đánh giá mô hình | AUC kèm CI bootstrap 95%; DeLong khi so hai mô hình; McNemar; đường hiệu chỉnh; theo nguồn và leave-one-dataset-out | Ảnh, gộp về bệnh nhân khi báo cáo chính |
-| A7 | Phân tích số đo hệ thống E1–E18 | Trung vị và IQR trên ≥ 5 lần chạy; hồi quy log(thời gian) theo log(kích thước dữ liệu) × engine để ước lượng hệ số mở rộng và điểm hòa vốn; Wilcoxon cặp khi so hai cấu hình | Lần chạy |
+| A7 | Phân tích số đo hệ thống E1–E19 | Trung vị và IQR trên ≥ 5 lần chạy; hồi quy log(thời gian) theo log(kích thước dữ liệu) × engine để ước lượng hệ số mở rộng và điểm hòa vốn; Wilcoxon cặp khi so hai cấu hình | Lần chạy |
 | A8 | Dòng thời gian bệnh nhân (§6.15.5) | Mô tả thời điểm ROP theo PMA; Kaplan–Meier theo nhóm tuổi thai; chỉ mô tả | Bệnh nhân |
 
 **Lưu ý thống kê:**
@@ -656,6 +659,7 @@ Năm tính năng dưới đây dựa trên những gì đã có (dump MongoDB, p
 | E16 | Tìm ca tương tự | Recall@10 của Atlas Vector Search so với tìm chính xác (brute force); p95; precision/recall khi dùng để tìm ảnh trùng (so với E2); tỉ lệ 10 ảnh lân cận cùng nhãn; Atlas M0 vs FAISS trên Lambda | O16 |
 | E17 | Thống kê có bảo vệ riêng tư | Sai số tương đối và tỉ lệ ô bị ẩn theo ε và k; số truy vấn trước khi hết ngân sách; kết quả các phép tấn công hiệu số và trung bình hóa | RQ9 |
 | E18 | Khóa phân tán | Bắn đồng thời 10/50/200 request hoặc lần chạy vào 5 tình huống ở §6.14.1; so (a) không khóa, (b) lease MongoDB `ops.locks`, (c) khóa Redis + fencing. Đo: số lần làm trùng, số truy vấn Athena và GB quét khi key cache hết hạn, số lần vượt ngân sách ε (phải bằng 0), số mô hình active (phải bằng 1), p50/p95 thời gian lấy khóa, số lệnh Redis; tiêm lỗi: tiến trình giữ khóa bị treo quá TTL, Redis mất kết nối giữa chừng | RQ10, R10 |
+| E19 | Có vs không có pipeline | Cùng bộ câu hỏi (Q1–Q5 và 5 truy vấn dashboard) chạy theo 2 cách: **(A) không pipeline** — đọc thẳng tệp gốc 5 bộ (CSV/XLSX nhãn + thư mục ảnh), gộp bằng Pandas, không khử trùng, không hợp nhất nhãn, không sửa, không phân vùng; **(B) có pipeline** — MongoDB đã sửa (§6.11) và Iceberg silver/gold qua Spark/Athena. Đo **độ đúng** (sai số tương đối so với `ref.query_answers`: số ảnh, số bệnh nhân, phân bố nhãn, số cặp trùng/mâu thuẫn), **thời gian** (p50/p95, ≥ 5 lần), byte quét / số bản ghi đọc, chi phí; ở 1×/10× dữ liệu; hệ quả cuối là chênh lệch AUC của E11 (a) vs (c) | RQ11 |
 
 ### 7.2. Đánh giá mô hình (thứ yếu)
 
@@ -679,6 +683,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | Phát hiện drift | Trực tuyến theo cửa sổ 100 ảnh trong Lambda | Batch hằng ngày (`J9_drift`) | Độ trễ phát hiện, báo nhầm | E14 |
 | Tìm ảnh tương tự | Atlas Vector Search có lọc theo quyền | FAISS trên Lambda; brute force | Recall@10, độ trễ, chi phí | E16 |
 | Thống kê chung | Mẫu truy vấn + ẩn ô nhỏ + nhiễu DP | Chỉ ẩn ô nhỏ; trả số chính xác | Sai số, khả năng chống tấn công | E17 |
+| Trả lời truy vấn phân tích | Qua pipeline (MongoDB đã sửa + Iceberg phân vùng) | Đọc thẳng tệp gốc gộp thô | Độ đúng so với đáp án chuẩn, thời gian, byte quét, chi phí | E19 |
 | Quy trình dữ liệu | Gộp + sửa có kiểm chứng (§6.12) | Gộp thô; chỉ dùng một bộ dữ liệu | Chỉ số mô hình và mức rò rỉ | E11 |
 | Mô hình | Ensemble 4 CNN | Từng CNN đơn | AUC, F1, ECE (§7.2) | — |
 | Chi phí kiến trúc | Serverless trong Free Tier | Kiến trúc tham chiếu (SageMaker + HealthImaging + EMR cluster), ước tính theo bảng giá | Chi phí/tháng ở cùng khối lượng | E9 |
@@ -720,6 +725,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | E16 | Recall@10, p95, P/R dedup | Vector Search chỉ đáng dùng nếu recall@10 ≥ 0,95 so với brute force |
 | E17 | Đường sai số theo ε | Chọn ε mặc định: sai số đủ nhỏ để các xu hướng chính (ví dụ tuổi thai thấp → tỉ lệ ROP cao) vẫn giữ nguyên |
 | E18 | Bảng 5 tình huống × 3 phương án; kết quả tiêm lỗi | (a) phải lộ ra làm trùng hoặc vi phạm; (c) không vi phạm trong mọi lần tiêm lỗi nhờ fencing; nếu (b) cũng đủ thì ghi trung thực rằng Redis chỉ hơn về độ trễ và tải M0 |
+| E19 | Bảng câu hỏi × (A/B): sai số so với đáp án chuẩn, thời gian, byte quét, chi phí | (A) dự kiến sai ở mọi câu hỏi đếm ảnh/bệnh nhân (ví dụ đếm 11.141 tệp thay vì 10.958 ảnh khác nhau, đếm hai lần ảnh trùng giữa nguồn); nếu (A) nhanh hơn ở 1× thì ghi trung thực và tìm điểm (B) bắt đầu nhanh hơn ở 10× |
 | A1–A8 | Bảng mô tả, kiểm định, mô hình hỗn hợp, đồ thị | Theo §6.13 |
 
 ---
@@ -798,7 +804,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | 14 | Thí nghiệm E1–E12 và so sánh §7.3 (E3 trên EMR Serverless có trần chi phí); phân tích R A6–A7 | Số đo thực, bảng kết quả §7.4 |
 | 15 | `ropctl replay`, bộ đếm trực tiếp trong Redis, dashboard trực tiếp, drift trực tuyến; thí nghiệm E13–E14 | Demo phát lại có sự cố đổi máy chụp |
 | 16 | `J11_health` + báo cáo R cho 5 thẻ sức khỏe; `image_vectors` + Atlas Vector Search; E15–E16 | 5 thẻ sức khỏe; trang tìm ca tương tự |
-| 17 | Thống kê chung có bảo vệ riêng tư (bit 23, `privacy_ledger`, OpenDP); dòng thời gian bệnh nhân + A8; E17; E18 khóa phân tán | Trang thống kê chung; trang dòng thời gian |
+| 17 | Thống kê chung có bảo vệ riêng tư (bit 23, `privacy_ledger`, OpenDP); dòng thời gian bệnh nhân + A8; E17; E18 khóa phân tán; E19 có/không pipeline | Trang thống kê chung; trang dòng thời gian |
 | 18 | Tối ưu (INT8, compaction, chi phí), sửa lỗi; gửi thẻ sức khỏe cho tác giả các bộ dữ liệu | Báo cáo chi phí |
 | 19 | Báo cáo, slide, video demo, hướng dẫn tái lập; `cdk destroy` tài nguyên thử nghiệm | Hồ sơ đề tài |
 
@@ -837,7 +843,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 6. Hệ thống suy luận serverless, web, dashboard (Data Explorer, Lineage, Pipeline runs, Drift), cùng các trang: dashboard trực tiếp khi phát lại, tìm ca tương tự, thống kê chung có bảo vệ riêng tư, dòng thời gian bệnh nhân.
 7. Công cụ `ropctl replay` và bộ kịch bản sự cố (đổi máy chụp, ảnh tối, ảnh mờ).
 8. Thẻ sức khỏe cho 5 bộ dữ liệu ROP công khai.
-9. Báo cáo thực nghiệm E1–E18, bảng so sánh với các phương án khác (§7.3) và chi phí thực tế.
+9. Báo cáo thực nghiệm E1–E19, bảng so sánh với các phương án khác (§7.3) và chi phí thực tế.
 10. Báo cáo thống kê dữ liệu ROP đa nguồn bằng R (A1–A8), tái lập theo `data_version`.
 11. Hướng dẫn triển khai lại trên tài khoản AWS Free Tier mới.
 
