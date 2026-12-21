@@ -16,14 +16,14 @@ function lines(c) {
 // 1. Số document mỗi collection khớp tệp dump
 const V = JSON.parse(fs.readFileSync(path.join(dir, "validators.json"), "utf8"));
 const names = ["datasets", "permissions", "roles", "organizations", "users", "support_grants", "audit_logs",
-               "cases", "images", "models", "jobs", "predictions", "sync_state"];
+               "cases", "images", "models", "jobs", "predictions", "sync_state", "privacy_ledger", "image_vectors"];
 names.forEach(c => {
   const want = lines(c).length, got = d.getCollection(c).countDocuments();
   check("đếm " + c, want === got, got + "/" + want);
 });
 
 // 2. Validator $jsonSchema đang bật (strict, error)
-Object.keys(V).forEach(c => {
+Object.keys(V).filter(c => !c.startsWith("_")).forEach(c => {
   const info = d.getCollectionInfos({ name: c })[0];
   const o = info && info.options;
   check("validator " + c, !!(o && o.validator && o.validator.$jsonSchema && o.validationLevel === "strict" && o.validationAction === "error"));
@@ -81,6 +81,31 @@ check("ảnh bị loại = 138", excl === 138, String(excl));
 const cross = d.images.aggregate([{ $match: { dup_group: { $ne: null } } }, { $group: { _id: "$dup_group", src: { $addToSet: "$source" } } },
                                   { $match: { "src.1": { $exists: true } } }]).toArray().length;
 check("có nhóm trùng giữa nhiều nguồn", cross > 0, cross + " nhóm");
+
+// 7. Tính năng mở rộng (§6.15.3, §6.15.4)
+const exprOn = (d.getCollectionInfos({ name: "privacy_ledger" })[0].options.validator || {}).$expr;
+check("validator privacy_ledger có $expr epsilon_used <= epsilon_budget", !!exprOn);
+const pl = d.privacy_ledger.findOne({ month: "2026-12" });
+let over = false;
+try { d.privacy_ledger.updateOne({ _id: pl._id }, { $inc: { epsilon_used: 5.0 } }); } catch (e) { over = e.code === 121; }
+check("từ chối ghi vượt ngân sách ε", over);
+// Trừ ngân sách có điều kiện trước khi chạy truy vấn: còn 1,0 thì yêu cầu 1,5 không khớp, yêu cầu 0,5 khớp
+const reserve = eps => d.privacy_ledger.updateOne(
+  { _id: pl._id, $expr: { $lte: [{ $add: ["$epsilon_used", eps] }, "$epsilon_budget"] } }, { $inc: { epsilon_used: eps } }).modifiedCount;
+const r15 = reserve(1.5), r05 = reserve(0.5);
+d.privacy_ledger.updateOne({ _id: pl._id }, { $set: { epsilon_used: Double(pl.epsilon_used) } });  // mongosh đọc 1.0 thành số JS 1; ghi lại phải giữ kiểu double
+check("trừ ngân sách có điều kiện", r15 === 0 && r05 === 1, "1.5→" + r15 + ", 0.5→" + r05);
+let dupMonth = false;
+try { d.privacy_ledger.insertOne(Object.assign({}, pl, { _id: "pl_dup", epsilon_used: Double(pl.epsilon_used), epsilon_budget: Double(pl.epsilon_budget) })); d.privacy_ledger.deleteOne({ _id: "pl_dup" }); } catch (e) { dupMonth = e.code === 11000; }
+check("unique privacy_ledger(user_id, month)", dupMonth);
+let noConsent = false;
+try { d.organizations.insertOne({ _id: "org_test", name: "t", status: "active", feature_mask: Long(0), updated_at: now }); d.organizations.deleteOne({ _id: "org_test" }); }
+catch (e) { noConsent = e.code === 121; }
+check("từ chối đơn vị thiếu share_aggregate", noConsent);
+const g23 = d.users.find({ effective_mask: { $bitsAllSet: [23] } }, { _id: 1 }).toArray().map(u => u._id);
+check("bit 23 chỉ ở người được cấp", JSON.stringify(g23) === JSON.stringify(["usr_bs_shenzhen"]), g23.join(","));
+const badVec = d.image_vectors.countDocuments({ $expr: { $ne: [{ $binarySize: "$vec" }, 2050] } });
+check("image_vectors: vector float32 512 chiều", badVec === 0, d.image_vectors.countDocuments() + " vector");
 
 print(fails === 0 ? "\nTất cả kiểm tra đạt." : "\n" + fails + " kiểm tra không đạt.");
 if (fails) quit(1);

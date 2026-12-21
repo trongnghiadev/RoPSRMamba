@@ -24,7 +24,8 @@
     {"bit": 19, "name": "ORG_MANAGE",              "group": "system", "description": "Tạo/khóa đơn vị, đặt feature_mask"},
     {"bit": 20, "name": "JOB_ADMIN",               "group": "system", "description": "Xem, hủy, thử lại job của mọi người"},
     {"bit": 21, "name": "AUDIT_VIEW_ALL",          "group": "system", "description": "Xem audit log toàn hệ thống"},
-    {"bit": 22, "name": "SUPPORT_CASE_ACCESS",     "group": "system", "description": "Truy cập ca của một đơn vị để hỗ trợ; chỉ cấp tạm thời"}
+    {"bit": 22, "name": "SUPPORT_CASE_ACCESS",     "group": "system", "description": "Truy cập ca của một đơn vị để hỗ trợ; chỉ cấp tạm thời"},
+    {"bit": 23, "name": "CROSS_ORG_AGGREGATE",     "group": "system", "description": "Truy vấn thống kê gộp nhiều đơn vị theo mẫu có sẵn (ẩn ô nhỏ, nhiễu Laplace); không xem ảnh hay bản ghi"}
   ],
   "roles": {
     "technician": ["CASE_READ", "CASE_CREATE", "CASE_UPDATE", "IMAGE_UPLOAD", "IMAGE_VIEW", "RESULT_VIEW"],
@@ -37,5 +38,7 @@
   "org_grantable": "0x1FFF",
   "org_assignable_roles": ["technician", "doctor", "org_admin"],
   "grant_forbidden_bits": [16, 17, 18, 19, 20, 21, 22],
+  "system_grant_only_bits": [23],
+  "system_grant_note": "Bit chỉ quản trị hệ thống được cấp qua grant_mask (audit user.grant_system), cần người thứ hai duyệt (approved_by khác actor_id) và đơn vị phải bật bit trong feature_mask.",
   "support_access_mask": ["SUPPORT_CASE_ACCESS", "CASE_READ", "IMAGE_VIEW", "RESULT_VIEW"]
 }

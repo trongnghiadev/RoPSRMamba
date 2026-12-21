@@ -8,7 +8,7 @@ Simulated:   organizations, users, exam dates that the source lacks, jobs, predi
 Usage:  python -I tools/build_seed.py <project_root>
 Output: <project_root>/seed/rop_ops/<collection>.ndjson  (MongoDB Extended JSON v2, one document per line)
 """
-import sys, os, json, hashlib, math, collections
+import sys, os, json, hashlib, math, collections, base64
 from datetime import datetime, timedelta, timezone
 import numpy as np, pandas as pd
 
@@ -257,7 +257,7 @@ for i, (src, nm) in enumerate(ORG_NAME.items()):
     oid = f"org_{src}"; at = T0 + timedelta(days=1 + i)
     orgs.append(dict(_id=oid, name=f"{nm} (dữ liệu từ bộ {src})", status="active", feature_mask=Long(ORG_DEFAULT_FEATURES),
                      feature_mask_hex=hx(ORG_DEFAULT_FEATURES), data_source=src, pilot_agreement_ref=None, ethics_approval_ref=None,
-                     data_retention_days=3650, simulated=True, created_by="usr_sysadmin", created_at=at, updated_at=at))
+                     data_retention_days=3650, share_aggregate=src != "hvdropdb", simulated=True, created_by="usr_sysadmin", created_at=at, updated_at=at))
     log(oid, "usr_sysadmin", "org.create", oid, at, after={"feature_mask": hx(ORG_DEFAULT_FEATURES)})
     add_user(f"usr_qt_{src}", oid, f"qt.{src}@demo.invalid", f"Bác sĩ trưởng kiêm quản trị đơn vị ({src})", ["doctor", "org_admin"], at + timedelta(hours=1), "usr_sysadmin")
     add_user(f"usr_bs_{src}", oid, f"bs.{src}@demo.invalid", f"Bác sĩ ({src})", ["doctor"], at + timedelta(hours=2), f"usr_qt_{src}")
@@ -444,9 +444,44 @@ for src, m in DATASETS.items():
                         created_at=NOW, updated_at=NOW))
 log(None, "usr_sysadmin2", "model.upload", MODEL_ACTIVE, NOW - timedelta(days=62))
 log(None, "usr_sysadmin", "model.activate", MODEL_ACTIVE, NOW - timedelta(days=60), before={"active": MODEL_OLD}, after={"active": MODEL_ACTIVE})
+
+# ------------------------------------------------------------------ extended features (§6.15.3 aggregate stats, §6.15.4 similar cases)
+# Appended after every other random draw so the collections above stay byte-identical.
+users = {u["_id"]: u for u in users}
+t = NOW - timedelta(days=20)
+o = next(o for o in orgs if o["_id"] == "org_shenzhen"); before = o["feature_mask_hex"]
+o["feature_mask"] = Long(int(o["feature_mask"]) | mask(["CROSS_ORG_AGGREGATE"])); o["feature_mask_hex"] = hx(int(o["feature_mask"])); o["updated_at"] = t
+log("org_shenzhen", "usr_sysadmin", "org.feature_mask", "org_shenzhen", t, before={"feature_mask": before}, after={"feature_mask": o["feature_mask_hex"]})
+recompute("usr_bs_shenzhen", "usr_sysadmin", "user.grant_system", t + timedelta(hours=1), grant_mask=mask(["CROSS_ORG_AGGREGATE"]))
+audit[-1].update(approved_by="usr_sysadmin2", reason="Nghiên cứu chung giữa các đơn vị (demo)")
+users = list(users.values())
+SHARE = sorted(o["_id"] for o in orgs if o["share_aggregate"])
+TEMPLATES = {"rop_rate_by_ga_bw": 0.5, "stage_by_device": 0.3, "cases_by_month": 0.2}
+ledger = []
+for month, runs in (("2026-11", [("rop_rate_by_ga_bw", 26), ("cases_by_month", 27)]),
+                    ("2026-12", [("rop_rate_by_ga_bw", 3), ("stage_by_device", 4), ("cases_by_month", 9)])):
+    y, mth = map(int, month.split("-"))
+    qs = [dict(template=tp, epsilon=TEMPLATES[tp], orgs_included=SHARE, k_min=5,
+               at=datetime(y, mth, day, 9, tzinfo=timezone.utc)) for tp, day in runs]
+    ledger.append(dict(_id=f"pl_usr_bs_shenzhen_{month}", user_id="usr_bs_shenzhen", org_id="org_shenzhen", month=month,
+                       epsilon_budget=2.0, epsilon_used=round(sum(q["epsilon"] for q in qs), 4), queries=qs,
+                       simulated=True, updated_at=qs[-1]["at"]))
+# One float32 vector per image (BSON vector, subtype 9: dtype 0x27, padding 0). Simulated until the real backbone (week 9):
+# images in one dup_group share a base vector plus small noise, so a nearest-neighbour search finds them.
+VRNG = np.random.default_rng(20261222)
+base, vectors = {}, []
+for d in images:
+    key = d.get("dup_group") or d["_id"]
+    if key not in base: base[key] = VRNG.standard_normal(512).astype(np.float32)
+    v = base[key] + np.float32(0.05) * VRNG.standard_normal(512).astype(np.float32); v /= np.linalg.norm(v)
+    u = d["labels"]["unified"]
+    vectors.append(dict(_id=d["_id"], org_id=d["org_id"], source=d["source"], status=d["status"], dup_group=d.get("dup_group"),
+                        label=dict(rop_binary=u.get("rop_binary"), rop_stage=u.get("rop_stage")), backbone_version="sim-random-0",
+                        dim=512, vec={"$binary": {"base64": base64.b64encode(b"\x27\x00" + v.astype("<f4").tobytes()).decode(), "subType": "09"}},
+                        simulated=True, updated_at=NOW))
 colls = {"datasets": ds_docs, "permissions": perm_docs, "roles": role_docs, "organizations": orgs, "users": users,
          "support_grants": support, "audit_logs": audit, "cases": cases, "images": images,
-         "jobs": jobs, "predictions": preds, "models": models}
+         "jobs": jobs, "predictions": preds, "models": models, "privacy_ledger": ledger, "image_vectors": vectors}
 def maxu(docs): return max(d["updated_at"] for d in docs)
 colls["sync_state"] = [dict(_id=k, watermark=None, last_run_id=None, note="chưa đồng bộ sang lakehouse", updated_at=NOW)
                        for k in ("images", "cases", "jobs", "predictions", "models")]
