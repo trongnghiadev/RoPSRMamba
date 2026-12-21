@@ -1,0 +1,168 @@
+---
+title: "Thống kê bộ dữ liệu ROP (A1–A5)"
+lang: vi
+format:
+  html:
+    embed-resources: true
+    toc: true
+    df-print: kable
+params:
+  data_version: "local"
+  stats_dir: "../work/stats"
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+suppressPackageStartupMessages({
+  library(arrow); library(dplyr); library(tidyr); library(ggplot2)
+  library(gtsummary); library(rstatix); library(lme4); library(irr); library(boot)
+})
+set.seed(20261222)
+d <- params$stats_dir
+patients <- read_parquet(file.path(d, "r", "patients.parquet"))
+images <- read_parquet(file.path(d, "r", "images.parquet"))
+shift <- read_parquet(file.path(d, "r", "label_shift.parquet"))
+pairs <- read_parquet(file.path(d, "r", "pairs.parquet"))
+repairs <- read.csv(file.path(d, "repair_report.csv"))
+fmt_p <- function(p) ifelse(p < 0.001, "< 0,001", formatC(p, format = "f", digits = 3, decimal.mark = ","))
+```
+
+Phiên bản dữ liệu: **`r params$data_version`**.
+
+Đầu vào là các bảng Parquet do Spark xuất (`spark/jobs/export_stats.py`); báo cáo không đọc MongoDB. Phân tích ở **mức bệnh nhân** khi câu hỏi là về bệnh nhân. HVDROPDB không có mã bệnh nhân nên chỉ có mặt ở các phân tích mức ảnh.
+
+## A1. Mô tả từng nguồn
+
+```{r a1}
+patients |>
+  mutate(rop_any = factor(rop_any, levels = c(0, 1), labels = c("Không", "Có")),
+         sex = factor(sex, levels = c("F", "M"), labels = c("Nữ", "Nam"))) |>
+  select(source, sex, ga_weeks, birth_weight_g, n_exams, n_images, rop_any) |>
+  tbl_summary(by = source, missing_text = "Thiếu",
+              label = list(sex ~ "Giới", ga_weeks ~ "Tuổi thai (tuần)", birth_weight_g ~ "Cân nặng (g)",
+                           n_exams ~ "Số lượt khám", n_images ~ "Số ảnh dùng được", rop_any ~ "Có ROP"),
+              statistic = list(all_continuous() ~ "{median} ({p25}–{p75})")) |>
+  add_overall() |>
+  modify_caption("**Bảng A1.** Đặc điểm bệnh nhân theo nguồn, trung vị (IQR) hoặc n (%)")
+```
+
+FARFUM-RoP chỉ có nhãn plus (không có nhãn ROP) nên `Có ROP` để trống. Cân nặng và tuổi thai ngoài khoảng hợp lý đã đặt thành thiếu ở bước sửa dữ liệu (R05).
+
+```{r a1-images}
+images |>
+  count(source, device = coalesce(device, "(không ghi)"), name = "ảnh") |>
+  arrange(source, desc(ảnh))
+```
+
+## A2. So sánh giữa các nguồn
+
+```{r a2}
+p2 <- patients
+kw <- function(v) {
+  x <- p2 |> filter(!is.na(.data[[v]])) |> mutate(source = factor(source))
+  t <- kruskal_test(x, as.formula(paste(v, "~ source")))
+  n <- nrow(x); eps2 <- t$statistic * (n + 1) / (n^2 - 1)
+  tibble(biến = v, n = n, H = round(t$statistic, 1), df = t$df, p = fmt_p(t$p), `ε²` = round(eps2, 3))
+}
+bind_rows(kw("ga_weeks"), kw("birth_weight_g"))
+```
+
+```{r a2-dunn}
+bind_rows(
+  dunn_test(p2, ga_weeks ~ source, p.adjust.method = "holm") |> mutate(biến = "ga_weeks"),
+  dunn_test(p2, birth_weight_g ~ source, p.adjust.method = "holm") |> mutate(biến = "birth_weight_g")
+) |>
+  transmute(biến, group1, group2, z = round(statistic, 2), `p (Holm)` = fmt_p(p.adj))
+```
+
+```{r a2-chisq}
+cat_test <- function(v, data) {
+  tb <- table(data$source, data[[v]])
+  e <- suppressWarnings(chisq.test(tb))$expected
+  t <- if (any(e < 5)) fisher.test(tb, simulate.p.value = TRUE, B = 1e4) else chisq.test(tb)
+  tibble(biến = v, `kiểm định` = if (any(e < 5)) "Fisher (mô phỏng)" else "χ²",
+         p = fmt_p(t$p.value), `Cramér's V` = round(cramer_v(tb), 3))
+}
+bind_rows(cat_test("sex", patients |> filter(!is.na(sex))),
+          cat_test("rop_any", patients |> filter(!is.na(rop_any))))
+```
+
+So sánh tỉ lệ ROP chỉ gồm các nguồn có nhãn ROP mức bệnh nhân (Ostrava, Shenzhen, ROP-VL). Các nhóm rất nhỏ (AP-ROP một bệnh nhân, ROP giai đoạn 3 Ostrava hai bệnh nhân) chỉ mô tả, không kiểm định riêng.
+
+## A3. Chất lượng ảnh theo thiết bị
+
+Nhiều ảnh của cùng một bệnh nhân không độc lập, nên dùng mô hình hỗn hợp với hiệu ứng ngẫu nhiên theo bệnh nhân. Chỉ dùng ảnh có ghi thiết bị và mã bệnh nhân.
+
+```{r a3}
+q <- images |> filter(status == "ingested", !is.na(device), !is.na(patient_key), blur > 0) |>
+  mutate(device = relevel(factor(device), ref = "Clarity RetCam 3"))
+fit_q <- function(f) {
+  m <- lmer(f, data = q)
+  ci <- suppressMessages(confint(m, method = "Wald", parm = "beta_"))
+  tibble(hệ_số = names(fixef(m)), ước_lượng = round(fixef(m), 3),
+         CI95 = sprintf("%.3f – %.3f", ci[, 1], ci[, 2]))
+}
+cat("Số ảnh:", nrow(q), "| số bệnh nhân:", n_distinct(q$patient_key), "\n")
+bind_rows(fit_q(log(blur) ~ device + (1 | patient_key)) |> mutate(kết_quả = "log(độ nét)"),
+          fit_q(brightness ~ device + (1 | patient_key)) |> mutate(kết_quả = "độ sáng"))
+```
+
+```{r a3-plot, fig.height=3.5}
+ggplot(q, aes(device, blur)) + geom_boxplot(outlier.size = 0.3) + scale_y_log10() +
+  labs(x = NULL, y = "Độ nét (phương sai Laplacian, log)") + coord_flip() + theme_minimal()
+```
+
+## A4. Kiểm tra tính hợp lý: tuổi thai, cân nặng và ROP
+
+Kỳ vọng lâm sàng: tuổi thai và cân nặng thấp thì nguy cơ ROP cao hơn (OR < 1 theo mỗi tuần, mỗi 100 g). Nếu ngược lại là dấu hiệu lỗi dữ liệu.
+
+```{r a4}
+a4 <- patients |> filter(!is.na(rop_any), !is.na(ga_weeks), !is.na(birth_weight_g)) |>
+  mutate(ga = ga_weeks, bw100 = birth_weight_g / 100)
+or_tab <- function(m, model) {
+  b <- fixef(m)[-1]; se <- sqrt(diag(as.matrix(vcov(m))))[-1]
+  tibble(mô_hình = model, biến = c("Tuổi thai (mỗi tuần)", "Cân nặng (mỗi 100 g)"),
+         OR = round(exp(b), 3), CI95 = sprintf("%.3f – %.3f", exp(b - 1.96 * se), exp(b + 1.96 * se)))
+}
+m_mixed <- glmer(rop_any ~ ga + bw100 + (1 | source), data = a4, family = binomial)
+m_fixed <- glm(rop_any ~ ga + bw100 + source, data = a4, family = binomial)
+cat("Bệnh nhân:", nrow(a4), "| nguồn:", paste(unique(a4$source), collapse = ", "),
+    "| mô hình hỗn hợp singular:", isSingular(m_mixed), "\n")
+b <- coef(m_fixed)[c("ga", "bw100")]; se <- sqrt(diag(vcov(m_fixed)))[c("ga", "bw100")]
+bind_rows(or_tab(m_mixed, "logistic hỗn hợp (1 | nguồn)"),
+          tibble(mô_hình = "logistic, nguồn là hiệu ứng cố định",
+                 biến = c("Tuổi thai (mỗi tuần)", "Cân nặng (mỗi 100 g)"),
+                 OR = round(exp(b), 3), CI95 = sprintf("%.3f – %.3f", exp(b - 1.96 * se), exp(b + 1.96 * se))))
+```
+
+Chỉ có ba nguồn nên phương sai hiệu ứng ngẫu nhiên theo nguồn ước lượng kém; mô hình với nguồn là hiệu ứng cố định được đưa kèm để đối chiếu.
+
+## A5. Ảnh hưởng của sửa dữ liệu
+
+```{r a5-rules}
+repairs |> transmute(`quy tắc` = rule_id, `xử lý` = action, `bị ảnh hưởng` = paste(affected, unit),
+                     `kỳ vọng` = expected, khớp = ifelse(ok %in% c(TRUE, "True"), "có", "không"),
+                     `ảnh dùng được trước → sau` = paste(included_before, "→", included_after))
+```
+
+```{r a5-shift}
+shift |> filter(before != after) |> arrange(source, label_raw) |>
+  transmute(nguồn = source, `nhãn gốc` = label_raw, trước = before, sau = after, `bị loại` = before - after)
+```
+
+**Đồng thuận nhãn trên các cặp trùng giữa Shenzhen và ROP-VL.** Hai bộ dữ liệu có chung một số ảnh; nếu nhãn hai bên khác nhau thì ít nhất một bên sai.
+
+```{r a5-kappa}
+lv <- sort(unique(c(pairs$stage_shz, pairs$stage_ropvl)))
+k <- kappa2(data.frame(factor(pairs$stage_shz, lv), factor(pairs$stage_ropvl, lv)))
+bk <- boot(pairs, function(x, i) kappa2(data.frame(factor(x$stage_shz[i], lv), factor(x$stage_ropvl[i], lv)))$value, R = 2000)
+ci <- boot.ci(bk, type = "perc")$percent[4:5]
+tibble(cặp = nrow(pairs), `trùng nhãn` = sum(pairs$stage_shz == pairs$stage_ropvl),
+       kappa = round(k$value, 3), `CI95 bootstrap` = sprintf("%.3f – %.3f", ci[1], ci[2]))
+table(Shenzhen = pairs$stage_shz, `ROP-VL` = pairs$stage_ropvl)
+```
+
+Cỡ mẫu chỉ 22 cặp, khoảng tin cậy rộng; kết quả dùng để minh họa mức nhiễu nhãn giữa nguồn, không để kết luận chung.
