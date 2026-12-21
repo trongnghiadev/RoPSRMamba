@@ -54,6 +54,24 @@ services:
     working_dir: /work
     command: ["sleep", "infinity"]
 
+  # API cục bộ (FastAPI) + cache Redis. Token giả lập: python -m services.api.mint_token <user_id>
+  api:
+    build: ../services/api
+    image: rop-api:0.1
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      MONGO_URI: "mongodb://mongo:27017/?directConnection=true"
+      REDIS_URL: "redis://redis:6379/0"
+      REDIS_TEST_URL: "redis://redis:6379/15"
+      PYTHONPATH: "/work"
+      API_TOKEN_SECRET: "${API_TOKEN_SECRET:-chi-dung-cho-prototype-cuc-bo}"
+    volumes: ["../:/work"]
+    working_dir: /work
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    command: ["uvicorn", "services.api.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
   r:
     build: ./r
     image: rop-r:4.4.2
