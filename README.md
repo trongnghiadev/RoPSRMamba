@@ -37,7 +37,7 @@ ref/               đáp án chuẩn của truy vấn, số liệu công bố c�
 reports/           báo cáo thống kê Quarto A1–A8 (R), thẻ sức khỏe
 colab/             notebook huấn luyện trên Colab
 web/               giao diện: upload, kết quả, dashboard, quản trị, thống kê chung, tìm ca, dòng thời gian
-infra/             AWS CDK
+infra/             AWS CDK: bucket, Athena, ngân sách, Glue, IAM
 experiments/       thí nghiệm E1–E19
 tests/             kiểm thử
 ```
