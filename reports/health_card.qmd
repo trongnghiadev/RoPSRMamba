@@ -1,0 +1,108 @@
+---
+title: "Thẻ sức khỏe bộ dữ liệu"
+lang: vi
+format:
+  html:
+    embed-resources: true
+    toc: true
+params:
+  source: "shenzhen"
+  data_version: "local"
+  stats_dir: "../work/stats"
+  ref_dir: "../ref"
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+suppressPackageStartupMessages({ library(arrow); library(dplyr); library(knitr); library(ggplot2) })
+s <- params$source
+h <- read_parquet(file.path(params$stats_dir, "health", "health.parquet")) |> filter(source == s)
+g <- read.csv(file.path(params$stats_dir, "health", "grades.csv")) |> filter(source == s)
+pub <- read.csv(file.path(params$ref_dir, "published_counts.csv")) |> filter(source == s)
+names <- c(ostrava = "Ostrava (RIDIRP)", shenzhen = "Shenzhen", farfum = "FARFUM-RoP",
+           hvdropdb = "HVDROPDB", rop_vl = "ROP-VL")
+groups <- c(quy_mo = "Quy mô thật và công bố", trung_lap = "Trùng lặp", nhan = "Nhãn",
+            metadata = "Metadata", dinh_danh = "Thông tin định danh gián tiếp",
+            chat_luong = "Chất lượng ảnh theo thiết bị", ro_ri = "Nguy cơ rò rỉ khi chia theo ảnh")
+num1 <- function(x, pct = FALSE) {
+  if (is.na(x)) return("–")
+  if (pct) return(paste0(formatC(100 * x, format = "f", digits = 1, decimal.mark = ","), "%"))
+  formatC(x, format = "f", digits = if (x == round(x)) 0 else 2, big.mark = ".", decimal.mark = ",")
+}
+num <- function(x, pct = FALSE) vapply(x, num1, "", pct = pct)
+is_pct <- function(m) grepl("^ảnh test|^CI95", m)
+tbl <- function(grp) {
+  x <- h |> filter(group == grp) |> rowwise() |>
+    transmute(`Chỉ số` = metric, `Đo được` = num1(value, is_pct(metric)), `Công bố` = num1(published),
+              `Ghi chú` = coalesce(note, "")) |> ungroup()
+  if (all(x$`Công bố` == "–")) x$`Công bố` <- NULL
+  kable(x)
+}
+doi <- unique(na.omit(pub$doi))
+```
+
+## `r names[[s]]`
+
+Phiên bản dữ liệu **`r params$data_version`**, lần sửa dữ liệu `r unique(h$repair_run_id)`. Nguồn công bố: `r if (length(doi)) paste0("https://doi.org/", doi, collapse = ", ") else "chưa có"`.
+
+Thẻ do job `J11_health` sinh tự động từ dữ liệu đã nạp (đề tài §6.15.2). Mỗi nhóm có một mức riêng, không gộp thành một điểm. Mọi lỗi ghi ở đây tái hiện được từ tệp tải về; trước khi công bố danh sách lỗi sẽ gửi cho tác giả bộ dữ liệu.
+
+```{r grades}
+kable(g |> transmute(`Nhóm` = groups[group], `Mức` = grade, `Lý do` = why))
+```
+
+## Quy mô thật và công bố
+
+```{r}
+tbl("quy_mo")
+```
+
+## Trùng lặp
+
+```{r}
+tbl("trung_lap")
+```
+
+## Nhãn
+
+```{r}
+tbl("nhan")
+```
+
+## Metadata
+
+```{r}
+tbl("metadata")
+```
+
+## Thông tin định danh gián tiếp
+
+Đếm trên tệp gốc; pipeline đã xóa EXIF và dùng bản ảnh không có chữ in đè khi nạp.
+
+```{r}
+tbl("dinh_danh")
+```
+
+## Chất lượng ảnh theo thiết bị
+
+```{r quality, }
+q <- h |> filter(group == "chat_luong") |>
+  tidyr::separate_wider_delim(metric, ": ", names = c("device", "m")) |>
+  mutate(value = num(value)) |>
+  tidyr::pivot_wider(names_from = m, values_from = value, id_cols = device) |>
+  rename(`Thiết bị` = device)
+kable(q)
+```
+
+Độ nét là phương sai Laplacian, phụ thuộc độ phân giải: chỉ so được giữa các ảnh cùng thiết bị.
+
+## Nguy cơ rò rỉ khi chia theo ảnh
+
+```{r}
+tbl("ro_ri")
+```
+
+Mô phỏng 100 lần chia ngẫu nhiên theo ảnh 8:1:1 (cách nhiều bài báo dùng): tỉ lệ ảnh trong tập kiểm tra mà bệnh nhân (hoặc ảnh trùng) của nó cũng có ảnh trong tập huấn luyện. Ba dòng AUC sẽ điền sau thí nghiệm E11.
