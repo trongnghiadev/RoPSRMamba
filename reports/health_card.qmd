@@ -33,7 +33,7 @@ num1 <- function(x, pct = FALSE) {
   formatC(x, format = "f", digits = if (x == round(x)) 0 else 2, big.mark = ".", decimal.mark = ",")
 }
 num <- function(x, pct = FALSE) vapply(x, num1, "", pct = pct)
-is_pct <- function(m) grepl("^ảnh test|^CI95", m)
+is_pct <- function(m) grepl("^ảnh test|^khoảng 95%", m)
 tbl <- function(grp) {
   x <- h |> filter(group == grp) |> rowwise() |>
     transmute(`Chỉ số` = metric, `Đo được` = num1(value, is_pct(metric)), `Công bố` = num1(published),
@@ -105,4 +105,4 @@ kable(q)
 tbl("ro_ri")
 ```
 
-Mô phỏng 100 lần chia ngẫu nhiên theo ảnh 8:1:1 (cách nhiều bài báo dùng): tỉ lệ ảnh trong tập kiểm tra mà bệnh nhân (hoặc ảnh trùng) của nó cũng có ảnh trong tập huấn luyện. Ba dòng AUC sẽ điền sau thí nghiệm E11.
+Mô phỏng nhiều lần chia ngẫu nhiên theo ảnh 8:1:1 (cách nhiều bài báo dùng; số lần ghi trong tên chỉ số): tỉ lệ ảnh trong tập kiểm tra mà bệnh nhân (hoặc ảnh trùng) của nó cũng có ảnh trong tập huấn luyện. "Khoảng 95%" là phân vị 2,5–97,5 của các lần chia, không phải khoảng tin cậy của một ước lượng. Ba dòng AUC sẽ điền sau thí nghiệm E11.

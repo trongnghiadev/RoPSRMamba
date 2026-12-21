@@ -93,7 +93,7 @@ def main(sims, seed):
             .agg(F.count("*").alias("n"), F.expr("percentile(blur, 0.5)").alias("blur_med"),
                  F.expr("percentile(brightness, 0.5)").alias("bright_med")).toPandas())
     leak_in = (silver.where(F.col("status") == "ingested").select("source", "sha256", "group_key")
-               .dropDuplicates(["sha256"]).toPandas())
+               .dropDuplicates(["source", "sha256"]).toPandas())
 
     for s in sorted(scale.source):
         sc = scale[scale.source == s].iloc[0]
@@ -142,12 +142,12 @@ def main(sims, seed):
         li = leak_in[leak_in.source == s]
         lk = leak_sim(li, sims, seed)
         put(s, "ro_ri", f"ảnh test có nhóm trong train, trung vị {sims} lần chia theo ảnh", np.nanmedian(lk))
-        put(s, "ro_ri", "CI95 dưới", np.nanpercentile(lk, 2.5))
-        put(s, "ro_ri", "CI95 trên", np.nanpercentile(lk, 97.5))
+        put(s, "ro_ri", "khoảng 95% các lần chia: dưới", np.nanpercentile(lk, 2.5))
+        put(s, "ro_ri", "khoảng 95% các lần chia: trên", np.nanpercentile(lk, 97.5))
         put(s, "ro_ri", "số nhóm (bệnh nhân hoặc nhóm trùng)", li.group_key.nunique(),
             note=("HVDROPDB: không có ID bệnh nhân, nhóm = ảnh trùng tuyệt đối; ảnh gần trùng và ảnh cùng bệnh "
                   "nhân không đếm được nên 0% là cận dưới") if s == "hvdropdb" else None)
-        # OPT-002: điền ở tuần 17 từ E11 / E15
+        # điền sau khi chạy E11, E15
         for m in ("AUC chia theo ảnh", "AUC nguồn ngoài", "chênh lệch AUC"):
             put(s, "ro_ri", m, None, note="điền sau khi chạy E11")
 
@@ -187,8 +187,14 @@ def grade(df):
         out.append((s, "trung_lap", "nghiêm trọng" if conflict else "cần lưu ý" if dup or v("trung_lap", "trùng với") else "tốt",
                     f"{conflict:.0f} tệp trùng khác nhãn, {dup:.0f} tệp thừa"))
         undef, small = v("nhan", "mã nhãn không"), v("nhan", "nhãn có <")
-        out.append((s, "nhan", "nghiêm trọng" if undef else "cần lưu ý" if small else "tốt",
-                    f"{undef:.0f} tệp mã không định nghĩa, {small:.0f} nhãn quá nhỏ"))
+        small_na = d[(d.group == "nhan") & d.metric.str.startswith("nhãn có <")].value.isna().all()
+        if undef:
+            out.append((s, "nhan", "nghiêm trọng", f"{undef:.0f} tệp mã không định nghĩa"))
+        elif small_na:
+            out.append((s, "nhan", "chưa đánh giá được", "không có ID bệnh nhân để xét nhóm quá nhỏ"))
+        else:
+            out.append((s, "nhan", "cần lưu ý" if small else "tốt",
+                        f"0 tệp mã không định nghĩa, {small:.0f} nhãn quá nhỏ"))
         noid = v("metadata", "không có ID")
         bad = v("metadata", "giá trị ngoài") + v("metadata", "tên tệp mâu thuẫn") + v("metadata", "nghi sinh đôi")
         out.append((s, "metadata", "nghiêm trọng" if noid else "cần lưu ý" if bad else "tốt",
