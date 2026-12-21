@@ -4,7 +4,7 @@
 
 **Tên tiếng Anh:** A Serverless Lakehouse on AWS for Multi-Source Retinopathy of Prematurity Fundus Images: Ingestion, Distributed Processing, Data Versioning and Model Serving
 
-**Phiên bản 2.4 — 21/12/2026** (v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
+**Phiên bản 2.5 — 21/12/2026** (v2.5: thêm khóa phân tán bằng Redis có fencing token §6.14.1 và thí nghiệm E18; v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
 
 > **Định hướng.** Trọng tâm là **kỹ thuật hệ thống dữ liệu lớn**: lakehouse trên S3 với bảng **Apache Iceberg**, xử lý phân tán bằng **Apache Spark** (một nút EC2 cho phát triển, **EMR Serverless** cho thí nghiệm mở rộng), điều phối bằng **Step Functions**, kiểm soát chất lượng và phiên bản dữ liệu, phục vụ mô hình **serverless**. Phần học sâu là một **khách hàng của lakehouse**: dùng các CNN có sẵn và ensemble, huấn luyện trên **Google Colab Pro (GPU T4)**.
 >
@@ -35,6 +35,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 | R7 | Ứng dụng web cần tra cứu trạng thái một ảnh/job nhanh (ms), metadata linh hoạt theo từng nguồn | Kho **vận hành** document riêng (**MongoDB**), tách khỏi kho **phân tích** (Iceberg) |
 | R8 | Bảo mật mặc định: không lưu key dài hạn trong mã, quyền tối thiểu | IAM role cho mọi thành phần trong AWS; tài khoản MongoDB riêng cho từng thành phần, mật khẩu trong SSM Parameter Store (§8) |
 | R9 | Màn hình web đọc lặp lại cùng dữ liệu (trạng thái job, kết quả, danh sách ca, số liệu dashboard) mà M0 có giới hạn thông lượng; thu hồi quyền phải có hiệu lực ngay | **Cache Redis** trước MongoDB/Athena, không phải nguồn sự thật; cùng chỗ giữ `perm_version` và rate limit (§6.14) |
+| R10 | Nhiều Lambda, job Spark theo lịch và người dùng chạy đồng thời có thể làm cùng một việc hai lần (chạy trùng job, trừ ngân sách ε hai lần, kích hoạt hai mô hình, cùng chạy lại một truy vấn Athena khi cache hết hạn) | **Khóa phân tán** trên Redis để tránh làm trùng, kèm **fencing token** kiểm tra ở MongoDB để đảm bảo đúng kể cả khi khóa hết hạn hay Redis mất dữ liệu (§6.14.1) |
 
 ---
 
@@ -97,6 +98,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 - **RQ7 — Chất lượng dữ liệu:** các lỗi dữ liệu thật (ảnh trùng mâu thuẫn nhãn, trùng giữa nguồn, metadata sai, rò rỉ bệnh nhân) làm sai lệch thống kê mô tả và chỉ số mô hình đến mức nào, và việc sửa dữ liệu có kiểm chứng giảm sai lệch đó bao nhiêu?
 - **RQ8 — Tốc độ:** kiến trúc serverless chịu được luồng ảnh từ nhiều đơn vị cùng lúc đến mức nào (thông lượng, độ trễ, chi phí), và phát hiện drift trực tuyến báo được sự cố đổi thiết bị sau bao nhiêu ảnh, với tỉ lệ báo nhầm bao nhiêu?
 - **RQ9 — Riêng tư:** khi ẩn ô nhỏ và thêm nhiễu differential privacy, thống kê chung giữa các đơn vị mất bao nhiêu độ chính xác ở từng mức ε?
+- **RQ10 — Đồng thời:** khóa phân tán trên một Redis serverless (kèm fencing token) giảm được bao nhiêu việc làm trùng và chi phí thừa khi tải đồng thời, và có giữ được tính đúng (không vượt ngân sách ε, không có hai mô hình active) khi khóa hết hạn giữa chừng hoặc Redis mất kết nối không?
 
 ---
 
@@ -142,7 +144,7 @@ flowchart LR
     subgraph SERVE[Phục vụ · serverless]
         CF[CloudFront + S3<br/>Next.js]
         API[API Gateway + Lambda<br/>FastAPI · Cognito]
-        RC[(Upstash Redis<br/>cache · perm_version · rate limit)]
+        RC[(Upstash Redis<br/>cache · perm_version · rate limit · khóa)]
         Q1[[SQS inference + DLQ]]
         LF[Lambda inference<br/>ECR image · ONNX · Grad-CAM]
         OUT[(S3 outputs/)]
@@ -255,7 +257,7 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 | `dq.results` | `run_id`, `check` | kết quả data contract (đạt/không, giá trị đo) |
 | `ml.models` | `model_name`, `model_version` | `data_version`, siêu tham số, chỉ số, `onnx_sha256`, trạng thái (candidate/active/retired) |
 | `ml.predictions` | `prediction_id`; partition `days(created_at)`, `model_version` | xác suất từng mô hình và ensemble, nhãn dự đoán, confidence, `drift_score`, `gradcam_uri` |
-| `ops.pipeline_runs` | `run_id` | job, engine (ec2/emr-serverless/duckdb), số dòng vào/ra, thời gian, vCPU-giờ, chi phí ước tính |
+| `ops.pipeline_runs` | `run_id` | job, engine (ec2/emr-serverless/duckdb), số dòng vào/ra, thời gian, vCPU-giờ, chi phí ước tính, `fence` |
 
 **Nhãn thống nhất:** `rop_binary` (tác vụ chính), `rop_stage` 0–5 và `plus_status` (khi nguồn có; không quy đổi được thì `null`, không đoán). Khả năng ánh xạ từng bộ ở §3.1 của `KHAO_SAT_BO_DU_LIEU_ROP.md`; cần chốt cách xử lý lớp "sẹo laser" (Shenzhen) và các chẩn đoán không phải ROP (Ostrava). Mỗi ảnh mang thêm cột `license` của nguồn để lọc khi xuất dữ liệu dẫn xuất.
 
@@ -494,7 +496,7 @@ Cùng mã job chạy trên prototype và trên AWS, chỉ khác cấu hình cata
 | A4 | Kiểm tra tính hợp lý của dữ liệu: liên quan giữa tuổi thai, cân nặng và ROP | Hồi quy logistic hỗn hợp, hiệu ứng ngẫu nhiên theo nguồn; kỳ vọng tuổi thai/cân nặng thấp thì nguy cơ cao hơn — nếu ngược lại là dấu hiệu lỗi dữ liệu | Bệnh nhân |
 | A5 | Ảnh hưởng của sửa dữ liệu: phân bố trước/sau; mức đồng thuận nhãn trên các cặp trùng giữa nguồn | Bảng trước/sau; Cohen's kappa trên 22 cặp Shenzhen ↔ ROP-VL (cỡ mẫu nhỏ, báo cáo khoảng tin cậy) | Ảnh |
 | A6 | Đánh giá mô hình | AUC kèm CI bootstrap 95%; DeLong khi so hai mô hình; McNemar; đường hiệu chỉnh; theo nguồn và leave-one-dataset-out | Ảnh, gộp về bệnh nhân khi báo cáo chính |
-| A7 | Phân tích số đo hệ thống E1–E17 | Trung vị và IQR trên ≥ 5 lần chạy; hồi quy log(thời gian) theo log(kích thước dữ liệu) × engine để ước lượng hệ số mở rộng và điểm hòa vốn; Wilcoxon cặp khi so hai cấu hình | Lần chạy |
+| A7 | Phân tích số đo hệ thống E1–E18 | Trung vị và IQR trên ≥ 5 lần chạy; hồi quy log(thời gian) theo log(kích thước dữ liệu) × engine để ước lượng hệ số mở rộng và điểm hòa vốn; Wilcoxon cặp khi so hai cấu hình | Lần chạy |
 | A8 | Dòng thời gian bệnh nhân (§6.15.5) | Mô tả thời điểm ROP theo PMA; Kaplan–Meier theo nhóm tuổi thai; chỉ mô tả | Bệnh nhân |
 
 **Lưu ý thống kê:**
@@ -529,6 +531,35 @@ Cùng mã job chạy trên prototype và trên AWS, chỉ khác cấu hình cata
 **Hạn mức miễn phí Upstash** (khoảng 500 nghìn lệnh/tháng, 256 MB, 10 GB băng thông; số liệu theo trang giá Upstash, có thể đổi): mỗi request API dùng khoảng 2 lệnh (kiểm tra quyền + đọc cache) → khoảng 200 nghìn request/tháng, đủ cho demo và thí nghiệm. Vượt hạn mức thì Upstash trả lỗi; API coi như cache trượt và đọc MongoDB. Đếm lệnh mỗi ngày ghi vào CloudWatch; đạt 80% hạn mức thì cảnh báo và có thể tắt cache bằng cờ trong SSM.
 
 **Prototype cục bộ:** thêm container `redis:7` vào docker compose (§6.12). Mã chỉ khác URI.
+
+#### 6.14.1. Khóa phân tán
+
+**Vấn đề:** hệ thống không có máy chủ chạy liên tục để điều phối, nên nhiều tiến trình độc lập có thể đụng nhau: EventBridge gọi J1 hằng giờ trong khi lần trước chưa xong; hai quản trị viên cùng bấm kích hoạt mô hình; một người gửi song song nhiều truy vấn thống kê chung; một key dashboard hết hạn và hàng chục request cùng chạy lại một truy vấn Athena (tốn tiền theo dữ liệu quét).
+
+**Nguyên tắc — tách "hiệu quả" và "đúng":**
+- Khóa Redis chỉ nhằm **tránh làm trùng** (tiết kiệm Lambda, Athena, EC2). Redis vẫn không phải nguồn sự thật.
+- **Tính đúng** do MongoDB bảo đảm bằng **fencing token** và cập nhật có điều kiện. Lý do: khóa có thời hạn có thể hết hạn khi tiến trình giữ khóa bị treo (Lambda chậm, Spark GC dài), và Upstash là một cụm có sao chép bất đồng bộ nên khi chuyển nút có thể mất khóa vừa đặt. Khi đó hai tiến trình cùng nghĩ mình giữ khóa; fencing token làm cho lần ghi của tiến trình cũ bị từ chối.
+- Không dùng Redlock (cần ≥ 3 Redis độc lập, không có trong gói miễn phí, và vẫn cần fencing để đúng).
+- Chỗ nào đã idempotent thì **không dùng khóa**: ingest dùng `_id = sha256` (§6.1) nên SQS giao trùng không gây hại.
+
+**Cách làm:**
+- **Lấy khóa:** `SET lock:{tên} {token_ngẫu_nhiên} NX PX {ttl}`; nếu được, `INCR fence:{tên}` lấy fencing token tăng dần (gộp hai lệnh trong một script Lua để một lượt gọi).
+- **Nhả khóa:** script Lua so `token` rồi mới `DEL` — không xóa nhầm khóa của tiến trình khác khi khóa của mình đã hết hạn.
+- **Gia hạn (heartbeat):** job dài (Spark) gọi script Lua so `token` rồi `PEXPIRE` mỗi ttl/3; gia hạn thất bại → job tự dừng trước khi ghi.
+- **Fencing ở MongoDB:** mọi lần ghi được bảo vệ mang `fence`; MongoDB chỉ nhận khi `fence` lớn hơn giá trị đã ghi: `update_one({_id: X, last_fence: {$lt: f}}, {$set: {..., last_fence: f}})`. Không khớp → tiến trình biết mình đã mất khóa.
+- **Redis không truy cập được:** việc chỉ cần hiệu quả thì bỏ khóa và vẫn chạy (chấp nhận làm trùng) hoặc để Step Functions thử lại sau; việc cần đúng vẫn đúng nhờ điều kiện ở MongoDB. Phương án so sánh: lease trong collection `ops.locks` (document có `expires_at`, lấy bằng `find_one_and_update`), dùng ở E18.
+
+| Khóa | Bảo vệ | TTL | Nếu không khóa | Bảo đảm đúng ở MongoDB |
+|---|---|---|---|---|
+| `lock:job:{J}` | Một lần chạy mỗi job Spark (J1–J11) tại một thời điểm | 10 phút, heartbeat | EC2 bật hai lần, đọc trùng dữ liệu tăng dần, Iceberg commit xung đột phải thử lại | `ops.pipeline_runs` và checkpoint đồng bộ cập nhật có điều kiện `last_fence` |
+| `lock:model:activate` | Kích hoạt mô hình (nguyên tắc hai người) | 30 s | Hai mô hình cùng `active` | Cập nhật `models` có điều kiện trên `registry_version`; index unique một phần `{status: "active"}` |
+| `lock:eps:{user_id}` | Một truy vấn thống kê chung đang chạy cho mỗi người | 60 s | Gửi song song để vượt ngân sách ε, hoặc chạy Athena rồi mới bị từ chối | `privacy_ledger` trừ ngân sách bằng cập nhật có điều kiện `spent + ε ≤ budget` **trước** khi chạy truy vấn |
+| `lock:fill:{cache_key}` | Chỉ một request nạp lại cache khi hết hạn (single-flight); request khác đợi ngắn hoặc nhận bản cũ đánh dấu `stale` | 30 s | N request chạy N truy vấn Athena/MongoDB giống nhau | Không cần (chỉ là cache) |
+| `lock:replay:{org}` | Một phiên `ropctl replay` mỗi đơn vị | 5 phút, heartbeat | Bộ đếm trực tiếp bị cộng đôi | Không cần (dữ liệu mô phỏng) |
+
+**Chi phí lệnh:** lấy + nhả khoảng 2 lệnh; job Spark 20 phút có heartbeat 3 phút một lần thêm khoảng 7 lệnh → không đáng kể so với hạn mức 500 nghìn lệnh/tháng. Mỗi lần lấy, chờ, nhả, mất khóa ghi metric CloudWatch.
+
+**Prototype cục bộ:** cùng mã trên container `redis:7`; có thêm bài kiểm thử ép khóa hết hạn giữa chừng (tạm dừng tiến trình giữ khóa lâu hơn TTL) để chứng minh fencing chặn được lần ghi cũ.
 
 ### 6.15. Tính năng mở rộng
 
@@ -576,7 +607,7 @@ Năm tính năng dưới đây dựa trên những gì đã có (dump MongoDB, p
 - **Chỉ truy vấn theo mẫu có sẵn**, không cho SQL tự do. Ví dụ: tỉ lệ ROP theo nhóm tuổi thai × nhóm cân nặng; phân bố giai đoạn theo thiết bị; số ca theo tháng. API gọi truy vấn Athena đã lưu trên `gold`, sau đó hậu xử lý:
   - **Ẩn ô nhỏ:** ô có dưới k = 5 bệnh nhân bị ẩn.
   - **Thêm nhiễu Laplace** (differential privacy) vào số đếm, với ε mỗi truy vấn từ 0,1 đến 1.
-  - **Ngân sách riêng tư:** mỗi người dùng có tổng ε mỗi tháng, ghi trong collection `privacy_ledger`; hết ngân sách thì từ chối.
+  - **Ngân sách riêng tư:** mỗi người dùng có tổng ε mỗi tháng, ghi trong collection `privacy_ledger`; hết ngân sách thì từ chối. Ngân sách bị trừ bằng cập nhật có điều kiện **trước** khi chạy truy vấn, và mỗi người chỉ có một truy vấn chạy cùng lúc (khóa `lock:eps:{user_id}`, §6.14.1), nên gửi song song không vượt được ngân sách.
 - **Kiểm thử tấn công:** thử tấn công hiệu số (hai truy vấn chỉ khác một bệnh nhân) và truy vấn lặp để trung bình hóa nhiễu; cơ chế phải chặn hoặc giới hạn được.
 - **Phạm vi:** dùng thư viện có kiểm chứng (ví dụ OpenDP) thay vì tự viết cơ chế nhiễu. Đây là minh họa kỹ thuật trên dữ liệu công khai, không phải tuyên bố đạt chuẩn pháp lý.
 
@@ -624,6 +655,7 @@ Năm tính năng dưới đây dựa trên những gì đã có (dump MongoDB, p
 | E15 | Thẻ sức khỏe | Số lỗi theo loại và theo bộ; tỉ lệ ảnh test bị rò rỉ khi chia theo ảnh (100 lần mô phỏng); chênh lệch số thật vs công bố; kết hợp E11 để ra mức AUC bị thổi phồng theo từng bộ | RQ1, RQ7 |
 | E16 | Tìm ca tương tự | Recall@10 của Atlas Vector Search so với tìm chính xác (brute force); p95; precision/recall khi dùng để tìm ảnh trùng (so với E2); tỉ lệ 10 ảnh lân cận cùng nhãn; Atlas M0 vs FAISS trên Lambda | O16 |
 | E17 | Thống kê có bảo vệ riêng tư | Sai số tương đối và tỉ lệ ô bị ẩn theo ε và k; số truy vấn trước khi hết ngân sách; kết quả các phép tấn công hiệu số và trung bình hóa | RQ9 |
+| E18 | Khóa phân tán | Bắn đồng thời 10/50/200 request hoặc lần chạy vào 5 tình huống ở §6.14.1; so (a) không khóa, (b) lease MongoDB `ops.locks`, (c) khóa Redis + fencing. Đo: số lần làm trùng, số truy vấn Athena và GB quét khi key cache hết hạn, số lần vượt ngân sách ε (phải bằng 0), số mô hình active (phải bằng 1), p50/p95 thời gian lấy khóa, số lệnh Redis; tiêm lỗi: tiến trình giữ khóa bị treo quá TTL, Redis mất kết nối giữa chừng | RQ10, R10 |
 
 ### 7.2. Đánh giá mô hình (thứ yếu)
 
@@ -643,6 +675,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | Định dạng huấn luyện | WebDataset | JPEG lẻ; Parquet-bytes | ảnh/giây, % GPU rảnh, số request S3 | E4 |
 | Phục vụ mô hình | Lambda CPU + ONNX (FP32/INT8) | Ước tính endpoint GPU (SageMaker) theo bảng giá; PyTorch CPU | p50/p95, chi phí/1.000 ảnh | E7 |
 | Cache | Upstash Redis cache-aside | Không cache (đọc thẳng MongoDB M0); cache trong `/tmp` của từng Lambda | Độ trễ, hit rate, thao tác M0, độ trễ thu hồi quyền | E12 |
+| Chống làm trùng khi chạy đồng thời | Khóa Redis + fencing token ở MongoDB | Không khóa (chỉ dựa idempotency); lease trong MongoDB `ops.locks` | Việc làm trùng, chi phí Athena thừa, vi phạm tính đúng, độ trễ lấy khóa, tải lên M0 | E18 |
 | Phát hiện drift | Trực tuyến theo cửa sổ 100 ảnh trong Lambda | Batch hằng ngày (`J9_drift`) | Độ trễ phát hiện, báo nhầm | E14 |
 | Tìm ảnh tương tự | Atlas Vector Search có lọc theo quyền | FAISS trên Lambda; brute force | Recall@10, độ trễ, chi phí | E16 |
 | Thống kê chung | Mẫu truy vấn + ẩn ô nhỏ + nhiễu DP | Chỉ ẩn ô nhỏ; trả số chính xác | Sai số, khả năng chống tấn công | E17 |
@@ -686,6 +719,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | E15 | 5 thẻ sức khỏe; bảng rò rỉ khi chia theo ảnh | Bộ nào nguy hiểm nhất nếu chia theo ảnh; mức AUC bị thổi phồng |
 | E16 | Recall@10, p95, P/R dedup | Vector Search chỉ đáng dùng nếu recall@10 ≥ 0,95 so với brute force |
 | E17 | Đường sai số theo ε | Chọn ε mặc định: sai số đủ nhỏ để các xu hướng chính (ví dụ tuổi thai thấp → tỉ lệ ROP cao) vẫn giữ nguyên |
+| E18 | Bảng 5 tình huống × 3 phương án; kết quả tiêm lỗi | (a) phải lộ ra làm trùng hoặc vi phạm; (c) không vi phạm trong mọi lần tiêm lỗi nhờ fencing; nếu (b) cũng đủ thì ghi trung thực rằng Redis chỉ hơn về độ trễ và tải M0 |
 | A1–A8 | Bảng mô tả, kiểm định, mô hình hỗn hợp, đồ thị | Theo §6.13 |
 
 ---
@@ -759,12 +793,12 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | 6 | Colab: embedding hàng loạt; J4 dedup 3 tầng | Báo cáo trùng lặp trong/giữa nguồn |
 | 7–8 | J5–J8: tiền xử lý, split theo nhóm, data contracts, shard, tag `data_version`; báo cáo R A1–A5 (§6.13) | `data_version` đầu tiên, test tái lập đạt; báo cáo thống kê dữ liệu |
 | 9–10 | Colab: 4 mô hình + ensemble + ONNX + registry | Bảng chỉ số §7.2 |
-| 11–12 | Phục vụ: image ECR, Lambda inference, SQS/SNS, API + Cognito, cache Redis (Upstash), web | Demo end-to-end |
+| 11–12 | Phục vụ: image ECR, Lambda inference, SQS/SNS, API + Cognito, cache Redis (Upstash), khóa phân tán (§6.14.1), web | Demo end-to-end |
 | 13 | Dashboard: Data Explorer, Lineage, Pipeline runs, Drift; J9, J10 | Web hoàn chỉnh |
 | 14 | Thí nghiệm E1–E12 và so sánh §7.3 (E3 trên EMR Serverless có trần chi phí); phân tích R A6–A7 | Số đo thực, bảng kết quả §7.4 |
 | 15 | `ropctl replay`, bộ đếm trực tiếp trong Redis, dashboard trực tiếp, drift trực tuyến; thí nghiệm E13–E14 | Demo phát lại có sự cố đổi máy chụp |
 | 16 | `J11_health` + báo cáo R cho 5 thẻ sức khỏe; `image_vectors` + Atlas Vector Search; E15–E16 | 5 thẻ sức khỏe; trang tìm ca tương tự |
-| 17 | Thống kê chung có bảo vệ riêng tư (bit 23, `privacy_ledger`, OpenDP); dòng thời gian bệnh nhân + A8; E17 | Trang thống kê chung; trang dòng thời gian |
+| 17 | Thống kê chung có bảo vệ riêng tư (bit 23, `privacy_ledger`, OpenDP); dòng thời gian bệnh nhân + A8; E17; E18 khóa phân tán | Trang thống kê chung; trang dòng thời gian |
 | 18 | Tối ưu (INT8, compaction, chi phí), sửa lỗi; gửi thẻ sức khỏe cho tác giả các bộ dữ liệu | Báo cáo chi phí |
 | 19 | Báo cáo, slide, video demo, hướng dẫn tái lập; `cdk destroy` tài nguyên thử nghiệm | Hồ sơ đề tài |
 
@@ -783,6 +817,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | Colab mất phiên/hết compute unit | Trung bình | Checkpoint mỗi epoch lên S3, resume; ưu tiên mô hình nhỏ |
 | MongoDB Atlas M0: vượt 512 MB, chạm giới hạn kết nối/thông lượng, allowlist mở | Trung bình | Chỉ metadata (không ảnh, không embedding), TTL `jobs`, reserved concurrency Lambda, ghi ngược theo lô; user theo thành phần + SSM; chỉ dữ liệu công khai; dự phòng Atlas trả phí/PrivateLink (§6.4, §8) |
 | Cache giữ dữ liệu cũ hoặc Upstash vượt hạn mức | Thấp–TB | Xóa key khi ghi, TTL ngắn, key có version; Redis lỗi thì đọc thẳng MongoDB; cảnh báo 80% hạn mức, cờ tắt cache trong SSM |
+| Khóa hết hạn khi tiến trình còn chạy, hoặc mất khóa khi Upstash chuyển nút | Thấp–TB | Khóa chỉ để tránh làm trùng; tính đúng nằm ở fencing token và cập nhật có điều kiện trong MongoDB; heartbeat cho job dài; kiểm thử tiêm lỗi E18 |
 | Phát lại dữ liệu làm vượt hạn mức Lambda, M0 hoặc Redis | Trung bình | Suy luận trên mẫu, giới hạn hệ số tua và reserved concurrency; theo dõi hạn mức trên dashboard; phát lại đầy đủ tối đa 1 lần/tháng |
 | Thẻ sức khỏe bị hiểu là chỉ trích tác giả bộ dữ liệu | Thấp–TB | Liên hệ tác giả trước khi công bố; lời văn trung tính; kèm cách tái hiện từng lỗi |
 | Cơ chế differential privacy cài sai | Trung bình | Dùng thư viện đã kiểm chứng (OpenDP); kiểm thử tấn công E17; chỉ tuyên bố là minh họa kỹ thuật |
@@ -802,7 +837,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 6. Hệ thống suy luận serverless, web, dashboard (Data Explorer, Lineage, Pipeline runs, Drift), cùng các trang: dashboard trực tiếp khi phát lại, tìm ca tương tự, thống kê chung có bảo vệ riêng tư, dòng thời gian bệnh nhân.
 7. Công cụ `ropctl replay` và bộ kịch bản sự cố (đổi máy chụp, ảnh tối, ảnh mờ).
 8. Thẻ sức khỏe cho 5 bộ dữ liệu ROP công khai.
-9. Báo cáo thực nghiệm E1–E17, bảng so sánh với các phương án khác (§7.3) và chi phí thực tế.
+9. Báo cáo thực nghiệm E1–E18, bảng so sánh với các phương án khác (§7.3) và chi phí thực tế.
 10. Báo cáo thống kê dữ liệu ROP đa nguồn bằng R (A1–A8), tái lập theo `data_version`.
 11. Hướng dẫn triển khai lại trên tài khoản AWS Free Tier mới.
 
