@@ -1,0 +1,45 @@
+# Dữ liệu: không bao giờ đưa lên repo public
+data/
+seed/rop_ops/
+*.ndjson
+*.zip
+*.dcm
+*.parquet
+
+# Thư mục làm việc tạm
+work/
+
+# Bí mật
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.aws/
+
+# Python, R, notebook
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.Rhistory
+.RData
+.Rproj.user/
+reports/_output/
+*_files/
+
+# Hạ tầng, công cụ
+cdk.out/
+node_modules/
+.next/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Hệ điều hành, trình soạn thảo
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/settings.local.json
