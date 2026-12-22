@@ -703,7 +703,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | Hạng mục | Kết quả |
 |---|---|
 | Thu thập | Đã tải và kiểm tra 5/5 bộ chính: Ostrava, Shenzhen, FARFUM-RoP, ROP-VL, HVDROPDB. Tải tự động chỉ được với Mendeley; Figshare và Kaggle phải tải bằng trình duyệt → `ropctl ingest` cần chế độ "tệp đã tải tay" |
-| Quy mô | 11.141 tệp → **10.958 ảnh khác nhau** (SHA256) → 10.820 dùng được sau cách ly; 2.710 lượt khám; dung lượng giữ lại ≈ 6,3 GB |
+| Quy mô | 11.141 tệp → **10.958 ảnh khác nhau** (SHA256) → 10.820 dùng được sau cách ly trong dump mẫu (138 ảnh), 10.812 sau khi chạy đủ 12 quy tắc sửa (146 ảnh); 2.710 lượt khám; dung lượng giữ lại ≈ 6,3 GB |
 | Chất lượng dữ liệu | 24 ảnh trùng mâu thuẫn nhãn; 114 ảnh mã nhãn không định nghĩa; 22 ảnh trùng giữa Shenzhen ↔ ROP-VL (4 cặp khác nhãn); metadata ngoài khoảng ở 4 bệnh nhân; EXIF chứa ngày khám/serial máy ở 2.507 ảnh (chi tiết §6.12) |
 | Khử trùng lặp | dHash/tương quan ảnh thu nhỏ cho rất nhiều cặp trùng giả giữa các ảnh đáy mắt; tương quan chi tiết mạch máu vùng trung tâm tách rõ cặp trùng (≥ 0,82) và không trùng (≤ 0,3) → cơ sở cho thiết kế `J4_dedup` và tập chuẩn của E2 |
 | Phân bố nhãn | Ostrava có 6.004 ảnh nhưng chỉ khoảng 30 bệnh nhân ROP; AP-ROP chỉ 1 bệnh nhân → số ảnh lớn không đồng nghĩa với đa dạng; ảnh hưởng tới A2, A6 và chia tập |
