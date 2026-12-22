@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 from pyspark.sql import SparkSession
 
-from spark.jobs.j4_dedup import EMB_BACKBONE, EMB_PV, MIN_CORR, centered
+from spark.common.embeddings import EMB_BACKBONE, EMB_PV, centered
+from spark.jobs.j4_dedup import MIN_CORR
 
 RAW = "data/raw"
 OUT = "work/stats/e2"
