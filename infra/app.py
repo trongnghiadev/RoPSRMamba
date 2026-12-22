@@ -3,6 +3,7 @@
     cdk synth                                   kiểm tra trên máy, không cần khóa AWS
     cdk deploy --all -c alertEmail=<email>      cần khóa AWS; email chỉ truyền lúc deploy, không ghi vào repo
     cdk destroy --all -c retainData=false       xóa cả bucket (mặc định bucket được giữ lại)
+    cdk deploy RopPipeline -c sparkInstanceId=i-…   state machine build_data_version cho đúng máy EC2 đó
 """
 import os
 
@@ -12,6 +13,7 @@ from cdk_nag import AwsSolutionsChecks
 from rop_infra.base import BaseStack
 from rop_infra.catalog import CatalogStack
 from rop_infra.ingest import IngestStack
+from rop_infra.pipeline import PipelineStack
 
 REGION = "ap-south-1"
 
@@ -23,6 +25,9 @@ def build(app):
     catalog = CatalogStack(app, "RopCatalog", env=env, bucket=base.bucket, workgroup_name=base.workgroup_name)
     ingest = IngestStack(app, "RopIngest", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic)
     ingest.add_stack_dependency(catalog)
+    instance = app.node.try_get_context("sparkInstanceId")
+    if instance:                                  # máy EC2 chạy Spark (tuần 8); chưa có thì không tạo state machine
+        PipelineStack(app, "RopPipeline", env=env, instance_id=instance)
     cdk.Tags.of(app).add("project", "rop-lake")
     cdk.Validations.of(app).add_plugins(AwsSolutionsChecks(app))
     return base, catalog
