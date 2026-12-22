@@ -50,6 +50,16 @@ def test_check_rejects(tmp_path, override, reason):
     assert m is None and reason in why, why
 
 
+def test_check_folder_names_exact(tmp_path):
+    """Manifest ghi backbone là tiền tố của tên thư mục (resnet34 ⊂ resnet34.a1_in1k) → vẫn từ chối."""
+    pytest.importorskip("pyspark")
+    from spark.jobs.j1_colab import check
+    m, why = check(make_run(tmp_path, bb="bb-1.x", bad={"backbone_version": "bb-1"}))
+    assert m is None and "không khớp" in why
+    m, why = check(make_run(tmp_path / "b", pv="pv-0.10", bad={"preprocess_version": "pv-0.1"}))
+    assert m is None and "không khớp" in why
+
+
 def test_smoke_runs_are_never_listed(tmp_path):
     pytest.importorskip("pyspark")
     from spark.jobs.j1_colab import runs

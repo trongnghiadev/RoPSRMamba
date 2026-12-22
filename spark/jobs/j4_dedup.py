@@ -5,7 +5,7 @@
    Hamming ≤ MAX_HAMMING. Với 8 băng, mọi cặp lệch ≤ 7 bit chắc chắn chung một băng (nguyên lý chuồng bồ câu);
    cặp lệch 8–10 bit chỉ được giữ khi tình cờ chung một băng. pHash lấy ngưỡng trung vị nên khoảng cách luôn chẵn.
 3. Xác nhận bằng tương quan mạch máu vùng trung tâm (spark/dedup/features.py) ≥ MIN_CORR.
-   Có `silver.embeddings` (backbone EMB_BACKBONE) thì ghi thêm `emb_cos`: cosine của embedding đã trừ vector trung
+   Có `silver.embeddings` (backbone EMB_BACKBONE, ảnh EMB_PV) thì ghi thêm `emb_cos`: cosine của embedding đã trừ vector trung
    bình của mọi ảnh rồi chuẩn hóa lại (chưa trừ thì cặp bất kỳ đã ~0,93). Chỉ để tham khảo và cho E2, không dùng để
    quyết định trùng: trên 200 cặp gán tay, embedding không tách được trùng với không trùng (experiments/e2_embedding.py).
 Cặp đã xác nhận gom thành `dup_group` bằng thành phần liên thông (lan truyền nhãn nhỏ nhất trên DataFrame;
@@ -30,6 +30,7 @@ BANDS, BAND_BITS = 8, 8
 MAX_HAMMING = 10
 MIN_CORR = 0.8                                                 # khảo sát: cặp trùng ≥ 0,82, không trùng ≤ 0,3
 EMB_BACKBONE = os.environ.get("EMB_BACKBONE", "resnet34.a1_in1k")
+EMB_PV = os.environ.get("EMB_PV", "pv-0.1")                    # preprocess_version của ảnh đã tính embedding
 FEAT = T.StructType([T.StructField("_id", T.StringType()), T.StructField("source", T.StringType()),
                      T.StructField("phash", T.LongType()), T.StructField("desc", T.BinaryType()),
                      T.StructField("file_missing", T.BooleanType())])
@@ -94,11 +95,12 @@ def centered(vecs):
     return c / np.maximum(np.linalg.norm(c, axis=1, keepdims=True), 1e-12)
 
 
-def embedding_cos(spark, pairs, table, backbone=EMB_BACKBONE):
+def embedding_cos(spark, pairs, table, backbone=EMB_BACKBONE, pv=EMB_PV):
     """Thêm cột emb_cos (embedding trừ trung bình) cho cặp (a, b); không có bảng/backbone thì để null."""
     if not spark.catalog.tableExists(table):
         return pairs.withColumn("emb_cos", F.lit(None).cast("double"))
-    e = spark.table(table).where(F.col("backbone_version") == backbone).select("image_id", "vec").toPandas()
+    e = (spark.table(table).where((F.col("backbone_version") == backbone) & (F.col("preprocess_version") == pv))
+         .select("image_id", "vec").toPandas())
     if e.empty:
         return pairs.withColumn("emb_cos", F.lit(None).cast("double"))
     c = centered(np.stack(e["vec"].values))

@@ -8,8 +8,8 @@ Mỗi thư mục `pv=…/backbone=…/` (notebook colab/embedding.ipynb ghi) ch�
 - `preprocess_version`, `backbone_version` trong tệp khớp manifest và tên thư mục.
 Sai một điều kiện thì bỏ qua cả thư mục và báo lý do (không gộp một phần). Kết quả smoke test (kind=embedding_smoke)
 không bao giờ được gộp.
-Khóa `(image_id, backbone_version)`: chạy lại không tạo bản trùng; một lượt Colab mới (parquet_sha256 khác) thay
-vector cũ của đúng backbone đó. Báo số ảnh không có trong `silver.image_preprocess` cùng preprocess_version.
+Khóa `(image_id, backbone_version, preprocess_version)`: chạy lại không tạo bản trùng; một lượt Colab mới
+(parquet_sha256 khác) thay vector cũ của đúng backbone + preprocess_version đó; hai preprocess_version cùng tồn tại. Báo số ảnh không có trong `silver.image_preprocess` cùng preprocess_version.
     spark-submit spark/jobs/j1_colab.py
 """
 import glob
@@ -47,10 +47,10 @@ def check(run_dir):
     m = json.load(open(mpath, encoding="utf-8"))
     if m.get("kind") != "embedding" or m.get("complete") is not True:
         return None, f"kind={m.get('kind')}, complete={m.get('complete')}"
-    want = {"pv": m.get("preprocess_version"), "backbone": m.get("backbone_version")}
-    for k, v in want.items():
-        if f"{k}={v}" not in run_dir.replace("\\", "/"):
-            return None, f"tên thư mục không khớp {k}={v}"
+    parts = os.path.normpath(run_dir).split(os.sep)
+    for k, v, got in (("pv", m.get("preprocess_version"), parts[-2]), ("backbone", m.get("backbone_version"), parts[-1])):
+        if got != f"{k}={v}":
+            return None, f"tên thư mục {got} không khớp {k}={v}"
     if sha256_file(ppath) != m.get("parquet_sha256"):
         return None, "SHA256 parquet khác manifest"
     t = pq.read_table(ppath, columns=["image_id", "backbone_version", "preprocess_version", "dim", "vec", "pretrained"])
@@ -87,6 +87,7 @@ def merge(spark, m, t, table=TABLE):
     before = spark.table(table).where(F.col("parquet_sha256") == m["parquet_sha256"]).count()
     spark.sql(f"""MERGE INTO {table} t USING j1_emb s
                   ON t.image_id = s.image_id AND t.backbone_version = s.backbone_version
+                     AND t.preprocess_version = s.preprocess_version
                   WHEN MATCHED AND t.parquet_sha256 <> s.parquet_sha256 THEN UPDATE SET *
                   WHEN NOT MATCHED THEN INSERT *""")
     return len(rows) - before
@@ -106,7 +107,8 @@ def main():
         n = merge(spark, m, t)
         pre = f"{CATALOG}.silver.image_preprocess"
         if spark.catalog.tableExists(pre):
-            ids = spark.table(TABLE).where(F.col("backbone_version") == m["backbone_version"]).select("image_id")
+            ids = spark.table(TABLE).where((F.col("backbone_version") == m["backbone_version"])
+                                           & (F.col("preprocess_version") == m["preprocess_version"])).select("image_id")
             known = spark.table(pre).where(F.col("preprocess_version") == m["preprocess_version"]).select(F.col("_id").alias("image_id"))
             extra, missing = ids.subtract(known).count(), known.subtract(ids).count()
         else:

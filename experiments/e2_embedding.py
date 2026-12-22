@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from pyspark.sql import SparkSession
 
-from spark.jobs.j4_dedup import EMB_BACKBONE, MIN_CORR, centered
+from spark.jobs.j4_dedup import EMB_BACKBONE, EMB_PV, MIN_CORR, centered
 
 RAW = "data/raw"
 OUT = "work/stats/e2"
@@ -45,7 +45,7 @@ def best_f1(score, y):
 def main():
     spark = SparkSession.builder.appName("e2-embedding").getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
-    e = spark.table("local.silver.embeddings").where(f"backbone_version = '{EMB_BACKBONE}'").select("image_id", "vec").toPandas()
+    e = spark.table("local.silver.embeddings").where(f"backbone_version = '{EMB_BACKBONE}' AND preprocess_version = '{EMB_PV}'").select("image_id", "vec").toPandas()
     idx = {k: i for i, k in enumerate(e.image_id)}
     raw = np.stack(e.vec.values).astype(np.float32)
     raw /= np.linalg.norm(raw, axis=1, keepdims=True)
