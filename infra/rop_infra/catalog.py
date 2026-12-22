@@ -1,7 +1,8 @@
 """Stack RopCatalog: Glue databases và quyền IAM tối thiểu theo thành phần (đề tài §6.2, §8).
 
-Mỗi thành phần chỉ được đọc/ghi đúng prefix S3 và database Glue nó cần. Mật khẩu MongoDB/Redis nằm ở SSM
-dưới /rop/<thành phần>/ (tạo tay ở tuần 6, không có trong CDK).
+Mỗi thành phần chỉ được đọc/ghi đúng prefix S3 và database Glue nó cần. MongoDB Atlas nhận chính các role
+này làm database user (MONGODB-AWS), nên không có mật khẩu Mongo. Mật khẩu Redis và cấu hình nằm ở SSM
+dưới /rop/<thành phần>/ (tạo tay, không có trong CDK).
 """
 from aws_cdk import Aws, CfnOutput, Stack, aws_glue as glue, aws_iam as iam, aws_s3 as s3
 from constructs import Construct
