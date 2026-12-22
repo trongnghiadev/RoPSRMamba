@@ -78,10 +78,17 @@ def test_unknown_plus_is_unmapped():
         unify(M, "macretina", "x")
 
 
-def test_job_join_and_contract():
+@pytest.fixture(scope="module")
+def spark():
     from pyspark.sql import SparkSession
+    s = SparkSession.builder.appName("test-j2").getOrCreate()
+    s.sparkContext.setLogLevel("ERROR")
+    yield s
+    s.stop()                                   # để test sau tự tạo session với cấu hình của mình
+
+
+def test_job_join_and_contract(spark):
     from spark.jobs.j2_labels import build
-    spark = SparkSession.builder.master("local[1]").appName("t-j2").getOrCreate()
     cols = "source string, source_path string, sha256 string, label_raw string, plus_raw string, is_mask boolean"
     raw = spark.createDataFrame([("ostrava", "a.jpg", "s1", "DG4", "PF2", False),
                                  ("ostrava", "b.jpg", "s2", "DG13", "PF0", False),
