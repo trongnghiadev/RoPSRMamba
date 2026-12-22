@@ -48,4 +48,4 @@ Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí
 | (A) đọc thẳng tệp gốc bằng Pandas | 11/24 | 0,658 s |
 | (B) PySpark trên MongoDB đã nạp và sửa | 0/24 | 3,066 s |
 
-(A) sai mọi câu cần khử trùng hoặc đối chiếu (5 trong 11 câu sai là các câu (A) không có cách nào trả lời nếu không băm hoặc so ảnh, nên được tính là 0): đếm 11.141 ảnh thay vì 10.958 (sai 1,7%), HVDROPDB 485 thay vì 329 (sai 47%), không thấy 24 ảnh trùng mâu thuẫn nhãn và 22 cặp trùng giữa Shenzhen và ROP-VL. (A) nhanh hơn ở 1×. Chi tiết từng câu: `work/stats/bench/E19_answers.csv`.
+(A) sai mọi câu có đáp án khác số đếm thô (6 trong 11 câu sai là các câu (A) không có cách nào trả lời nếu không băm hoặc so ảnh, nên trả 0; câu thứ 7 cùng loại là của FARFUM, đáp án đúng bằng 0): đếm 11.141 ảnh thay vì 10.958 (sai 1,7%), HVDROPDB 485 thay vì 329 (sai 47%), không thấy 24 ảnh trùng mâu thuẫn nhãn và 22 cặp trùng giữa Shenzhen và ROP-VL. (A) nhanh hơn ở 1×. Chi tiết từng câu: `work/stats/bench/E19_answers.csv`.
