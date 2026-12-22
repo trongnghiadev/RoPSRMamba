@@ -69,3 +69,30 @@ def test_matches_seed_per_image():
     assert multi == {"hvdropdb": 97, "shenzhen": 3, "rop_vl": 1}, multi
     assert len(single) == 10_857
     print("so được", len(single), "ảnh")
+
+
+def test_unknown_plus_is_unmapped():
+    _, ok = unify(M, "ostrava", "DG4", "PF1")
+    assert not ok
+    with pytest.raises(KeyError):
+        unify(M, "macretina", "x")
+
+
+def test_job_join_and_contract():
+    from pyspark.sql import SparkSession
+    from spark.jobs.j2_labels import build
+    spark = SparkSession.builder.master("local[1]").appName("t-j2").getOrCreate()
+    cols = "source string, source_path string, sha256 string, label_raw string, plus_raw string, is_mask boolean"
+    raw = spark.createDataFrame([("ostrava", "a.jpg", "s1", "DG4", "PF2", False),
+                                 ("ostrava", "b.jpg", "s2", "DG13", "PF0", False),
+                                 ("hvdropdb", "seg/1.png", "s3", None, None, False),
+                                 ("hvdropdb", "seg_masks/1.png", "s4", None, None, True),
+                                 ("farfum", "p1/x.jpg", "s5", "2", None, False)], cols)
+    out = {r.source_path: r for r in build(spark, raw, M).collect()}
+    assert set(out) == {"a.jpg", "b.jpg", "seg/1.png", "p1/x.jpg"}          # mask bị loại, không nhân dòng
+    assert (out["a.jpg"].rop_stage, out["a.jpg"].plus_status, out["a.jpg"].unmapped_label) == (3, "plus", False)
+    assert out["b.jpg"].unmapped_label and out["b.jpg"].plus_status is None
+    assert out["seg/1.png"].unmapped_label and out["p1/x.jpg"].plus_status == "pre-plus"
+    bad = spark.createDataFrame([("shenzhen", "x.jpg", "s6", "Stage9", None, False)], cols)
+    with pytest.raises(SystemExit):
+        build(spark, bad, M)

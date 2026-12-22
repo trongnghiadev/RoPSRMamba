@@ -18,7 +18,10 @@ def load(path=os.path.join(HERE, "label_map.yaml")):
 
 
 def unify(m, source, label_raw, plus_raw=None):
-    """Trả về (dict nhãn thống nhất, mapped). Nhãn không có trong bảng → mọi trường None, mapped=False."""
+    """Trả về (dict nhãn thống nhất, mapped). Nhãn không có trong bảng → mọi trường None, mapped=False.
+    plus_raw lạ (không có trong plus_from) cũng tính là chưa ánh xạ."""
+    if source not in m["sources"]:
+        raise KeyError(f"nguồn {source!r} chưa có trong label_map {m['mapping_version']}")
     s = m["sources"][source]
     entry = s["labels"].get(None if label_raw is None else str(label_raw))
     out = {f: None for f in m["fields"]}
@@ -26,7 +29,9 @@ def unify(m, source, label_raw, plus_raw=None):
         return {**out, "mapping_version": m["mapping_version"]}, False
     out.update(entry)
     if "plus_from" in s:
-        out["plus_status"] = s["plus_from"].get(plus_raw)
+        if plus_raw not in s["plus_from"]:
+            return {**{f: None for f in m["fields"]}, "mapping_version": m["mapping_version"]}, False
+        out["plus_status"] = s["plus_from"][plus_raw]
     return {**out, "mapping_version": m["mapping_version"]}, True
 
 
