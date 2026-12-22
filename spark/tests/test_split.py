@@ -76,9 +76,9 @@ def test_manifest_no_leak():
     d = m.join(spark.table("local.silver.image_dedup").select(F.col("_id").alias("image_id"), "dup_group"), "image_id")
     assert d.where("dup_group IS NOT NULL").groupBy("dup_group").agg(F.countDistinct("split").alias("k")).where("k > 1").count() == 0
     assert m.where("rop_binary IS NULL OR silver_uri IS NULL").count() == 0
-    twins = (spark.table("local.silver.images_repaired").where("group_key LIKE '%:twin:%'")
-             .select(F.col("sha256").alias("image_id"), "group_key").distinct())
-    assert m.join(twins, "image_id").groupBy("group_key").agg(F.countDistinct("split").alias("k")).where("k > 1").count() == 0
+    # mọi group_key (bệnh nhân, cặp sinh đôi, một tệp có ở hai bệnh nhân) nằm trong đúng một split, kể cả qua sha256
+    keys = spark.table("local.silver.images_repaired").where("NOT is_mask").select(F.col("sha256").alias("image_id"), "group_key")
+    assert m.join(keys.distinct(), "image_id").groupBy("group_key").agg(F.countDistinct("split").alias("k")).where("k > 1").count() == 0
     ext_groups = m.where("split = 'test_external'").select("split_group").distinct()
     assert m.where("split <> 'test_external'").join(ext_groups, "split_group").count() == 0
     ext = m.where("split = 'test_external'").select("source").distinct().collect()
