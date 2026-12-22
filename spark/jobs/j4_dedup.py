@@ -21,6 +21,7 @@ import pandas as pd
 from pyspark.sql import SparkSession, functions as F, types as T
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from spark.common.embeddings import EMB_BACKBONE, EMB_PV, centered  # noqa: E402
 from spark.dedup.features import FEATURE_VERSION, features  # noqa: E402
 from spark.qc.paths import local_path  # noqa: E402
 
@@ -29,8 +30,6 @@ RAW = os.environ.get("RAW_DIR", "data/raw")
 BANDS, BAND_BITS = 8, 8
 MAX_HAMMING = 10
 MIN_CORR = 0.8                                                 # khảo sát: cặp trùng ≥ 0,82, không trùng ≤ 0,3
-EMB_BACKBONE = os.environ.get("EMB_BACKBONE", "resnet34.a1_in1k")
-EMB_PV = os.environ.get("EMB_PV", "pv-0.1")                    # preprocess_version của ảnh đã tính embedding
 FEAT = T.StructType([T.StructField("_id", T.StringType()), T.StructField("source", T.StringType()),
                      T.StructField("phash", T.LongType()), T.StructField("desc", T.BinaryType()),
                      T.StructField("file_missing", T.BooleanType())])
@@ -86,13 +85,6 @@ def verify(feat, cand, min_corr=MIN_CORR):
     return (j.withColumn("vessel_corr", dot("da", "db")).drop("da", "db")
              .withColumn("is_dup", F.col("vessel_corr") >= min_corr)
              .select("a", "b", "source_a", "source_b", "hamming", "vessel_corr", "is_dup"))
-
-
-def centered(vecs):
-    """Ma trận n × d → trừ vector trung bình, chuẩn hóa L2 từng dòng (float32)."""
-    v = np.asarray(vecs, np.float32)
-    c = v - v.mean(0)
-    return c / np.maximum(np.linalg.norm(c, axis=1, keepdims=True), 1e-12)
 
 
 def embedding_cos(spark, pairs, table, backbone=EMB_BACKBONE, pv=EMB_PV):
