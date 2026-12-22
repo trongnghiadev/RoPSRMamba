@@ -197,7 +197,7 @@ WILD = [
     (re.compile("^" + ACC.format(svc="glue") + r"table/(bronze|silver|gold|ml|ops|dq)/\*$"),
      {a for a in __import__("rop_infra.catalog", fromlist=["x"]).GLUE_READ + __import__("rop_infra.catalog", fromlist=["x"]).GLUE_WRITE}),
     (re.compile("^" + ACC.format(svc="ec2") + r"instance/\*$"), {"ec2:StopInstances"}),
-    (re.compile(r"^\*$"), {"ec2:DescribeInstances"}),
+    (re.compile(r"^\*$"), {"ec2:DescribeInstances", "cloudwatch:PutMetricData"}),
 ]
 
 
@@ -222,6 +222,10 @@ def test_iam_least_privilege(stacks):
                 if "*" in r:
                     ok = [allowed for p, allowed in WILD if p.search(r)]
                     assert ok and acts <= ok[0], (r, acts)
+                    if r == "*":
+                        assert len(acts) == 1, acts
+                        if acts == {"cloudwatch:PutMetricData"}:
+                            assert s["Condition"] == {"StringEquals": {"cloudwatch:namespace": "Glue"}}
 
 
 def test_roles_only_reach_their_prefixes(stacks):
@@ -246,6 +250,9 @@ def test_roles_only_reach_their_prefixes(stacks):
     # Glue: chỉ Spark ghi; API chỉ đọc gold
     writers = [k for k, v in rs.items() if actions_on(v, "glue:CreateTable")]
     assert writers == ["Spark"]
+    assert any(r.endswith(":database/default") for r in actions_on(rs["Spark"], "glue:GetDatabase"))
+    assert not any("default" in r for r in actions_on(rs["Spark"], "glue:CreateTable"))
+    assert "shards/*" in under(rs["Spark"], "s3:GetObject")
     assert all("/gold" in r or r.endswith(":catalog") for r in actions_on(rs["Api"], "glue:GetTable"))
 
 

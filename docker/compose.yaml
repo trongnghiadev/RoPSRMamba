@@ -87,6 +87,7 @@ services:
     profiles: ["tools"]
     environment:
       CDK_DEFAULT_REGION: "ap-south-1"
+      AWS_REGION: "ap-south-1"
       HOME: "/tmp"
     volumes: ["../:/work"]
     working_dir: /work/infra

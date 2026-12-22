@@ -37,10 +37,18 @@ class CatalogStack(Stack):
         glue_sp = iam.ServicePrincipal("glue.amazonaws.com",
                                        conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}})
         r = self.role("Spark", glue_sp, "spark", log_prefix="/aws-glue/")
-        self.s3_read(r, ["landing/", "objects/", "warehouse/", "code/", "tmp/"])
+        self.s3_read(r, ["landing/", "objects/", "warehouse/", "shards/", "code/", "tmp/"])
         # ghi đè, commit qua _temporary, expire_snapshots/remove_orphan_files của Iceberg đều cần xóa
         self.s3_write(r, ["warehouse/", "objects/silver/", "shards/", "tmp/"], delete=True)
         self.glue(r, DATABASES, write=True)
+        # Spark gọi GetDatabase("default") khi khởi động nếu job bật --enable-glue-datacatalog
+        r.add_to_policy(iam.PolicyStatement(
+            actions=["glue:GetDatabase"],
+            resources=[f"arn:{Aws.PARTITION}:glue:{Aws.REGION}:{Aws.ACCOUNT_ID}:catalog",
+                       f"arn:{Aws.PARTITION}:glue:{Aws.REGION}:{Aws.ACCOUNT_ID}:database/default"]))
+        # metric của job (--enable-metrics); PutMetricData không giới hạn theo tài nguyên, chỉ theo namespace
+        r.add_to_policy(iam.PolicyStatement(actions=["cloudwatch:PutMetricData"], resources=["*"],
+                                            conditions={"StringEquals": {"cloudwatch:namespace": "Glue"}}))
 
         r = self.role("Inference", lam, "inference", extra_ssm=["redis"])
         self.s3_read(r, ["models/", "objects/bronze/", "objects/silver/"])

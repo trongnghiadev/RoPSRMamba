@@ -19,6 +19,8 @@ CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tà
 | `rop-inference` | `models/`, `objects/bronze/`, `objects/silver/` | `outputs/` | |
 | `rop-api` | `outputs/`, `objects/bronze/`, `objects/thumbs/`, `warehouse/gold.db/`, `athena-results/` | `landing/source=upload/`, `athena-results/` | Chỉ đọc database `gold`; chạy truy vấn trong workgroup `rop` |
 
+Glue job dùng role `rop-spark`: script đặt ở `s3://rop-lake-<account>/code/`, `--TempDir s3://rop-lake-<account>/tmp/`, log Spark UI (nếu bật) cũng dưới `tmp/`. Role không có quyền trên bucket `aws-glue-assets-*` mà console tạo mặc định, nên job tạo bằng console phải sửa ba đường dẫn này. Iceberg dùng catalog `glue_catalog` (`--datalake-formats iceberg`); role đọc được database `default` cho trường hợp bật `--enable-glue-datacatalog`, nhưng không ghi được vào đó. Trên Glue, số worker tính cả driver: 2 worker G.1X chỉ có 1 executor.
+
 Chưa có role nào ghi `models/`: mô hình được đưa lên khi làm phần huấn luyện.
 
 Mọi tài nguyên có tag `project=rop-lake`. Muốn lọc chi phí theo tag này trong Cost Explorer, phải bật nó làm cost allocation tag trong trang Billing (chỉ có hiệu lực với chi phí phát sinh sau khi bật). Không có NAT Gateway, Elastic IP, VPC endpoint hay dịch vụ nào trong §9.4.
@@ -43,12 +45,12 @@ aws configure export-credentials --format powershell | Invoke-Expression
 $env:CDK_DEFAULT_ACCOUNT = aws sts get-caller-identity --query Account --output text
 ```
 
-Sau đó (lần đầu phải bootstrap một lần cho tài khoản và vùng):
+Khóa xuất ra là khóa tĩnh và hết hạn sau ít phút (CLI tự làm mới, container thì không): chạy lại dòng `export-credentials` ngay trước mỗi lệnh dưới đây nếu đã để lâu. Sau đó (lần đầu phải bootstrap một lần cho tài khoản và vùng):
 
 ```powershell
 docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk bootstrap
 docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk diff
-docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk deploy --all --require-approval never
+docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk deploy --all
 ```
 
 Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo chi phí qua thư; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Không có email thì cảnh báo vẫn vào topic SNS.
