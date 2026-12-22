@@ -12,7 +12,7 @@
 `LAKE_DIR`, mặc định `work/lake`). Với `pv-0.1`: 11 shard, 10 958 ảnh 512 × 512, khoảng 3,2 GB.
 
 Đầu ra: `landing/_colab/kind=embedding/pv={pv}/backbone={backbone}/part-000.parquet` (`image_id`, `backbone_version`,
-`preprocess_version`, `dim`, `vec` float32 L2-chuẩn hóa) và `_manifest.json` (số ảnh, SHA256 Parquet, SHA256 danh sách
+`preprocess_version`, `dim`, `vec` float32 L2-chuẩn hóa, `pretrained`) và `_manifest.json` (số ảnh, SHA256 Parquet, SHA256 danh sách
 ảnh, SHA256 manifest shard, phiên bản torch/timm, GPU).
 
 Chạy trên Colab, khi chưa có bucket (`SOURCE = "drive"`):
@@ -32,5 +32,5 @@ Chạy thử trên máy (cần torch, timm, pyarrow, pillow):
 python colab/smoke_test.py work/lake
 ```
 
-Kết quả chạy thử dùng trọng số ngẫu nhiên, chỉ để kiểm đường đi dữ liệu; `_manifest.json` ghi `pretrained: false`,
-`complete: false` để không bị nhầm với embedding thật.
+Kết quả chạy thử dùng trọng số ngẫu nhiên, chỉ để kiểm đường đi dữ liệu. Nó ghi vào `landing/_colab/kind=embedding_smoke/`
+(không phải `kind=embedding/`), cột `pretrained` = false, `_manifest.json` ghi `pretrained: false`, `complete: false`.

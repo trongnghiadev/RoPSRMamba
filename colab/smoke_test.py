@@ -25,5 +25,6 @@ first = ns["manifest"]["shards"][0]
 assert t.num_rows == m["n"] == first["n"], (t.num_rows, m["n"], first["n"])
 assert t.column("image_id").to_pylist() == sorted(t.column("image_id").to_pylist())
 assert t.schema.field("vec").type.list_size == m["dim"] == 512
-assert m["complete"] is False and m["pretrained"] is False
+assert m["complete"] is False and m["pretrained"] is False and "kind=embedding_smoke/" in ns["OUT_PREFIX"]
+assert t.column("pretrained").to_pylist() == [False] * t.num_rows
 print(f"OK: {t.num_rows} vector {m['dim']} chiều từ {first['uri']}")

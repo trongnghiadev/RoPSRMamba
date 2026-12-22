@@ -49,7 +49,8 @@ DEV = "cuda" if torch.cuda.is_available() else "cpu"
 assert DEV == "cuda" or SOURCE == "local", "chọn Runtime → Change runtime type → GPU"
 GPU = torch.cuda.get_device_name(0) if DEV == "cuda" else "cpu"
 SHARD_PREFIX = f"shards/pv={PV}/"
-OUT_PREFIX = f"landing/_colab/kind=embedding/pv={PV}/backbone={BACKBONE}/"
+# chạy thử (trọng số ngẫu nhiên) ghi vào kind=embedding_smoke, không bao giờ trùng chỗ embedding thật
+OUT_PREFIX = f"landing/_colab/kind={'embedding' if PRETRAINED else 'embedding_smoke'}/pv={PV}/backbone={BACKBONE}/"
 
 if SOURCE == "s3":
     import boto3
@@ -104,7 +105,7 @@ std = torch.tensor(cfg["std"], device=DEV).view(1, 3, 1, 1)
 DIM = model.num_features
 
 def to_tensor(png):
-    a = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"), dtype=np.uint8)
+    a = np.array(Image.open(io.BytesIO(png)).convert("RGB"), dtype=np.uint8)   # bản sao ghi được cho torch
     assert a.shape == (INPUT_SIZE, INPUT_SIZE, 3), a.shape
     return torch.from_numpy(a).permute(2, 0, 1)
 
@@ -112,13 +113,15 @@ def samples(paths):
     """(image_id, png, json) theo thứ tự trong tar; J5 ghi {id}.png rồi {id}.json liền nhau."""
     for p in paths:
         with tarfile.open(p) as t:
-            cur = {}
+            cur, cur_key = {}, None
             for m in t:
                 key, ext = m.name.rsplit(".", 1)
+                assert cur_key in (None, key), f"{p}: {m.name} chen giữa mẫu {cur_key}"
+                cur_key = key
                 cur[ext] = t.extractfile(m).read()
                 if "png" in cur and "json" in cur:
                     yield key, cur["png"], cur["json"]
-                    cur = {}
+                    cur, cur_key = {}, None
             assert not cur, f"{p}: mẫu thiếu thành phần"
 
 ids, vecs, t0 = [], [], time.time()
@@ -156,6 +159,7 @@ table = pa.table({
     "preprocess_version": pa.array([PV] * len(ids_sorted), pa.string()),
     "dim": pa.array([DIM] * len(ids_sorted), pa.int32()),
     "vec": pa.FixedSizeListArray.from_arrays(pa.array(V.ravel(), pa.float32()), DIM),
+    "pretrained": pa.array([PRETRAINED] * len(ids_sorted), pa.bool_()),
 })
 local_out = f"{LOCAL}/{OUT_PREFIX}"
 assert PRETRAINED or SOURCE == "local", "chỉ ghi kết quả trọng số ngẫu nhiên khi chạy thử local"
@@ -193,6 +197,8 @@ def main():
                 nbf.v4.new_code_cell(FETCH), nbf.v4.new_markdown_cell("## Tính embedding"), nbf.v4.new_code_cell(EMBED),
                 nbf.v4.new_markdown_cell("## Ghi Parquet + manifest"), nbf.v4.new_code_cell(WRITE),
                 nbf.v4.new_code_cell(CHECK)]
+    for k, c in enumerate(nb.cells):
+        c["id"] = f"c{k:02d}"                  # id cố định: sinh lại không đổi tệp nếu mã không đổi
     nbf.write(nb, "colab/embedding.ipynb")
     print("colab/embedding.ipynb")
 
