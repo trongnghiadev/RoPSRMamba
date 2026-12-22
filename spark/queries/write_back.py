@@ -27,8 +27,10 @@ def main():
               .agg(F.count("*").cast("int").alias("group_size"),
                    F.countDistinct("source").cast("int").alias("n_sources"),
                    F.countDistinct("patient_key").cast("int").alias("n_patients"),
-                   (F.size(F.collect_set(F.to_json(F.struct(F.col(f"{u}.rop_binary"), F.col(f"{u}.rop_stage"),
-                                                            F.col(f"{u}.treated"))))) > 1).alias("label_conflict")))
+                   # chỉ so ảnh có nhãn: ảnh phân đoạn HVDROPDB (không nhãn) cùng nhóm với ảnh phân loại không phải mâu thuẫn
+                   (F.size(F.collect_set(F.when(F.col(f"{u}.rop_binary").isNotNull(),
+                                                F.to_json(F.struct(F.col(f"{u}.rop_binary"), F.col(f"{u}.rop_stage"),
+                                                                   F.col(f"{u}.treated")))))) > 1).alias("label_conflict")))
     new = (img.select("_id", "dup_group").join(groups, "dup_group")
            .select("_id", F.struct("group_size", "n_sources", "n_patients", "label_conflict").alias("dup_summary")))
     cur_schema = T.StructType([T.StructField("_id", T.StringType()), T.StructField("dup_summary", SUMMARY)])
