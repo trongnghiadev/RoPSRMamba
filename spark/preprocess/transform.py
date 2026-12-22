@@ -1,9 +1,12 @@
 """Tiền xử lý ảnh silver cho J5 (đề tài §6.3 `J5_preprocess`), phiên bản `pv-0.1`. Thuần Python + OpenCV.
 
-1. Crop FOV: mặt nạ = kênh đỏ > FOV_THRESHOLD (viền ngoài đáy mắt gần đen ở mọi kênh, kênh đỏ sáng nhất trong
-   vùng đáy mắt), mở hình thái để bỏ chữ/điểm lẻ, lấy thành phần liên thông lớn nhất rồi lấp bằng bao lồi (vùng tối
-   bên trong FOV, ví dụ đáy ảnh Phoenix ICON, không bị khoét lỗ), crop theo khung bao + lề.
-   Không tìm được FOV (thành phần lớn nhất < MIN_FOV_FRACTION ảnh) → giữ nguyên khung ảnh, cờ `fov_not_found`.
+1. Crop FOV: mặt nạ = kênh sáng nhất > max(FOV_MIN_THRESHOLD, nền + BG_MARGIN), với nền = trung vị kênh sáng nhất ở
+   bốn góc ảnh (BG_CORNER cạnh ngắn): nền đen sạch → ngưỡng 8, giữ được võng mạc rất tối ở rìa FOV (Phoenix ICON, ảnh
+   tối của Clarity RetCam 3); nền xám nhiễu (Clarity 640 × 480) → ngưỡng nâng theo nền, không phủ cả khung. Mở hình thái
+   để bỏ chữ/điểm lẻ, lấy thành phần liên thông lớn nhất rồi lấp bằng bao lồi (vùng tối bên trong FOV không bị khoét
+   lỗ), crop theo khung bao + lề. Góc ảnh sáng (nền > BG_MAX, ví dụ ảnh cháy sáng toàn khung) hoặc thành phần lớn nhất
+   < MIN_FOV_FRACTION ảnh → không xác định được FOV: giữ nguyên khung ảnh, cờ `fov_not_found`.
+   Trên 10 958 ảnh, so với ngưỡng kênh đỏ > 15 ban đầu, số ảnh có FOV < 90% trung vị của thiết bị giảm 45 → 22.
 2. Thu về cạnh dài SIZE (INTER_AREA khi thu nhỏ, INTER_CUBIC khi phóng), giữ tỉ lệ, đệm đen về SIZE × SIZE ở giữa:
    không méo ảnh.
 3. Chuẩn hóa màu: CLAHE trên kênh L của Lab (clipLimit CLAHE_CLIP, lưới CLAHE_TILE), chỉ trong FOV; ngoài FOV giữ đen.
@@ -15,17 +18,31 @@ import numpy as np
 
 PREPROCESS_VERSION = "pv-0.1"
 SIZE = 512
-FOV_THRESHOLD = 15
+FOV_MIN_THRESHOLD = 8
+BG_MARGIN = 10
+BG_CORNER = 0.03
+BG_MAX = 40
 MIN_FOV_FRACTION = 0.2
 MARGIN = 0.02
 CLAHE_CLIP, CLAHE_TILE = 2.0, 8
-PARAMS = {"size": SIZE, "fov_threshold": FOV_THRESHOLD, "min_fov_fraction": MIN_FOV_FRACTION, "margin": MARGIN,
+PARAMS = {"size": SIZE, "fov_min_threshold": FOV_MIN_THRESHOLD, "bg_margin": BG_MARGIN, "bg_corner": BG_CORNER,
+          "bg_max": BG_MAX, "fov_channel": "max", "min_fov_fraction": MIN_FOV_FRACTION, "margin": MARGIN,
           "clahe_clip": CLAHE_CLIP, "clahe_tile": CLAHE_TILE, "color": "clahe_lab_l", "pad": "black_center"}
 
 
+def background(mx):
+    """Trung vị kênh sáng nhất ở bốn ô vuông góc ảnh (cạnh BG_CORNER × cạnh ngắn)."""
+    c = max(2, int(min(mx.shape) * BG_CORNER))
+    return float(np.median(np.concatenate([mx[:c, :c].ravel(), mx[:c, -c:].ravel(),
+                                           mx[-c:, :c].ravel(), mx[-c:, -c:].ravel()])))
+
+
 def fov_mask(img):
-    red = img[:, :, 2] if img.ndim == 3 else img
-    m = (red > FOV_THRESHOLD).astype(np.uint8)
+    mx = img.max(axis=2) if img.ndim == 3 else img
+    bg = background(mx)
+    if bg > BG_MAX:
+        return None
+    m = (mx > max(FOV_MIN_THRESHOLD, bg + BG_MARGIN)).astype(np.uint8)
     k = max(3, (min(img.shape[:2]) // 100) | 1)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     n, lab, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)

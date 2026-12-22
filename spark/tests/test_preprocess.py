@@ -67,16 +67,38 @@ def test_deterministic():
     assert hashlib.sha256(a["png"]).digest() == hashlib.sha256(b["png"]).digest() and PREPROCESS_VERSION == "pv-0.1"
 
 
+def test_dark_rim_kept_and_noisy_background():
+    """Võng mạc rất tối ở rìa (giá trị 10–14, dưới ngưỡng kênh đỏ 15 cũ) vẫn trong FOV; nền xám nhiễu không bị coi là FOV."""
+    img = np.zeros((600, 600, 3), np.uint8)
+    cv2.circle(img, (300, 300), 280, (40, 90, 200), -1)
+    img[420:] = np.where(img[420:] > 0, 12, 0).astype(np.uint8)   # nửa dưới tối
+    mask, _ = fov_mask(img)
+    assert mask[560, 300] == 1 and mask[5, 5] == 0
+    rng = np.random.default_rng(0)
+    noisy = rng.integers(10, 30, (480, 640, 3)).astype(np.uint8)
+    cv2.circle(noisy, (320, 240), 200, (60, 110, 210), -1)
+    m2, bbox = fov_mask(noisy)
+    assert abs(int(bbox[2]) - 400) <= 12 and m2[5, 5] == 0
+
+
+def test_bright_frame_fov_not_found():
+    o = preprocess(cv2.imencode(".png", np.full((300, 400, 3), 240, np.uint8))[1].tobytes())
+    assert o["flags"] == ["fov_not_found"] and o["crop"] == [0, 0, 400, 300]
+
+
 def test_tar_deterministic_and_manifest(tmp_path):
-    pytest.importorskip("pyspark")
-    from spark.jobs import j5_preprocess as j5
+    from spark.preprocess.shards import write_manifest, write_tar
     members = [("a.png", b"\x89PNG..."), ("a.json", b'{"image_id":"a"}')]
-    h1 = j5.write_tar(str(tmp_path / "x/s1.tar"), members)
-    h2 = j5.write_tar(str(tmp_path / "y/s1.tar"), members)
-    assert h1 == h2
+    h1 = write_tar(str(tmp_path / "x/s1.tar"), members)
+    h2 = write_tar(str(tmp_path / "y/s1.tar"), members)
+    assert h1 == h2 and hashlib.sha256((tmp_path / "x/s1.tar").read_bytes()).hexdigest() == h1
     with tarfile.open(tmp_path / "x/s1.tar") as t:
         assert [m.name for m in t] == ["a.png", "a.json"] and all(m.mtime == 0 and m.uid == 0 for m in t)
-    m = j5.write_manifest(str(tmp_path), "pv-t", [{"shard": 1, "uri": "u1", "n": 2, "sha256": "b"},
-                                                  {"shard": 0, "uri": "u0", "n": 3, "sha256": "a"}])
+    assert not list(tmp_path.rglob("*.tmp"))
+    m = write_manifest(str(tmp_path), "pv-t", {"size": 1}, [{"shard": 1, "uri": "u1", "n": 2, "sha256": "b"},
+                                                           {"shard": 0, "uri": "u0", "n": 3, "sha256": "a"}])
     on_disk = json.load(open(tmp_path / "shards/pv=pv-t/manifest.json", encoding="utf-8"))
     assert on_disk == m and m["n"] == 5 and [s["shard"] for s in m["shards"]] == [0, 1]
+    with pytest.raises(SystemExit):
+        write_manifest(str(tmp_path), "pv-t", {}, [{"shard": 0, "uri": "u", "n": 1, "sha256": "a"},
+                                                   {"shard": 0, "uri": "u", "n": 1, "sha256": "a"}])
