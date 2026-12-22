@@ -68,8 +68,7 @@ def test_smoke_runs_are_never_listed(tmp_path):
 
 
 def test_centered_cosine():
-    pytest.importorskip("pyspark")
-    from spark.jobs.j4_dedup import centered
+    from spark.common.embeddings import centered
     rng = np.random.default_rng(0)
     v = rng.normal(size=(200, 16)) + 10                      # mọi vector lệch chung một hướng → cosine thô ~1
     raw = v / np.linalg.norm(v, axis=1, keepdims=True)

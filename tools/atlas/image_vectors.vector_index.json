@@ -1,0 +1,12 @@
+{
+  "name": "image_vectors_vec",
+  "type": "vectorSearch",
+  "definition": {
+    "fields": [
+      {"type": "vector", "path": "vec", "numDimensions": 512, "similarity": "dotProduct"},
+      {"type": "filter", "path": "org_id"},
+      {"type": "filter", "path": "status"},
+      {"type": "filter", "path": "backbone_version"}
+    ]
+  }
+}
