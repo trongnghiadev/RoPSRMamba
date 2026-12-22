@@ -34,7 +34,8 @@ def mongo_uri():
     if "MONGO_URI" in os.environ:
         return os.environ["MONGO_URI"]
     import boto3
-    return boto3.client("ssm").get_parameter(Name=os.environ["MONGO_URI_PARAM"])["Parameter"]["Value"]
+    p = boto3.client("ssm").get_parameter(Name=os.environ["MONGO_URI_PARAM"], WithDecryption=True)
+    return p["Parameter"]["Value"]
 
 
 def db():
