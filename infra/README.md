@@ -59,6 +59,10 @@ Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo
 
 Budget `rop-glue-jobs` lọc theo tên dịch vụ `AWS Glue` trong Cost Explorer. Sau lần tính phí Glue đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
 
-Trước khi deploy `RopIngest`, đặt URI Atlas (không chứa mật khẩu, đăng nhập bằng role) vào SSM: `/rop/ingest/mongo_uri`, dạng `mongodb+srv://<cluster>/?authMechanism=MONGODB-AWS&authSource=%24external`. Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp.
+Trước khi deploy `RopIngest`:
+- Đặt URI Atlas (không chứa mật khẩu, đăng nhập bằng role) vào SSM `/rop/ingest/mongo_uri`, kiểu `String` hoặc `SecureString` với khóa `aws/ssm`, dạng `mongodb+srv://<cluster>/?authMechanism=MONGODB-AWS&authSource=%24external`.
+- Trên Atlas: role `rop-ingest` phải là database user kiểu IAM Role; IP access list mở `0.0.0.0/0` vì Lambda không nằm trong VPC (không dùng NAT).
+
+Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); thêm hàng đợi thứ hai có Lambda đọc thì sẽ vượt.
 
 Mặc định bucket được giữ lại khi `cdk destroy`; muốn xóa cả dữ liệu thì thêm `-c retainData=false` cho cả `deploy` lẫn `destroy`. Bucket được giữ lại vẫn chiếm tên `rop-lake-<account>`, nên lần deploy sau sẽ lỗi trùng tên cho tới khi xóa bucket cũ bằng tay.

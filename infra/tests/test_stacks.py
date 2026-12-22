@@ -350,3 +350,20 @@ def test_ingest_role_grants_stay_in_ingest_stack(ingest):
     acts = {a for p in pols for s in p["PolicyDocument"]["Statement"] for a in as_list(s["Action"])}
     assert "sqs:ReceiveMessage" in acts and "sqs:DeleteMessage" in acts
     assert all("*" not in flat(r) for p in pols for s in p["PolicyDocument"]["Statement"] for r in as_list(s["Resource"]))
+
+
+def test_ingest_queue_accepts_only_lake_bucket(ingest):
+    allows = [s for v in resources(ingest, "AWS::SQS::QueuePolicy").values()
+              for s in v["Properties"]["PolicyDocument"]["Statement"] if s["Effect"] == "Allow"]
+    s3s = [s for s in allows if isinstance(s.get("Principal"), dict) and s["Principal"].get("Service") == "s3.amazonaws.com"]
+    assert len(s3s) == 1 and "aws:SourceArn" in s3s[0]["Condition"]["ArnLike"]
+
+
+def test_alarm_topic_allows_cloudwatch(stacks, ingest):
+    _, b, *_ = stacks
+    pol = [s for v in resources(b, "AWS::SNS::TopicPolicy").values()
+           for s in v["Properties"]["PolicyDocument"]["Statement"]]
+    cw_ = [s for s in pol if isinstance(s.get("Principal"), dict) and s["Principal"].get("Service") == "cloudwatch.amazonaws.com"]
+    assert cw_ and cw_[0]["Condition"]["StringEquals"]["aws:SourceAccount"]
+    al = next(iter(resources(ingest, "AWS::CloudWatch::Alarm").values()))["Properties"]
+    assert "BudgetAlerts" in flat(al["AlarmActions"][0])
