@@ -166,7 +166,7 @@ assert PRETRAINED or SOURCE == "local", "chỉ ghi kết quả trọng số ng�
 os.makedirs(local_out, exist_ok=True)
 pq.write_table(table, f"{local_out}part-000.parquet", compression="zstd")
 out_manifest = {
-    "kind": "embedding", "preprocess_version": PV, "backbone_version": BACKBONE, "dim": DIM, "n": len(ids_sorted),
+    "kind": "embedding" if PRETRAINED else "embedding_smoke", "preprocess_version": PV, "backbone_version": BACKBONE, "dim": DIM, "n": len(ids_sorted),
     "parquet_sha256": sha256(f"{local_out}part-000.parquet"),
     "image_ids_sha256": hashlib.sha256("\\n".join(ids_sorted).encode()).hexdigest(),   # để J1 so với danh sách ảnh
     "shards_manifest_sha256": sha256(f"{LOCAL}/{SHARD_PREFIX}manifest.json"),

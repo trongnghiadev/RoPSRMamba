@@ -4,7 +4,7 @@
    bốn góc ảnh (BG_CORNER cạnh ngắn): nền đen sạch → ngưỡng 8, giữ được võng mạc rất tối ở rìa FOV (Phoenix ICON, ảnh
    tối của Clarity RetCam 3); nền xám nhiễu (Clarity 640 × 480) → ngưỡng nâng theo nền, không phủ cả khung. Mở hình thái
    để bỏ chữ/điểm lẻ, lấy thành phần liên thông lớn nhất rồi lấp bằng bao lồi (vùng tối bên trong FOV không bị khoét
-   lỗ), crop theo khung bao + lề. Góc ảnh sáng (nền > BG_MAX, ví dụ ảnh cháy sáng toàn khung) hoặc thành phần lớn nhất
+   lỗ), crop theo khung bao + lề. Góc ảnh sáng (nền > BG_MAX, ví dụ ảnh đáy mắt chụp trên nền xám sáng) hoặc thành phần lớn nhất
    < MIN_FOV_FRACTION ảnh → không xác định được FOV: giữ nguyên khung ảnh, cờ `fov_not_found`.
    Trên 10 958 ảnh, so với ngưỡng kênh đỏ > 15 ban đầu, số ảnh có FOV < 90% trung vị của thiết bị giảm 45 → 22.
 2. Thu về cạnh dài SIZE (INTER_AREA khi thu nhỏ, INTER_CUBIC khi phóng), giữ tỉ lệ, đệm đen về SIZE × SIZE ở giữa:
