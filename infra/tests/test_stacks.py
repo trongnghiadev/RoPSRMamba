@@ -367,3 +367,91 @@ def test_alarm_topic_allows_cloudwatch(stacks, ingest):
     assert cw_ and cw_[0]["Condition"]["StringEquals"]["aws:SourceAccount"]
     al = next(iter(resources(ingest, "AWS::CloudWatch::Alarm").values()))["Properties"]
     assert "BudgetAlerts" in flat(al["AlarmActions"][0])
+
+
+# ---------- RopPipeline ----------
+
+INSTANCE = "i-0123456789abcdef0"
+
+
+@pytest.fixture(scope="module")
+def pipeline():
+    app = cdk.App(context={**CTX, "aws:cdk:bundling-stacks": [], "sparkInstanceId": INSTANCE})
+    rop_app.build(app)
+    t = Template.from_stack(app.node.find_child("RopPipeline"))
+    sm = list(resources(t, "AWS::StepFunctions::StateMachine").values())[0]["Properties"]
+    return app, t, sm, json.loads(flat(sm["DefinitionString"]))
+
+
+def step_names(state):
+    """Tên bước (spark/pipeline/step.py <bước>) trong một state, theo thứ tự nhánh."""
+    s = json.dumps(state)
+    return re.findall(r"step\.py (\w+) --run-id", s)
+
+
+def test_pipeline_only_with_instance(stacks):
+    app, *_ = stacks
+    assert app.node.try_find_child("RopPipeline") is None
+
+
+def test_pipeline_order_matches_steps(pipeline):
+    from spark.pipeline.steps import STAGES
+    *_, d = pipeline
+    states, name, seen = d["States"], d["StartAt"], []
+    while name:
+        seen.append(name)
+        name = states[name].get("Next")
+    assert seen[0] == "StartInstance" and seen[-2:] == ["StopInstance", "Done"]
+    assert [step_names(states[n]) for n in seen[1:-2]] == [[s] for st in STAGES for s in st]   # một máy: lần lượt
+    assert "--engine ec2" in json.dumps(states["j8"])
+    assert states["j8"]["Parameters"] == {"attempt.$": "$$.State.RetryCount"}
+    assert "--attempt {}" in json.dumps(states["j8"]) and "States.MathAdd($.attempt, 1)" in json.dumps(states["j8"])
+    assert "docker rm -f rop-j8" in json.dumps(states["j8"])
+
+
+def test_pipeline_retry_and_stop_on_error(pipeline):
+    from spark.pipeline.steps import STEPS
+    *_, d = pipeline
+    states = d["States"]
+    wraps = {n: s for n, s in states.items() if n in STEPS}
+    assert set(wraps) == set(STEPS)
+    for n, s in wraps.items():
+        retry = [r for r in s.get("Retry", []) if "StepFailed" in r["ErrorEquals"]]
+        assert bool(retry) == STEPS[n].retry, n
+        assert not any("StepStopped" in r["ErrorEquals"] for r in s.get("Retry", [])), n
+        inner = s["Branches"][0]["States"]
+        assert inner[f"{n}-Stopped"]["Error"] == "StepStopped" and inner[f"{n}-Error"]["Error"] == "StepFailed"
+        assert any(c.get("NumericEquals") == 3 and c["Next"] == f"{n}-Stopped" for c in inner[f"{n}-Done?"]["Choices"])
+    for n in ["StartInstance"] + list(STEPS):
+        assert [c["Next"] for c in states[n]["Catch"]] == ["StopInstanceAfterError"], n
+    assert states["StopInstanceAfterError"]["Next"] == "Failed" and states["Failed"]["Type"] == "Fail"
+
+
+def test_pipeline_iam_only_that_instance(pipeline):
+    _, t, *_ = pipeline
+    inst = f"arn:<AWS::Partition>:ec2:ap-south-1:<AWS::AccountId>:instance/{INSTANCE}"
+    doc = "arn:<AWS::Partition>:ssm:ap-south-1::document/AWS-RunShellScript"
+    for s in statements(t):
+        acts, res = set(as_list(s["Action"])), sorted(map(flat, as_list(s["Resource"])))
+        assert s["Effect"] == "Allow"
+        if acts & {"ec2:startInstances", "ec2:stopInstances"}:
+            assert res == [inst], res
+        elif acts == {"ssm:sendCommand"}:
+            assert res == sorted([inst, doc]), res
+        else:
+            assert res == ["*"] and (acts == {"ssm:GetCommandInvocation"} or all(a.split(":")[0] in ("logs", "xray") for a in acts)), acts
+
+
+def test_pipeline_logs_and_tracing(pipeline):
+    _, t, sm, _ = pipeline
+    assert sm["StateMachineName"] == "build_data_version"
+    assert sm["LoggingConfiguration"]["Level"] == "ALL" and sm["TracingConfiguration"]["Enabled"] is True
+    lg = list(resources(t, "AWS::Logs::LogGroup").values())[0]
+    assert lg["Properties"]["RetentionInDays"] == 14
+    for v in resources(t).values():
+        assert not any(v["Type"].startswith(f) for f in FORBIDDEN), v["Type"]
+
+
+def test_pipeline_nag_clean(pipeline):
+    app, *_ = pipeline
+    app.synth()
