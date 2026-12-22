@@ -1,0 +1,54 @@
+{
+  "ostrava": {
+    "title": "Retinal Image Dataset of Infants and ROP (RIDIRP)",
+    "version": "kaggle-v4",
+    "url": "https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop",
+    "license": "CC0-1.0 (mô tả ghi: chỉ dùng phi thương mại)",
+    "paper": "Timkovič J., Nowaková J., Kubíček J., Hasal M., Varyšová A., Kolarčík L., Maršolková K., Augustýnek M., Snášel V. Retinal Image Dataset of Infants and Retinopathy of Prematurity. Scientific Data 11, 814 (2024).",
+    "doi": "10.1038/s41597-024-03409-7",
+    "ingest": "chỉ thư mục images_stack_without_captions/ (bản không có chữ in đè); các bản có chữ in đè vẫn ở landing/ nhưng không được nạp",
+    "license_note": "Trang Kaggle ghi CC0-1.0, nhưng phần mô tả ghi chỉ dùng phi thương mại; dự án xử lý như dữ liệu chỉ dùng phi thương mại.",
+    "downloaded_at": "2026-12-21"
+  },
+  "shenzhen": {
+    "title": "Shenzhen ROP fundus dataset",
+    "version": "figshare-25514449-v2",
+    "url": "https://doi.org/10.6084/m9.figshare.25514449",
+    "license": "CC-BY-4.0",
+    "paper": "Zhao X., Chen S., Zhang S., Liu Y., Hu Y., Yuan D., Xie L., Luo X., Zheng M., Tian R., Chen Y., Tan T., Yu Z., Sun Y., Wu Z., Zhang G. A fundus image dataset for intelligent retinopathy of prematurity system. Scientific Data 11, 543 (2024).",
+    "doi": "10.1038/s41597-024-03362-5",
+    "ingest": "toàn bộ ảnh trong ROP dataset/image/; tệp nhãn zip information.xlsx giữ nguyên ở landing/",
+    "downloaded_at": "2026-12-21"
+  },
+  "farfum": {
+    "title": "FARFUM-RoP",
+    "version": "figshare-c6721269-v2",
+    "url": "https://doi.org/10.6084/m9.figshare.c.6721269.v2",
+    "license": "CC-BY-4.0",
+    "paper": "Akbari M., Pourreza H.-R., Khalili Pour E., Dastjani Farahani A., Bazvand F., Ebrahimiadib N., Imani Fooladi M., Ramazani K. F. FARFUM-RoP, a dataset for computer-aided detection of Retinopathy of Prematurity. Scientific Data 11, 1176 (2024).",
+    "doi": "10.1038/s41597-024-03897-7",
+    "ingest": "toàn bộ ảnh theo thư mục patientNN/",
+    "downloaded_at": "2026-12-21"
+  },
+  "hvdropdb": {
+    "title": "HVDROPDB (classification + segmentation)",
+    "version": "mendeley-xw5xc7xrmp-v3",
+    "url": "https://data.mendeley.com/datasets/xw5xc7xrmp/3",
+    "license": "CC-BY-4.0",
+    "paper": "Agrawal R., Walambe R. A., Kotecha K. V., Gaikwad A., Deshpande M., Kulkarni S. HVDROPDB datasets for research in retinopathy of prematurity. Data in Brief 52, 109839 (2024).",
+    "doi": "10.1016/j.dib.2023.109839",
+    "ingest": "ảnh phân loại và ảnh gốc của phần phân đoạn; các thư mục *_masks/ chỉ là chú thích, không nạp làm ảnh",
+    "downloaded_at": "2026-12-21"
+  },
+  "rop_vl": {
+    "title": "ROP-VL",
+    "version": "figshare-30143461",
+    "url": "https://doi.org/10.6084/m9.figshare.30143461",
+    "license": "CC-BY-4.0",
+    "paper": "Chen S., Tan T., Zhao X., Huang J., Wu Z., Zhang G., Sun Y. ROP-VL: An Open Dataset Integrating Fundus Photograph and Clinical Knowledge for Retinopathy of Prematurity. Scientific Data (2026).",
+    "doi": "10.1038/s41597-026-07901-0",
+    "ingest": "toàn bộ ảnh theo thư mục Image/",
+    "data_doi": "10.6084/m9.figshare.30143461",
+    "downloaded_at": "2026-12-21"
+  }
+}
