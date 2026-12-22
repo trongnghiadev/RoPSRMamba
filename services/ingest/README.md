@@ -10,7 +10,7 @@ S3 `landing/source=<nguồn>/...` → SQS → `handler.lambda_handler` → `obje
 - Ảnh tải lên (`source=upload`) phải có metadata `org-id`, có thể có `case-id`, `eye`. API phải ký các header `x-amz-meta-*` này vào presigned URL, nếu không người tải tự đặt được đơn vị. Cùng bytes do đơn vị khác tải lên được ghi vào `also_seen_at` kèm `org_id`, `case_id`.
 - Ostrava: chỉ nạp `images_stack_without_captions/`; khi đồng bộ lên landing cần giữ đúng đường dẫn như dump để `source_path` khớp.
 
-Hàng đợi, DLQ và hàm Lambda chưa có trong CDK.
+Hàng đợi, DLQ và hàm nằm trong stack `RopIngest` (`infra/rop_infra/ingest.py`); trên Lambda, URI MongoDB đọc từ SSM `/rop/ingest/mongo_uri`.
 
 ## Test
 
