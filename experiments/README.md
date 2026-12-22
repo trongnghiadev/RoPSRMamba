@@ -9,6 +9,8 @@ docker compose -f docker/compose.yaml exec spark python3 -m experiments.make_sca
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e10_mongo_pushdown
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e3_engines
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e19_local
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_dedup
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_label_sheet          # sau J4; rồi `... e2_label_sheet score`
 ```
 
 `make_scaled` chép `images` k lần vào DB riêng `rop_bench` (`_id` thêm `-r{k}`, `bench_only: true`) và xuất bản Parquet tương ứng. **Dữ liệu nhân bản chỉ dùng đo hiệu năng**, không dùng cho thống kê hay huấn luyện.
@@ -49,3 +51,15 @@ Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí
 | (B) PySpark trên MongoDB đã nạp và sửa | 0/24 | 3,066 s |
 
 (A) sai mọi câu có đáp án khác số đếm thô (6 trong 11 câu sai là các câu (A) không có cách nào trả lời nếu không băm hoặc so ảnh, nên trả 0; câu thứ 7 cùng loại là của FARFUM, đáp án đúng bằng 0): đếm 11.141 ảnh thay vì 10.958 (sai 1,7%), HVDROPDB 485 thay vì 329 (sai 47%), không thấy 24 ảnh trùng mâu thuẫn nhãn và 22 cặp trùng giữa Shenzhen và ROP-VL. (A) nhanh hơn ở 1×. Chi tiết từng câu: `work/stats/bench/E19_answers.csv`.
+
+**E2 — khử trùng giữa nguồn, khối Shenzhen × ROP-VL** (so vét cạn 2.020 × 1.099 tệp = 2.219.980 cặp; đáp án 22 cặp của khảo sát; `work/stats/e2/e2_cross_source.csv`)
+
+| Phương pháp | TP | FP | FN | Precision | Recall | Số cặp phải chấm mạch máu |
+|---|---|---|---|---|---|---|
+| SHA256 | 0 | 0 | 22 | – | 0 | 0 |
+| dHash 256 bit ≤ 10 | 21 | 28 | 1 | 0,429 | 0,955 | 0 |
+| pHash 64 bit ≤ 10 (không xác nhận) | 22 | 26.138 | 0 | 0,001 | 1 | 0 |
+| Mạch máu ≥ 0,8 trên mọi cặp | 22 | 0 | 0 | 1 | 1 | 2.219.980 |
+| J4 (LSH 8×8 ∧ pHash ≤ 10 ∧ mạch máu ≥ 0,8) | 22 | 0 | 0 | 1 | 1 | 25.832 (1,16%) |
+
+Cặp trùng có tương quan thấp nhất 0,890, cặp không trùng cao nhất 0,377; pHash của cặp trùng lệch tối đa 2 bit, dHash 11 bit. Đáp án đến từ một phép đo mạch máu của khảo sát, nên hai dòng dùng mạch máu cho thấy sự nhất quán, chưa phải kiểm chứng độc lập; 28 FP của dHash cũng là "không trùng" theo phép đo đó, nên vế "precision cao hơn dHash" của tiêu chí E2 mới đúng trên tập chuẩn suy ra từ mạch máu; phần đó chờ 200 cặp gán tay (`e2_label_sheet`, cặp trong cùng nguồn và khác nguồn, phân tầng theo điểm).
