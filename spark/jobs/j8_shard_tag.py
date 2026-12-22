@@ -29,6 +29,7 @@ from pyspark.sql import SparkSession, Window, functions as F, types as T
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 from spark.contracts import checks as C  # noqa: E402
+from spark.common.lineage import code_commit  # noqa: E402
 from spark.preprocess.shards import atomic_write, write_tar  # noqa: E402
 
 CATALOG = os.environ.get("ROP_CATALOG", "local")
@@ -41,24 +42,6 @@ INT_FIELDS = ("rop_binary", "rop_stage")
 SHARDS = T.StructType([T.StructField("split", T.StringType()), T.StructField("shard", T.IntegerType()),
                        T.StructField("n", T.LongType()), T.StructField("sha256", T.StringType()),
                        T.StructField("first_id", T.StringType())])
-
-
-def code_commit(root=ROOT):
-    """Commit mã nguồn từ .git (container không có lệnh git)."""
-    try:
-        head = open(os.path.join(root, ".git", "HEAD")).read().strip()
-        if head.startswith("ref: "):
-            ref = head[5:]
-            p = os.path.join(root, ".git", ref)
-            if os.path.exists(p):
-                return open(p).read().strip()
-            for line in open(os.path.join(root, ".git", "packed-refs")):
-                parts = line.split()
-                if len(parts) == 2 and parts[1] == ref:
-                    return parts[0]
-        return head
-    except OSError:
-        return None
 
 
 def current_snapshot(spark, table):
