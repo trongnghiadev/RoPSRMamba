@@ -108,16 +108,17 @@ def _strip_tiff(b):
             raise BadImage(f"tiff nén {comp}: lưu lại sẽ đổi pixel")
         im.load()
         px = im.copy()
+        icc = im.info.get("icc_profile")
     px.info = {}
     buf = io.BytesIO()
-    px.save(buf, format="TIFF", compression=comp)
+    px.save(buf, format="TIFF", compression=comp, **({"icc_profile": icc} if icc else {}))
     return buf.getvalue()
 
 
 def strip_metadata(b, fmt):
     try:
         return {"jpeg": _strip_jpeg, "png": _strip_png, "tiff": _strip_tiff}[fmt](b)
-    except BadImage:
+    except (BadImage, MemoryError):
         raise
     except Exception as e:  # Pillow không ghi được kiểu ảnh này: lỗi dữ liệu, chạy lại cũng vậy
         raise BadImage(f"không xóa được metadata: {e}") from e
@@ -136,7 +137,7 @@ def inspect(b):
         with Image.open(io.BytesIO(b)) as im:
             im.load()
             w, h = im.size
-    except BadImage:
+    except (BadImage, MemoryError):       # hết bộ nhớ là lỗi của Lambda, để SQS giao lại
         raise
     except Exception as e:  # Pillow ném nhiều loại lỗi khác nhau cho ảnh hỏng
         raise BadImage(f"không giải mã được: {e}") from e

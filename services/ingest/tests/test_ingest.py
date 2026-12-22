@@ -371,3 +371,12 @@ def test_duplicate_key_race(images):
 
     assert handler.ingest_object(s3, Racy(images), "lake", k) == "unchanged"
     assert images.count_documents({}) == 1
+
+
+def test_tiff_keeps_icc_profile():
+    from PIL import ImageCms
+    icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, format="TIFF", icc_profile=icc)
+    with Image.open(io.BytesIO(imaging.strip_metadata(buf.getvalue(), "tiff"))) as c:
+        assert c.info.get("icc_profile") == icc
