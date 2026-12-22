@@ -94,4 +94,4 @@ def test_sample_json_types(spark):
             metas = [json.loads(t.extractfile(x).read()) for x in t if x.name.endswith(".json")]
         assert all(type(x["rop_binary"]) is int for x in metas)
         assert all(x["rop_stage"] is None or type(x["rop_stage"]) is int for x in metas)
-    assert max(sizes) <= 1000 and min(sizes) >= 500                      # chia đều, không có shard đuôi rất nhỏ
+    assert max(sizes) <= 1500 and min(sizes) >= 500                      # chia đều, không có shard đuôi rất nhỏ

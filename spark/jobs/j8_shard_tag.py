@@ -2,7 +2,8 @@
 
 Chỉ chạy khi lần J7 gần nhất trên snapshot hiện hành của `gold.manifest` đạt hết (đọc `dq.results`); sai thì thoát mã 1.
 1. Đóng shard tar (quy ước WebDataset, `spark/preprocess/shards.py`): mỗi split xếp theo `image_id`, chia đều thành
-   ceil(N / SHARD_SIZE) shard (≤ 1 000 ảnh, ~250–300 MB với ảnh silver 512 px; split `test_external` cũng có thư mục riêng), mỗi mẫu `{image_id}.png` + `{image_id}.json` (nhãn, nguồn, nhóm, split; không có
+   max(1, round(N / SHARD_SIZE)) shard (500–1 500 ảnh, ~200–420 MB với ảnh silver 512 px, trong khoảng 200–500 MB của
+   §6.3; split `test_external` cũng có thư mục riêng), mỗi mẫu `{image_id}.png` + `{image_id}.json` (nhãn, nguồn, nhóm, split; không có
    tên data_version, để cùng dữ liệu luôn cho cùng byte). Ghi vào thư mục tạm, đổi tên sang `shards/{data_version}/`
    chỉ sau khi C14 (số ảnh đếm lại trong từng tệp tar = số dòng manifest mỗi split) đạt.
 2. `checksum` = sha256 của danh sách (split, shard, sha256 shard) đã sắp; cùng manifest + cùng ảnh silver → cùng checksum
@@ -98,10 +99,10 @@ def _shard_writer(lake, out_dir):
 
 
 def write_shards(m, lake, out_dir, shard_size=SHARD_SIZE):
-    """Mỗi split chia đều: k = ceil(N / shard_size) shard, ảnh thứ r (từ 0, theo image_id) vào shard floor(r·k / N)."""
+    """Mỗi split chia đều: k = max(1, round(N / shard_size)) shard, ảnh thứ r (từ 0, theo image_id) vào shard floor(r·k / N)."""
     w = Window.partitionBy("split").orderBy("image_id")
     n = F.count("*").over(Window.partitionBy("split"))
-    k = F.ceil(n / F.lit(shard_size))
+    k = F.greatest(F.lit(1), F.round(n / F.lit(shard_size)))
     rows = (m.select(*SAMPLE_FIELDS, "silver_uri")
             .withColumn("shard", F.floor((F.row_number().over(w) - 1) * k / n).cast("int")))
     return rows.groupBy("split", "shard").applyInPandas(_shard_writer(lake, out_dir), SHARDS)
