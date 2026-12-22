@@ -64,7 +64,7 @@ jobs:
 
       - name: Cài phụ thuộc
         run: |
-          pip install --quiet -r services/ingest/requirements.txt -r infra/requirements.txt pyyaml==6.0.2
+          pip install --quiet -r services/ingest/requirements.txt -r infra/requirements.txt pyyaml==6.0.2 opencv-python-headless==4.10.0.84
 
       - name: Lambda ingest (MongoDB thật, có validator)
         env:
@@ -77,5 +77,5 @@ jobs:
         working-directory: infra
         run: python -m pytest -q -p no:cacheprovider tests
 
-      - name: Ánh xạ nhãn J2 (phần không cần Spark và dữ liệu)
-        run: python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py
+      - name: Ánh xạ nhãn J2, chỉ số QC J3 (phần không cần Spark và dữ liệu)
+        run: python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py
