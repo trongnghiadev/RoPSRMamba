@@ -11,6 +11,8 @@ CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tà
 | `RopCatalog` | Glue database `bronze`, `silver`, `gold`, `ml`, `ops`, `dq` (dữ liệu ở `warehouse/<db>.db/`) | Trong hạn mức miễn phí của Glue Data Catalog |
 | | Role `rop-ingest`, `rop-spark`, `rop-inference`, `rop-api`: mỗi role chỉ đọc/ghi prefix S3, database Glue và tham số SSM `/rop/<thành phần>/` của mình (bảng dưới) | Không |
 | | IAM user `colab-trainer`: đọc `shards/`, ghi `landing/_colab/`; khóa truy cập tạo tay trên console | Không |
+| `RopIngest` | Hàng đợi SQS `rop-ingest` (+ DLQ `rop-ingest-dlq`, giao tối đa 3 lần, giữ 14 ngày), thông báo S3 cho `landing/source=` | Trong hạn mức miễn phí của SQS |
+| | Lambda `rop-ingest` (mã ở `services/ingest/`, Python 3.12, 1 GB, 60 s, tối đa 5 bản chạy song song để giữ tải lên Atlas M0); dùng role `rop-ingest`; log giữ 14 ngày; cảnh báo khi DLQ có tin, gửi vào `rop-budget-alerts` | Trong hạn mức miễn phí của Lambda |
 
 | Role | Đọc | Ghi | Khác |
 |---|---|---|---|
@@ -56,5 +58,11 @@ docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRE
 Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo chi phí qua thư; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Không có email thì cảnh báo vẫn vào topic SNS.
 
 Budget `rop-glue-jobs` lọc theo tên dịch vụ `AWS Glue` trong Cost Explorer. Sau lần tính phí Glue đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
+
+Trước khi deploy `RopIngest`:
+- Đặt URI Atlas (không chứa mật khẩu, đăng nhập bằng role) vào SSM `/rop/ingest/mongo_uri`, kiểu `String` hoặc `SecureString` với khóa `aws/ssm`, dạng `mongodb+srv://<cluster>/?authMechanism=MONGODB-AWS&authSource=%24external`.
+- Trên Atlas: role `rop-ingest` phải là database user kiểu IAM Role; IP access list mở `0.0.0.0/0` vì Lambda không nằm trong VPC (không dùng NAT).
+
+Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); thêm hàng đợi thứ hai có Lambda đọc thì sẽ vượt.
 
 Mặc định bucket được giữ lại khi `cdk destroy`; muốn xóa cả dữ liệu thì thêm `-c retainData=false` cho cả `deploy` lẫn `destroy`. Bucket được giữ lại vẫn chiếm tên `rop-lake-<account>`, nên lần deploy sau sẽ lỗi trùng tên cho tới khi xóa bucket cũ bằng tay.

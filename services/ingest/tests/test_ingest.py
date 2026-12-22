@@ -380,3 +380,21 @@ def test_tiff_keeps_icc_profile():
     Image.new("RGB", (8, 8)).save(buf, format="TIFF", icc_profile=icc)
     with Image.open(io.BytesIO(imaging.strip_metadata(buf.getvalue(), "tiff"))) as c:
         assert c.info.get("icc_profile") == icc
+
+
+def test_mongo_uri_env_then_ssm(monkeypatch):
+    monkeypatch.setenv("MONGO_URI", "mongodb://cuc-bo")
+    assert handler.mongo_uri() == "mongodb://cuc-bo"
+    monkeypatch.delenv("MONGO_URI")
+    monkeypatch.setenv("MONGO_URI_PARAM", "/rop/ingest/mongo_uri")
+    calls = []
+
+    class Ssm:
+        def get_parameter(self, **kw):
+            calls.append(kw)
+            return {"Parameter": {"Value": "mongodb+srv://atlas"}}
+
+    import boto3
+    monkeypatch.setattr(boto3, "client", lambda name: Ssm())
+    assert handler.mongo_uri() == "mongodb+srv://atlas"
+    assert calls == [{"Name": "/rop/ingest/mongo_uri", "WithDecryption": True}]

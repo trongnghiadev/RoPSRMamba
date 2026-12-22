@@ -11,6 +11,7 @@ from cdk_nag import AwsSolutionsChecks
 
 from rop_infra.base import BaseStack
 from rop_infra.catalog import CatalogStack
+from rop_infra.ingest import IngestStack
 
 REGION = "ap-south-1"
 
@@ -20,6 +21,8 @@ def build(app):
     retain = str(app.node.try_get_context("retainData") or "true").lower() != "false"
     base = BaseStack(app, "RopBase", env=env, alert_email=app.node.try_get_context("alertEmail"), retain_data=retain)
     catalog = CatalogStack(app, "RopCatalog", env=env, bucket=base.bucket, workgroup_name=base.workgroup_name)
+    ingest = IngestStack(app, "RopIngest", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic)
+    ingest.add_stack_dependency(catalog)
     cdk.Tags.of(app).add("project", "rop-lake")
     cdk.Validations.of(app).add_plugins(AwsSolutionsChecks(app))
     return base, catalog

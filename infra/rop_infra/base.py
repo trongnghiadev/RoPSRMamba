@@ -86,6 +86,11 @@ class BaseStack(Stack):
         topic.add_to_resource_policy(iam.PolicyStatement(
             principals=[iam.ServicePrincipal("budgets.amazonaws.com")], actions=["SNS:Publish"],
             resources=[topic.topic_arn], conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}}))
+        # cảnh báo vận hành (ví dụ DLQ của ingest) dùng chung topic
+        topic.add_to_resource_policy(iam.PolicyStatement(
+            principals=[iam.ServicePrincipal("cloudwatch.amazonaws.com")], actions=["SNS:Publish"],
+            resources=[topic.topic_arn], conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}}))
+        self.topic = topic
         if alert_email:
             topic.add_subscription(subs.EmailSubscription(alert_email))
         ack(topic, "AwsSolutions-SNS2",

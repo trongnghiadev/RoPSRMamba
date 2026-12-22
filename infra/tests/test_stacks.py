@@ -20,7 +20,8 @@ GB = 1024 ** 3
 
 
 def synth(**ctx):
-    app = cdk.App(context={**CTX, **ctx})
+    # bỏ bundling (pip cho Lambda) khi test: chỉ kiểm template
+    app = cdk.App(context={**CTX, "aws:cdk:bundling-stacks": [], **ctx})
     base, catalog = rop_app.build(app)
     return app, Template.from_stack(base), Template.from_stack(catalog), base, catalog
 
@@ -270,9 +271,9 @@ def test_colab_user_without_keys(stacks):
     assert resources(c, "AWS::IAM::AccessKey") == {}
 
 
-def test_nothing_forbidden(stacks):
+def test_nothing_forbidden(stacks, ingest):
     _, b, c, *_ = stacks
-    for t in (b, c):
+    for t in (b, c, ingest):
         for v in resources(t).values():
             assert not any(v["Type"].startswith(f) for f in FORBIDDEN), v["Type"]
 
@@ -292,3 +293,77 @@ def test_nag_actually_runs():
     cdk.Validations.of(app).add_plugins(AwsSolutionsChecks(app))
     with pytest.raises(RuntimeError, match="AwsSolutions-IAM5"):
         app.synth()
+
+
+# ---------- RopIngest ----------
+
+@pytest.fixture(scope="module")
+def ingest():
+    app, *_ = synth()
+    return Template.from_stack(app.node.find_child("RopIngest"))
+
+
+def test_ingest_queue_and_dlq(ingest):
+    qs = {v["Properties"]["QueueName"]: v["Properties"] for v in resources(ingest, "AWS::SQS::Queue").values()}
+    main, dlq = qs["rop-ingest"], qs["rop-ingest-dlq"]
+    assert main["RedrivePolicy"]["maxReceiveCount"] == 3
+    assert main["VisibilityTimeout"] >= 6 * 60                      # ≥ 6 lần timeout của hàm
+    assert main["SqsManagedSseEnabled"] and dlq["SqsManagedSseEnabled"]
+    assert dlq["MessageRetentionPeriod"] == 14 * 24 * 3600
+    # chỉ nhận qua TLS
+    denies = [s for v in resources(ingest, "AWS::SQS::QueuePolicy").values()
+              for s in v["Properties"]["PolicyDocument"]["Statement"] if s["Effect"] == "Deny"]
+    assert denies and all(s["Condition"]["Bool"]["aws:SecureTransport"] == "false" for s in denies)
+
+
+def test_ingest_function(ingest):
+    fn = next(v["Properties"] for v in resources(ingest, "AWS::Lambda::Function").values()
+              if v["Properties"].get("FunctionName") == "rop-ingest")
+    assert fn["Runtime"] == "python3.12" and fn["Handler"] == "services.ingest.handler.lambda_handler"
+    assert fn["Timeout"] == 60 and fn["Environment"]["Variables"]["MONGO_URI_PARAM"] == "/rop/ingest/mongo_uri"
+    assert "rop-ingest" in flat(fn["Role"])                          # dùng role của RopCatalog, không tạo role mới
+    esm = next(iter(resources(ingest, "AWS::Lambda::EventSourceMapping").values()))["Properties"]
+    assert esm["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+    assert esm["BatchSize"] == 10 and esm["ScalingConfig"]["MaximumConcurrency"] == 5
+    assert not [k for k, v in resources(ingest, "AWS::IAM::Role").items()
+                if "rop-ingest" in json.dumps(v)]                      # role ingest không bị tạo lại ở đây
+
+
+def test_ingest_notification_only_landing(ingest):
+    n = next(iter(resources(ingest, "Custom::S3BucketNotifications").values()))["Properties"]
+    qc = n["NotificationConfiguration"]["QueueConfigurations"]
+    assert len(qc) == 1 and qc[0]["Events"] == ["s3:ObjectCreated:*"]
+    rules = qc[0]["Filter"]["Key"]["FilterRules"]
+    assert rules == [{"Name": "prefix", "Value": "landing/source="}]
+    assert n["Managed"] is False                                       # bucket nhập vào: giữ cấu hình thông báo khác
+
+
+def test_ingest_dlq_alarm(ingest):
+    al = next(iter(resources(ingest, "AWS::CloudWatch::Alarm").values()))["Properties"]
+    assert al["Threshold"] == 1 and al["AlarmActions"]
+
+
+def test_ingest_role_grants_stay_in_ingest_stack(ingest):
+    """Quyền đọc hàng đợi gắn vào role rop-ingest bằng policy trong RopIngest, chỉ trên đúng hàng đợi."""
+    pols = [v["Properties"] for v in resources(ingest, "AWS::IAM::Policy").values()
+            if v["Properties"]["Roles"] == ["rop-ingest"]]
+    acts = {a for p in pols for s in p["PolicyDocument"]["Statement"] for a in as_list(s["Action"])}
+    assert "sqs:ReceiveMessage" in acts and "sqs:DeleteMessage" in acts
+    assert all("*" not in flat(r) for p in pols for s in p["PolicyDocument"]["Statement"] for r in as_list(s["Resource"]))
+
+
+def test_ingest_queue_accepts_only_lake_bucket(ingest):
+    allows = [s for v in resources(ingest, "AWS::SQS::QueuePolicy").values()
+              for s in v["Properties"]["PolicyDocument"]["Statement"] if s["Effect"] == "Allow"]
+    s3s = [s for s in allows if isinstance(s.get("Principal"), dict) and s["Principal"].get("Service") == "s3.amazonaws.com"]
+    assert len(s3s) == 1 and "aws:SourceArn" in s3s[0]["Condition"]["ArnLike"]
+
+
+def test_alarm_topic_allows_cloudwatch(stacks, ingest):
+    _, b, *_ = stacks
+    pol = [s for v in resources(b, "AWS::SNS::TopicPolicy").values()
+           for s in v["Properties"]["PolicyDocument"]["Statement"]]
+    cw_ = [s for s in pol if isinstance(s.get("Principal"), dict) and s["Principal"].get("Service") == "cloudwatch.amazonaws.com"]
+    assert cw_ and cw_[0]["Condition"]["StringEquals"]["aws:SourceAccount"]
+    al = next(iter(resources(ingest, "AWS::CloudWatch::Alarm").values()))["Properties"]
+    assert "BudgetAlerts" in flat(al["AlarmActions"][0])

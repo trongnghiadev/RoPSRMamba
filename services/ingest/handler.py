@@ -29,11 +29,20 @@ SKIP_PART = "_masks/"
 _db = None
 
 
+def mongo_uri():
+    """MONGO_URI khi chạy cục bộ; trên Lambda đọc từ SSM (URI Atlas không chứa mật khẩu, xác thực bằng role)."""
+    if "MONGO_URI" in os.environ:
+        return os.environ["MONGO_URI"]
+    import boto3
+    p = boto3.client("ssm").get_parameter(Name=os.environ["MONGO_URI_PARAM"], WithDecryption=True)
+    return p["Parameter"]["Value"]
+
+
 def db():
     global _db
     if _db is None:
         from pymongo import MongoClient
-        _db = MongoClient(os.environ["MONGO_URI"], serverSelectionTimeoutMS=5000)[os.environ.get("MONGO_DB", "rop_ops")]
+        _db = MongoClient(mongo_uri(), serverSelectionTimeoutMS=5000)[os.environ.get("MONGO_DB", "rop_ops")]
     return _db
 
 
