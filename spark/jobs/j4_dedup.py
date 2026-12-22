@@ -5,6 +5,9 @@
    Hamming ≤ MAX_HAMMING. Với 8 băng, mọi cặp lệch ≤ 7 bit chắc chắn chung một băng (nguyên lý chuồng bồ câu);
    cặp lệch 8–10 bit chỉ được giữ khi tình cờ chung một băng. pHash lấy ngưỡng trung vị nên khoảng cách luôn chẵn.
 3. Xác nhận bằng tương quan mạch máu vùng trung tâm (spark/dedup/features.py) ≥ MIN_CORR.
+   Có `silver.embeddings` (backbone EMB_BACKBONE) thì ghi thêm `emb_cos`: cosine của embedding đã trừ vector trung
+   bình của mọi ảnh rồi chuẩn hóa lại (chưa trừ thì cặp bất kỳ đã ~0,93). Chỉ để tham khảo và cho E2, không dùng để
+   quyết định trùng: trên 200 cặp gán tay, embedding không tách được trùng với không trùng (experiments/e2_embedding.py).
 Cặp đã xác nhận gom thành `dup_group` bằng thành phần liên thông (lan truyền nhãn nhỏ nhất trên DataFrame;
 GraphFrames chưa có trong image). Mã nhóm: "dg_" + 12 ký tự đầu của `_id` nhỏ nhất trong nhóm (như seed).
 Prototype đọc tệp gốc ở RAW_DIR như J3.
@@ -26,6 +29,7 @@ RAW = os.environ.get("RAW_DIR", "data/raw")
 BANDS, BAND_BITS = 8, 8
 MAX_HAMMING = 10
 MIN_CORR = 0.8                                                 # khảo sát: cặp trùng ≥ 0,82, không trùng ≤ 0,3
+EMB_BACKBONE = os.environ.get("EMB_BACKBONE", "resnet34.a1_in1k")
 FEAT = T.StructType([T.StructField("_id", T.StringType()), T.StructField("source", T.StringType()),
                      T.StructField("phash", T.LongType()), T.StructField("desc", T.BinaryType()),
                      T.StructField("file_missing", T.BooleanType())])
@@ -83,6 +87,33 @@ def verify(feat, cand, min_corr=MIN_CORR):
              .select("a", "b", "source_a", "source_b", "hamming", "vessel_corr", "is_dup"))
 
 
+def centered(vecs):
+    """Ma trận n × d → trừ vector trung bình, chuẩn hóa L2 từng dòng (float32)."""
+    v = np.asarray(vecs, np.float32)
+    c = v - v.mean(0)
+    return c / np.maximum(np.linalg.norm(c, axis=1, keepdims=True), 1e-12)
+
+
+def embedding_cos(spark, pairs, table, backbone=EMB_BACKBONE):
+    """Thêm cột emb_cos (embedding trừ trung bình) cho cặp (a, b); không có bảng/backbone thì để null."""
+    if not spark.catalog.tableExists(table):
+        return pairs.withColumn("emb_cos", F.lit(None).cast("double"))
+    e = spark.table(table).where(F.col("backbone_version") == backbone).select("image_id", "vec").toPandas()
+    if e.empty:
+        return pairs.withColumn("emb_cos", F.lit(None).cast("double"))
+    c = centered(np.stack(e["vec"].values))
+    ev = spark.createDataFrame(pd.DataFrame({"image_id": e["image_id"], "cv": [r.tobytes() for r in c]}))
+    j = (pairs.join(ev.select(F.col("image_id").alias("a"), F.col("cv").alias("ca")), "a", "left")
+              .join(ev.select(F.col("image_id").alias("b"), F.col("cv").alias("cb")), "b", "left"))
+
+    @F.pandas_udf(T.DoubleType())
+    def dot(x: pd.Series, y: pd.Series) -> pd.Series:
+        return pd.Series([None if p is None or q is None else
+                          float(np.frombuffer(p, np.float32) @ np.frombuffer(q, np.float32)) for p, q in zip(x, y)])
+
+    return j.withColumn("emb_cos", dot("ca", "cb")).drop("ca", "cb")
+
+
 def components(edges, max_iter=30):
     """Thành phần liên thông trên cạnh (a, b): mỗi đỉnh nhận nhãn = `_id` nhỏ nhất đến được."""
     e = edges.select("a", "b").union(edges.select(F.col("b").alias("a"), F.col("a").alias("b"))).cache()
@@ -101,7 +132,9 @@ def components(edges, max_iter=30):
 
 def build(spark, images, raw=RAW, partitions=16):
     feat = image_features(images, raw, partitions).cache()
-    pairs = verify(feat, candidates(feat)).cache()
+    pairs = verify(feat, candidates(feat))
+    pairs = embedding_cos(spark, pairs, f"{CATALOG}.silver.embeddings") \
+        .select("a", "b", "source_a", "source_b", "hamming", "vessel_corr", "emb_cos", "is_dup").cache()
     groups = components(pairs.where("is_dup"))
     dedup = (feat.select("_id", "source", "phash", F.col("phash").isNull().alias("feature_failed"), "file_missing")
              .join(groups, "_id", "left").withColumn("feature_version", F.lit(FEATURE_VERSION)))
@@ -119,7 +152,8 @@ def main():
     print("ứng viên pHash:", p.count(), "; xác nhận:", p.where("is_dup").count(),
           "; ảnh trong nhóm:", d.where("dup_group IS NOT NULL").count(),
           "; số nhóm:", d.select("dup_group").where("dup_group IS NOT NULL").distinct().count(),
-          "; lỗi đặc trưng:", d.where("feature_failed").count(), "; thiếu tệp:", d.where("file_missing").count())
+          "; lỗi đặc trưng:", d.where("feature_failed").count(), "; thiếu tệp:", d.where("file_missing").count(),
+          "; cặp có emb_cos:", p.where("emb_cos IS NOT NULL").count())
     spark.stop()
 
 

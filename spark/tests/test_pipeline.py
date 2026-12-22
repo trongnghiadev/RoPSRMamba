@@ -58,7 +58,7 @@ def test_runner_stops_chain_and_retries(tmp_path):
                        env={**os.environ, "SPARK_SUBMIT": f"{sys.executable} {fake}"}, capture_output=True, text=True)
     calls = log.read_text().split()
     assert p.returncode == 3, p.stdout + p.stderr
-    assert calls == ["raw_files:1", "j1:1", "j2:1", "j2:2", "repair:1", "j3:1", "j4:1", "j5:1", "j6:1", "j7:1"]
+    assert calls == ["raw_files:1", "j1:1", "j1_colab:1", "j2:1", "j2:2", "repair:1", "j3:1", "j4:1", "j5:1", "j6:1", "j7:1"]
     assert "dừng ở j7" in p.stdout and "không tạo tag" in p.stdout
     for bad in (["--from", "j8", "--until", "j1"], ["--max-attempts", "0"]):
         q = subprocess.run([sys.executable, "spark/pipeline/build_data_version.py", *bad], cwd=ROOT,

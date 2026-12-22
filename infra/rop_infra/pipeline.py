@@ -3,7 +3,7 @@
 Thứ tự bước và chính sách thử lại lấy từ spark/pipeline/steps.py, chung với bộ chạy cục bộ
 spark/pipeline/build_data_version.py:
 
-    bật EC2 → raw_files → J1 → J2 → repair → J3 → J4 → J5 → J6 → J7 → J8 → tắt EC2
+    bật EC2 → raw_files → J1 → J1 Colab → J2 → repair → J3 → J4 → J5 → J6 → J7 → J8 → tắt EC2
 
 J3 và J4 không phụ thuộc nhau nhưng chạy lần lượt: cả chuỗi chỉ có một máy, hai JVM song song sẽ tranh RAM.
 

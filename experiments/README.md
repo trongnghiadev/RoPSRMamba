@@ -11,6 +11,7 @@ docker compose -f docker/compose.yaml exec spark python3 -m experiments.e3_engin
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e19_local
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_dedup
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_label_sheet          # sau J4; rồi `... e2_label_sheet score`
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_embedding            # sau J1 Colab và J4
 ```
 
 `make_scaled` chép `images` k lần vào DB riêng `rop_bench` (`_id` thêm `-r{k}`, `bench_only: true`) và xuất bản Parquet tương ứng. **Dữ liệu nhân bản chỉ dùng đo hiệu năng**, không dùng cho thống kê hay huấn luyện.
@@ -76,3 +77,14 @@ Cặp trùng có tương quan thấp nhất 0,890, cặp không trùng cao nhấ
 | < 0,3, pHash ≤ 4 | 40 | 0 | 40 |
 
 J4 trên mẫu: TP 50, FP 10, FN 0, precision 0,833, recall 1. Mẫu chỉ lấy từ ứng viên (LSH ∧ pHash ≤ 10) và phân tầng, nên đây là số trên mẫu, chưa quy về tổng thể, và recall không tính phần mất ở tầng lọc ứng viên (phần đó đo ở bảng trên: 22/22). Cả 10 FP là khung hình liên tiếp trong cùng một lượt khám (Ostrava 9, FARFUM 1), tương quan 0,80–0,93; cặp trùng thật giữa hai nguồn thấp nhất 0,89 (tập chuẩn 22 cặp; trong mẫu 0,90) và cặp trùng thật trong cùng nguồn của mẫu từ 0,81, nên không có ngưỡng tương quan nào tách được hai loại. J4 vẫn gộp các khung hình này vào một `dup_group`: chúng cùng bệnh nhân nên không đổi kết quả chia tập theo bệnh nhân, nhưng báo cáo số "ảnh trùng" phải tách chúng ra.
+
+**E2 — tầng embedding** (`experiments/e2_embedding.py` → `work/stats/e2/e2_embedding.csv`; embedding ResNet-34 `resnet34.a1_in1k` pretrained ImageNet, 512 chiều, tính trên Colab T4 từ ảnh silver `pv-0.1`; "trừ TB" = trừ vector trung bình của mọi ảnh rồi chuẩn hóa lại, vì chưa trừ thì hai ảnh bất kỳ đã có cosine trung vị ~0,93)
+
+| Điểm | Tập | AUC | F1 tốt nhất (ngưỡng) | Precision | Recall | Cặp trùng thấp nhất | Trung vị cặp không trùng |
+|---|---|---|---|---|---|---|---|
+| Tương quan mạch máu (J4) | 200 cặp gán tay | 0,992 | 0,926 (0,813) | 0,862 | 1 | 0,813 | 0,452 |
+| Cosine embedding, trừ TB | 200 cặp gán tay | 0,617 | 0,451 (0,921) | 0,361 | 0,600 | 0,251 | 0,904 |
+| Cosine embedding, thô | 200 cặp gán tay | 0,517 | 0,415 (0,948) | 0,262 | 1 | 0,948 | 0,994 |
+| Cosine embedding, trừ TB | Shenzhen × ROP-VL, mọi cặp ảnh (2.019 × 1.092), 22 cặp trùng | 0,941 | 0,370 (0,885) | 1 | 0,227 | 0,251 | 0,168 |
+
+Ngưỡng F1 chọn ngay trên dữ liệu đo nên là cận trên. Trên 200 cặp (đều đã qua lọc pHash), embedding gần như không phân biệt được trùng với không trùng (trung vị cặp không trùng 0,904, cặp trùng thấp nhất 0,251). Trên khối giữa hai nguồn, ảnh Shenzhen đúng đứng đầu danh sách cosine của ảnh ROP-VL tương ứng ở 10/22 cặp, trong top 10 ở 12/22 (recall@10 0,545, hạng xấu nhất 535), trong khi pHash ≤ 10 giữ đủ 22/22 ở tầng lọc. Embedding vì vậy không thay được pHash ở tầng lọc ứng viên, cũng không thay được mạch máu ở tầng xác nhận. J4 chỉ ghi `emb_cos` để tham khảo. Đây là embedding ImageNet đóng băng; embedding học riêng cho đáy mắt có thể khác, chưa thử. Khối có 2.019 × 1.092 ảnh (theo `_id`, sau khi gộp tệp trùng SHA256), ít hơn 2.020 × 1.099 tệp ở bảng đầu.

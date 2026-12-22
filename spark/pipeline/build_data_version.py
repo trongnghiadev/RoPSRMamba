@@ -1,7 +1,7 @@
 """build_data_version: chạy J1 → J8 bằng một lệnh (đề tài §6.3, Điều phối), bản cục bộ của state machine
 Step Functions cùng tên (infra/rop_infra/pipeline.py). Thứ tự và chính sách thử lại lấy từ spark/pipeline/steps.py:
 
-    raw_files → J1 → J2 → repair → J3, J4 → J5 → J6 → J7 → J8
+    raw_files → J1 → J1 Colab → J2 → repair → J3 → J4 → J5 → J6 → J7 → J8
 
 Mỗi bước là một lần spark-submit spark/pipeline/step.py (một JVM mới, ghi một dòng `ops.pipeline_runs` mỗi lần thử).
 Lỗi thì thử lại (tối đa --max-attempts lần, trừ J7); job tự dừng (contract sai, chặn tạo tag) thì dừng cả chuỗi
