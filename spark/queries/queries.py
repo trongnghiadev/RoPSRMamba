@@ -81,8 +81,10 @@ def q04_duplicates(spark):
               .agg(F.count("*").alias("images"),
                    F.sort_array(F.collect_set("source")).alias("sources"),
                    F.countDistinct("patient_key").alias("patients"),
-                   F.collect_set(F.to_json(F.struct(F.col(f"{u}.rop_binary"), F.col(f"{u}.rop_stage"),
-                                                    F.col(f"{u}.treated"), F.col(f"{u}.aggressive_rop")))).alias("labels"))
+                   # chỉ so ảnh có nhãn (như write_back.py): ảnh phân đoạn HVDROPDB không nhãn không phải mâu thuẫn
+                   F.collect_set(F.when(F.col(f"{u}.rop_binary").isNotNull(),
+                                        F.to_json(F.struct(F.col(f"{u}.rop_binary"), F.col(f"{u}.rop_stage"),
+                                                           F.col(f"{u}.treated"), F.col(f"{u}.aggressive_rop"))))).alias("labels"))
               .withColumn("n_sources", F.size("sources"))
               .withColumn("label_conflict", F.size("labels") > 1))
     multi = groups.where((F.col("n_sources") > 1) | (F.col("patients") > 1))
