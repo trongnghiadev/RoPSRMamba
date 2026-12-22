@@ -33,6 +33,7 @@ def test_unknown_field_rejected(tmp_path):
 
 
 def _raw_rows():
+    pytest.importorskip("pandas")
     os.environ.setdefault("RAW_DIR", os.path.join(ROOT, "data", "raw"))
     from spark.jobs import bronze_local as b
     b.RAW = os.environ["RAW_DIR"]
@@ -80,7 +81,7 @@ def test_unknown_plus_is_unmapped():
 
 @pytest.fixture(scope="module")
 def spark():
-    from pyspark.sql import SparkSession
+    SparkSession = pytest.importorskip("pyspark.sql").SparkSession     # CI không có Spark: chỉ chạy phần thuần Python
     s = SparkSession.builder.appName("test-j2").getOrCreate()
     s.sparkContext.setLogLevel("ERROR")
     yield s
