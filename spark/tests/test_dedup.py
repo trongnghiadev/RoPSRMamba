@@ -87,7 +87,8 @@ def test_components_min_label(spark):
     assert g == {"a": "dg_a", "b": "dg_a", "c": "dg_a", "d": "dg_d", "e": "dg_d"}
 
 
-@pytest.mark.skipif(not os.path.isdir(RAW), reason="cần data/raw")
+@pytest.mark.skipif(not os.path.isfile(os.path.join(RAW, "rop_vl", "_inspect", "overlap_shenzhen.csv")),
+                    reason="cần data/raw và bảng 22 cặp của khảo sát")
 def test_recovers_22_shenzhen_ropvl_pairs(spark):
     pd = pytest.importorskip("pandas")
     from spark.jobs.j4_dedup import build
@@ -98,5 +99,6 @@ def test_recovers_22_shenzhen_ropvl_pairs(spark):
     pairs, dedup = build(spark, img, raw=RAW, partitions=4)
     ok = {(r.a, r.b) for r in pairs.where("is_dup").collect()}
     assert all((f"r{i}", f"s{i}") in ok for i in range(len(ov))), "thiếu cặp đã biết"
+    assert dedup.where("file_missing").count() == 0
     g = {r["_id"]: r.dup_group for r in dedup.collect()}
     assert all(g[f"r{i}"] is not None and g[f"r{i}"] == g[f"s{i}"] for i in range(len(ov)))
