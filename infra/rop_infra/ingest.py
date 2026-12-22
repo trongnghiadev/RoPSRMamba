@@ -22,18 +22,18 @@ SRC = os.path.join(ROOT, "services", "ingest")
 TIMEOUT_S = 60
 MAX_RECEIVE = 3
 MONGO_URI_PARAM = "/rop/ingest/mongo_uri"
+# Ghim đủ cả phụ thuộc bắc cầu, cài --no-deps để gói tái lập được. boto3/botocore lấy của runtime Lambda.
+BUNDLE = ["pymongo==4.10.1", "dnspython==2.9.2", "pymongo-auth-aws==1.3.0", "pillow==11.0.0"]
 
 
 @jsii.implements(cdk.ILocalBundling)
 class PipBundle:
-    """Cài requirements (trừ pytest) cho Lambda Python 3.12 x86_64 rồi chép mã vào services/ingest/."""
+    """Cài BUNDLE cho Lambda Python 3.12 x86_64 rồi chép mã vào services/ingest/."""
 
     def try_bundle(self, output_dir, *args, **kw):
-        reqs = [r for r in open(os.path.join(SRC, "requirements.txt"), encoding="utf-8").read().split()
-                if not r.startswith(("pytest", "boto3"))]       # boto3 có sẵn trong runtime
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-compile", "--root-user-action=ignore", "--target", output_dir,
                         "--platform", "manylinux2014_x86_64", "--implementation", "cp", "--python-version", "3.12",
-                        "--only-binary=:all:", *reqs], check=True)
+                        "--only-binary=:all:", "--no-deps", *BUNDLE], check=True)
         dst = os.path.join(output_dir, "services", "ingest")
         os.makedirs(dst, exist_ok=True)
         open(os.path.join(output_dir, "services", "__init__.py"), "w").close()
@@ -56,7 +56,7 @@ class IngestStack(Stack):
                           visibility_timeout=Duration.seconds(6 * TIMEOUT_S),
                           encryption=sqs.QueueEncryption.SQS_MANAGED, enforce_ssl=True,
                           dead_letter_queue=sqs.DeadLetterQueue(queue=dlq, max_receive_count=MAX_RECEIVE))
-        ack(dlq, "AwsSolutions-SQS3", "Đây chính là hàng đợi chết của rop-ingest")
+        ack(dlq, "AwsSolutions-SQS3", "Đây là DLQ của rop-ingest")
 
         log_group = logs.LogGroup(self, "IngestLogs", log_group_name="/aws/lambda/rop-ingest",
                                   retention=logs.RetentionDays.TWO_WEEKS, removal_policy=RemovalPolicy.DESTROY)
