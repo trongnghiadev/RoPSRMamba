@@ -86,5 +86,5 @@ jobs:
         run: |
           python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py spark/tests/test_dedup.py \
             spark/tests/test_j4_write_back.py spark/tests/test_preprocess.py \
-            spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py | tee spark.log
-          ! grep -qE "SKIPPED.*test_(j4_write_back|vectors)" spark.log
+            spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py spark/tests/test_j6_write_back.py | tee spark.log
+          ! grep -qE "SKIPPED.*test_(j4_write_back|j6_write_back|vectors)" spark.log

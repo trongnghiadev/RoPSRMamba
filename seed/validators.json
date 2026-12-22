@@ -149,6 +149,21 @@
           "null"
         ]
       },
+      "split": {
+        "enum": [
+          "train",
+          "val",
+          "test",
+          "test_external",
+          null
+        ]
+      },
+      "split_version": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
       "status": {
         "enum": [
           "ingested",
