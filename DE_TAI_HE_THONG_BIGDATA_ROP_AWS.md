@@ -230,13 +230,14 @@ MongoDB predictions → ml.predictions (Iceberg) + SNS   web, dashboard Athena, 
 ```text
 s3://rop-lake-{account}/
 ├── landing/source={src}/...                 # bytes gốc, bất biến
-├── landing/_colab/kind={embedding|model}/date={d}/*.parquet   # đầu ra từ Colab
+├── landing/_colab/kind={embedding|model|checkpoint}/...      # đầu ra từ Colab, nơi duy nhất Colab được ghi
 ├── objects/bronze/{image_id}.{ext}          # đã xóa metadata, giữ nguyên pixel
 ├── objects/thumbs/{image_id}.webp
 ├── objects/silver/pv={preprocess_version}/{image_id}.png
 ├── warehouse/                               # dữ liệu + metadata Iceberg (do Glue Catalog quản lý)
 │   ├── bronze.db/  silver.db/  gold.db/  ml.db/  dq.db/
 ├── shards/{data_version}/split={train|val|test}/shard-{000000}.tar
+├── shards/pv={preprocess_version}/shard-{000000}.tar   # toàn bộ ảnh silver, để Colab tính embedding
 ├── models/{model_name}/{model_version}/model.onnx | model.pt | metrics.json | model_card.md
 ├── outputs/{job_id}/{image_id}/gradcam.webp
 └── athena-results/
@@ -333,7 +334,7 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 | `J2_parse_labels` | Đọc nhãn gốc từng nguồn (bộ đọc theo plugin), join ảnh, áp `label_map` | `bronze.raw_labels`, `silver.images.labels` |
 | `J3_quality` | `mapInPandas` giải mã ảnh: phương sai Laplacian, độ sáng/tương phản, tỉ lệ FOV, ảnh hỏng | `silver.images.qc` |
 | `J4_dedup` | SHA256 (chính xác) → pHash + LSH theo băng bit (chỉ để **lọc ứng viên**, vì khảo sát cho thấy pHash trên ảnh đáy mắt đã crop/resize cho nhiều kết quả sai) → xác nhận bằng tương quan chi tiết mạch máu vùng trung tâm và/hoặc cosine embedding, ngưỡng hiệu chỉnh bằng các cặp trùng đã biết (Shenzhen ↔ ROP-VL); gom `dup_group` bằng connected components (GraphFrames) | `silver.images.dup_group` |
-| `J5_preprocess` | Crop FOV, resize 512 px giữ tỉ lệ + padding, chuẩn hóa màu theo `preprocess_version` | `objects/silver/`, `silver.images` |
+| `J5_preprocess` | Crop FOV, resize 512 px giữ tỉ lệ + padding, chuẩn hóa màu theo `preprocess_version`; đóng gói ảnh silver thành shard cho Colab tính embedding | `objects/silver/`, `shards/pv=…/`, `silver.images` |
 | `J6_split` | Chia theo nhóm (`patient_key`, nếu không có thì `dup_group`), phân tầng theo nhãn + nguồn; giữ một nguồn làm test ngoài | `gold.manifest` |
 | `J7_contracts` | Data contracts (§6.6); không đạt → dừng, không tạo tag | `dq.results` |
 | `J8_shard_tag` | Sinh WebDataset shard 200–500 MB, `gold.stats`, tạo **tag Iceberg** `data_version` | `shards/`, `gold.*` |
@@ -352,13 +353,13 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 
 | Việc | Thiết kế |
 |---|---|
-| Truy cập AWS | IAM user `colab-trainer`, quyền hẹp: đọc `shards/*`, `objects/silver/*`; ghi `models/*`, `landing/_colab/*`. Colab **không** kết nối trực tiếp MongoDB. Key trong **Colab Secrets**, xoay vòng hằng tháng, theo dõi CloudTrail |
-| Embedding (batch GPU) | Backbone pretrained đóng băng tính embedding cho toàn bộ silver → ghi Parquet vào `landing/_colab/kind=embedding/` → Spark merge vào `silver.embeddings` |
+| Truy cập AWS | IAM user `colab-trainer`, quyền hẹp: chỉ đọc `shards/*`, chỉ ghi `landing/_colab/*`; không đọc `objects/`, không ghi thẳng `models/`. Colab **không** kết nối trực tiếp MongoDB. Key trong **Colab Secrets**, xoay vòng hằng tháng, theo dõi CloudTrail |
+| Embedding (batch GPU) | Backbone pretrained đóng băng tính embedding cho toàn bộ silver (đọc từ `shards/pv=…/`) → ghi Parquet vào `landing/_colab/kind=embedding/` → Spark merge vào `silver.embeddings` |
 | Nạp dữ liệu | Đồng bộ shard của `data_version` về đĩa Colab một lần/phiên, kiểm tra SHA256, đọc bằng `webdataset` |
-| Mô hình | `timm`: DenseNet-121, EfficientNet-B0, MobileNetV3-Large, Xception (pretrained ImageNet), 512 px (hoặc 384), AMP fp16; checkpoint mỗi epoch lên S3, resume khi mất phiên |
+| Mô hình | `timm`: DenseNet-121, EfficientNet-B0, MobileNetV3-Large, Xception (pretrained ImageNet), 512 px (hoặc 384), AMP fp16; checkpoint mỗi epoch lên `landing/_colab/kind=checkpoint/`, resume khi mất phiên |
 | Ensemble | Trung bình; weighted voting (trọng số tối ưu trên val); stacking logistic regression trên xác suất val; temperature scaling để hiệu chỉnh |
 | Xuất | ONNX opset 17 (sai khác PyTorch↔ONNX < 1e-4), tùy chọn INT8 động; model card |
-| Đăng ký | Ghi `model.onnx` + `metrics.json` vào `models/` và bản ghi đăng ký vào `landing/_colab/kind=model/` → J1 merge vào `ml.models` và tạo document `models` (candidate) trong Mongo; admin chuyển `active` qua API |
+| Đăng ký | Ghi `model.onnx`, `metrics.json`, model card và bản ghi đăng ký vào `landing/_colab/kind=model/` → J1 kiểm SHA256, chép mô hình sang `models/`, merge vào `ml.models` và tạo document `models` (candidate) trong Mongo; admin chuyển `active` qua API |
 
 ### 6.8. Phục vụ mô hình
 
@@ -825,7 +826,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | License không cho lưu cloud/phân phối | Trung bình | Kiểm tra tuần 1, bucket riêng tư, loại bộ đó nếu cần |
 | Nhãn giữa các nguồn không quy đổi được | Trung bình | Tác vụ chính `rop_binary`; còn lại để `null` |
 | Lambda chậm/thiếu bộ nhớ với 4 mô hình | Trung bình | INT8, Grad-CAM theo yêu cầu, 384 px, tách mô hình ra Lambda song song |
-| Colab mất phiên/hết compute unit | Trung bình | Checkpoint mỗi epoch lên S3, resume; ưu tiên mô hình nhỏ |
+| Colab mất phiên/hết compute unit | Trung bình | Checkpoint mỗi epoch vào `landing/_colab/`, resume; ưu tiên mô hình nhỏ |
 | MongoDB Atlas M0: vượt 512 MB, chạm giới hạn kết nối/thông lượng, allowlist mở | Trung bình | Chỉ metadata (không ảnh, không embedding), TTL `jobs`, reserved concurrency Lambda, ghi ngược theo lô; mỗi thành phần một user xác thực bằng IAM role, không mật khẩu; chỉ dữ liệu công khai; dự phòng Atlas trả phí/PrivateLink (§6.4, §8) |
 | Cache giữ dữ liệu cũ hoặc Upstash vượt hạn mức | Thấp–TB | Xóa key khi ghi, TTL ngắn, key có version; Redis lỗi thì đọc thẳng MongoDB; cảnh báo 80% hạn mức, cờ tắt cache trong SSM |
 | Khóa hết hạn khi tiến trình còn chạy, hoặc mất khóa khi Upstash chuyển nút | Thấp–TB | Khóa chỉ để tránh làm trùng; tính đúng nằm ở fencing token và cập nhật có điều kiện trong MongoDB; heartbeat cho job dài; kiểm thử tiêm lỗi E18 |
