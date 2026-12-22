@@ -39,7 +39,7 @@ Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí
 | Polars | 0,038 | 0,043 |
 | Spark local[8] | 1,035 | 0,679 |
 
-Ở cỡ này Spark chậm nhất (chi phí lập lịch job), Polars nhanh nhất; cả hai lần chạy đầy đủ cho cùng thứ tự. Chưa thấy điểm Spark nhanh hơn một tiến trình; cần đo ở 50× và trên EMR Serverless.
+Ở cỡ này Spark chậm nhất (chi phí lập lịch job), Polars nhanh nhất; cả hai lần chạy đầy đủ cho cùng thứ tự. Chưa thấy điểm Spark nhanh hơn một tiến trình; cần đo ở 50× và trên Glue jobs.
 
 **E19 — có và không có pipeline** (24 câu hỏi đếm có đáp án chuẩn, 1×, batch `E19-20261221T181627-36a226`)
 

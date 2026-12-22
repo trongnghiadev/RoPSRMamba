@@ -1,14 +1,13 @@
 # Hạ tầng AWS (CDK)
 
-CDK Python, vùng cố định `ap-southeast-1`. Chạy trong container `infra` của `docker/compose.yaml` (không cài CDK lên máy).
+CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tài khoản AWS chỉ mở vùng này, và chặn EMR Serverless cùng IAM Access Analyzer ở mọi vùng. Chạy trong container `infra` của `docker/compose.yaml` (không cài CDK lên máy).
 
 | Stack | Tài nguyên | Tính tiền |
 |---|---|---|
 | `RopBase` | Bucket `rop-lake-<account>` (chặn truy cập công khai, SSE-S3, chỉ TLS, versioning, lifecycle theo §6.2) và bucket access log (giữ 30 ngày) | Theo dung lượng lưu |
 | | Athena workgroup `rop`: tối đa 1 GB quét mỗi truy vấn, kết quả ở `athena-results/` (xóa sau 7 ngày) | Theo byte quét |
-| | Budgets `rop-monthly` ($10/tháng; cảnh báo 50/80/100% thực tế, 100% dự báo) và `rop-emr-serverless` (trần tổng $10 cho một kỳ 12/2026–11/2027, phủ hết dự án); cảnh báo gửi SNS `rop-budget-alerts` | Không (chỉ cảnh báo, không dùng budget action) |
+| | Budgets `rop-monthly` ($10/tháng; cảnh báo 50/80/100% thực tế, 100% dự báo) và `rop-glue-jobs` (trần tổng $10 cho Spark trên AWS bằng Glue jobs, một kỳ 12/2026–11/2027 phủ hết dự án); cảnh báo gửi SNS `rop-budget-alerts` | Không (chỉ cảnh báo, không dùng budget action) |
 | | Lambda `rop-auto-stop`: 00:00 giờ Việt Nam dừng mọi EC2 đang chạy có tag `auto-stop=true`; log giữ 14 ngày | Trong hạn mức miễn phí của Lambda |
-| | IAM Access Analyzer `rop-account` (truy cập từ ngoài tài khoản) | Không |
 | `RopCatalog` | Glue database `bronze`, `silver`, `gold`, `ml`, `ops`, `dq` (dữ liệu ở `warehouse/<db>.db/`) | Trong hạn mức miễn phí của Glue Data Catalog |
 | | Role `rop-ingest`, `rop-spark`, `rop-inference`, `rop-api`: mỗi role chỉ đọc/ghi prefix S3, database Glue và tham số SSM `/rop/<thành phần>/` của mình (bảng dưới) | Không |
 | | IAM user `colab-trainer`: đọc `shards/`, ghi `landing/_colab/`; khóa truy cập tạo tay trên console | Không |
@@ -16,9 +15,11 @@ CDK Python, vùng cố định `ap-southeast-1`. Chạy trong container `infra` 
 | Role | Đọc | Ghi | Khác |
 |---|---|---|---|
 | `rop-ingest` | `landing/` | `objects/bronze/`, `objects/thumbs/` | `landing/` bất biến, không ai trong các role được ghi trừ đường upload của API |
-| `rop-spark` | `landing/`, `objects/`, `warehouse/` | `warehouse/`, `objects/silver/`, `shards/` (kèm xóa, cho ghi đè và dọn snapshot Iceberg) | Ghi mọi database Glue; tin cậy EMR Serverless của chính tài khoản |
+| `rop-spark` | `landing/`, `objects/`, `warehouse/`, `code/` (script job), `tmp/` | `warehouse/`, `objects/silver/`, `shards/`, `tmp/` (kèm xóa, cho ghi đè và dọn snapshot Iceberg) | Role của Glue job; ghi mọi database Glue; chỉ Glue của chính tài khoản được dùng; log ở `/aws-glue/` |
 | `rop-inference` | `models/`, `objects/bronze/`, `objects/silver/` | `outputs/` | |
 | `rop-api` | `outputs/`, `objects/bronze/`, `objects/thumbs/`, `warehouse/gold.db/`, `athena-results/` | `landing/source=upload/`, `athena-results/` | Chỉ đọc database `gold`; chạy truy vấn trong workgroup `rop` |
+
+Glue job dùng role `rop-spark`: script đặt ở `s3://rop-lake-<account>/code/`, `--TempDir s3://rop-lake-<account>/tmp/`, log Spark UI (nếu bật) cũng dưới `tmp/`. Role không có quyền trên bucket `aws-glue-assets-*` mà console tạo mặc định, nên job tạo bằng console phải sửa ba đường dẫn này. Iceberg dùng catalog `glue_catalog` (`--datalake-formats iceberg`); role đọc được database `default` cho trường hợp bật `--enable-glue-datacatalog`, nhưng không ghi được vào đó. Trên Glue, số worker tính cả driver: 2 worker G.1X chỉ có 1 executor.
 
 Chưa có role nào ghi `models/`: mô hình được đưa lên khi làm phần huấn luyện.
 
@@ -36,14 +37,24 @@ docker compose -f docker/compose.yaml run --rm infra python3 -m pytest tests -q 
 
 ## Deploy
 
-Cần khóa AWS của chủ tài khoản (biến môi trường `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` truyền vào container; không ghi vào tệp nào trong repo). Lần đầu phải bootstrap một lần cho tài khoản và vùng.
+Cần khóa AWS của chủ tài khoản. Dùng khóa tạm của `aws login` (đăng nhập trên trình duyệt, tự hết hạn), đưa vào container qua biến môi trường; không ghi khóa vào tệp nào trong repo. Chạy trong PowerShell từ thư mục gốc repo:
 
 ```powershell
-docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN infra cdk bootstrap aws://<account>/ap-southeast-1
-docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN infra cdk diff
-docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN infra cdk deploy --all -c alertEmail=<email nhận cảnh báo>
+aws login --region ap-south-1
+aws configure export-credentials --format powershell | Invoke-Expression
+$env:CDK_DEFAULT_ACCOUNT = aws sts get-caller-identity --query Account --output text
 ```
 
-Trước lần deploy đầu, kiểm tra vùng chưa có analyzer loại tài khoản nào tạo từ console (`aws accessanalyzer list-analyzers --region ap-southeast-1`); có rồi thì xóa nó hoặc bỏ analyzer khỏi stack. Budget EMR lọc theo tên dịch vụ trong Cost Explorer (`Amazon Elastic MapReduce`, kèm `Amazon EMR` để chắc ăn). Sau lần tính phí EMR đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
+Khóa xuất ra là khóa tĩnh và hết hạn sau ít phút (CLI tự làm mới, container thì không): chạy lại dòng `export-credentials` ngay trước mỗi lệnh dưới đây nếu đã để lâu. Sau đó (lần đầu phải bootstrap một lần cho tài khoản và vùng):
 
-`alertEmail` chỉ truyền lúc deploy; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Mặc định bucket được giữ lại khi `cdk destroy`; muốn xóa cả dữ liệu thì thêm `-c retainData=false` cho cả `deploy` lẫn `destroy`. Bucket được giữ lại vẫn chiếm tên `rop-lake-<account>`, nên lần deploy sau sẽ lỗi trùng tên cho tới khi xóa bucket cũ bằng tay.
+```powershell
+docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk bootstrap
+docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk diff
+docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk deploy --all
+```
+
+Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo chi phí qua thư; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Không có email thì cảnh báo vẫn vào topic SNS.
+
+Budget `rop-glue-jobs` lọc theo tên dịch vụ `AWS Glue` trong Cost Explorer. Sau lần tính phí Glue đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
+
+Mặc định bucket được giữ lại khi `cdk destroy`; muốn xóa cả dữ liệu thì thêm `-c retainData=false` cho cả `deploy` lẫn `destroy`. Bucket được giữ lại vẫn chiếm tên `rop-lake-<account>`, nên lần deploy sau sẽ lỗi trùng tên cho tới khi xóa bucket cũ bằng tay.

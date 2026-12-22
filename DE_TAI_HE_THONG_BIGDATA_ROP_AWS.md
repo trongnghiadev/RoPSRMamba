@@ -6,7 +6,7 @@
 
 **Phiên bản 2.6 — 21/12/2026** (v2.6: thêm thí nghiệm E19 so sánh có/không pipeline về độ đúng và thời gian truy vấn, bộ đáp án chuẩn `ref.query_answers`, RQ11; v2.5: thêm khóa phân tán bằng Redis có fencing token §6.14.1 và thí nghiệm E18; v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
 
-> **Định hướng.** Trọng tâm là **kỹ thuật hệ thống dữ liệu lớn**: lakehouse trên S3 với bảng **Apache Iceberg**, xử lý phân tán bằng **Apache Spark** (một nút EC2 cho phát triển, **EMR Serverless** cho thí nghiệm mở rộng), điều phối bằng **Step Functions**, kiểm soát chất lượng và phiên bản dữ liệu, phục vụ mô hình **serverless**. Phần học sâu là một **khách hàng của lakehouse**: dùng các CNN có sẵn và ensemble, huấn luyện trên **Google Colab Pro (GPU T4)**.
+> **Định hướng.** Trọng tâm là **kỹ thuật hệ thống dữ liệu lớn**: lakehouse trên S3 với bảng **Apache Iceberg**, xử lý phân tán bằng **Apache Spark** (một nút EC2 cho phát triển, **AWS Glue jobs** cho thí nghiệm mở rộng), điều phối bằng **Step Functions**, kiểm soát chất lượng và phiên bản dữ liệu, phục vụ mô hình **serverless**. Phần học sâu là một **khách hàng của lakehouse**: dùng các CNN có sẵn và ensemble, huấn luyện trên **Google Colab Pro (GPU T4)**.
 >
 > **Dữ liệu:** chỉ dùng bộ dữ liệu công khai đã khử định danh. Kết quả phân loại là sản phẩm học thuật, không dùng cho chẩn đoán.
 
@@ -30,7 +30,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 | R2 | Tích hợp nhiều nguồn, schema thay đổi theo thời gian | Bảng **Iceberg** (schema evolution, partition evolution) |
 | R3 | Tái lập: biết chính xác dữ liệu nào tạo ra mô hình nào | **Iceberg snapshot + tag** làm `data_version`; mô hình ghi lại tag đó |
 | R4 | Ghi đồng thời từ nhiều job mà không hỏng dữ liệu | Iceberg ACID + `MERGE INTO`; Lambda không ghi trực tiếp vào bảng phân tích |
-| R5 | Mở rộng ngang được, và **chứng minh** được bằng số đo | Cùng mã Spark chạy trên 1 nút EC2 và EMR Serverless nhiều worker |
+| R5 | Mở rộng ngang được, và **chứng minh** được bằng số đo | Cùng mã Spark chạy trên 1 nút EC2 và Glue jobs nhiều worker |
 | R6 | Huấn luyện GPU không có GPU trên AWS miễn phí | Colab T4 đọc shard từ S3, ghi kết quả về registry |
 | R7 | Ứng dụng web cần tra cứu trạng thái một ảnh/job nhanh (ms), metadata linh hoạt theo từng nguồn | Kho **vận hành** document riêng (**MongoDB**), tách khỏi kho **phân tích** (Iceberg) |
 | R8 | Bảo mật mặc định: không lưu key dài hạn trong mã, quyền tối thiểu | IAM role cho mọi thành phần trong AWS; tài khoản MongoDB riêng cho từng thành phần, mật khẩu trong SSM Parameter Store (§8) |
@@ -43,14 +43,14 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 
 | Quyết định | Chọn | Phương án loại | Lý do |
 |---|---|---|---|
-| Định dạng bảng | **Apache Iceberg** trên S3, catalog **AWS Glue Data Catalog** | Parquet thường + manifest tự viết; Delta Lake; Hudi | Iceberg có ACID, time travel, tag/branch, schema evolution; được **Athena, Spark, EMR Serverless, Glue** hỗ trợ trực tiếp với Glue Catalog; không cần dịch vụ catalog riêng |
-| Kho vận hành (metadata ảnh, trạng thái job, kết quả cho web) | **MongoDB Atlas M0** (miễn phí, đặt trên AWS `ap-southeast-1`) | DynamoDB; MongoDB tự cài trên EC2; DocumentDB; RDS | Document linh hoạt hợp với metadata khác nhau giữa các nguồn (nhãn gốc, thông tin thiết bị, QC lồng nhau); `$jsonSchema` validator, index phụ, aggregation cho dashboard; **MongoDB Spark Connector** đồng bộ sang lakehouse. Mongo trên EC2 vi phạm R1 (máy chạy 24/7); DocumentDB có chi phí nền. Đổi lại: M0 không có kết nối riêng tới VPC, giới hạn 512 MB và giới hạn thông lượng — xử lý ở §6.4 và §8 |
+| Định dạng bảng | **Apache Iceberg** trên S3, catalog **AWS Glue Data Catalog** | Parquet thường + manifest tự viết; Delta Lake; Hudi | Iceberg có ACID, time travel, tag/branch, schema evolution; được **Athena, Spark, Glue** hỗ trợ trực tiếp với Glue Catalog; không cần dịch vụ catalog riêng |
+| Kho vận hành (metadata ảnh, trạng thái job, kết quả cho web) | **MongoDB Atlas M0** (miễn phí, đặt trên AWS `ap-south-1`) | DynamoDB; MongoDB tự cài trên EC2; DocumentDB; RDS | Document linh hoạt hợp với metadata khác nhau giữa các nguồn (nhãn gốc, thông tin thiết bị, QC lồng nhau); `$jsonSchema` validator, index phụ, aggregation cho dashboard; **MongoDB Spark Connector** đồng bộ sang lakehouse. Mongo trên EC2 vi phạm R1 (máy chạy 24/7); DocumentDB có chi phí nền. Đổi lại: M0 không có kết nối riêng tới VPC, giới hạn 512 MB và giới hạn thông lượng — xử lý ở §6.4 và §8 |
 | Kho phân tích | **Iceberg + Athena** | DocumentDB, Redshift Serverless | Athena tính theo dữ liệu quét, Iceberg phân vùng → vài MB/truy vấn; Redshift/DocumentDB có chi phí nền |
-| Engine xử lý | **Apache Spark 3.5 + Iceberg** — chạy **local/standalone trên EC2** (phát triển, job hằng ngày) và **EMR Serverless** (thí nghiệm mở rộng, có trần dung lượng) | EMR cluster; Glue ETL; chỉ DuckDB/Pandas | Một mã nguồn, hai môi trường; EMR Serverless trả theo vCPU-giờ thực dùng, tự tắt; EMR cluster có chi phí nền; DuckDB dùng làm **mốc so sánh** một nút |
-| Cache | **Upstash Redis** (serverless, gói miễn phí, chọn vùng AWS `ap-southeast-1`, kết nối TLS qua Internet) | ElastiCache Serverless for Valkey; ElastiCache node `cache.t4g.micro`; chỉ cache trong `/tmp` của Lambda | ElastiCache Serverless có mức tối thiểu khoảng $6/tháng kể cả khi không dùng, node rẻ nhất khoảng $9/tháng, và gói Free Tier cũ không áp cho Serverless (theo trang giá AWS, kiểm tra lại). Quan trọng hơn: ElastiCache chỉ truy cập được trong VPC → Lambda phải vào VPC → muốn tới MongoDB Atlas M0 (chỉ có endpoint công khai) phải thêm NAT Gateway, trái R1. Upstash không có chi phí nền, nằm cùng vùng AWS, đi chung mô hình "dịch vụ quản lý ngoài, TLS + mật khẩu trong SSM" như Atlas. Cache trong `/tmp` không chia sẻ giữa các Lambda nên không dùng được cho thu hồi quyền |
+| Engine xử lý | **Apache Spark 3.5 + Iceberg** — chạy **local/standalone trên EC2** (phát triển, job hằng ngày) và **AWS Glue jobs** (Glue 5.0, Spark 3.5; thí nghiệm mở rộng, có trần số worker) | EMR Serverless; EMR cluster; chỉ DuckDB/Pandas | Một mã nguồn, hai môi trường; Glue jobs trả theo DPU-giờ thực dùng, tính theo giây, không có chi phí nền, đọc Iceberg qua Glue Catalog sẵn. EMR Serverless là lựa chọn ban đầu nhưng bị chính sách tổ chức quản lý tài khoản chặn; EMR cluster có chi phí nền; DuckDB dùng làm **mốc so sánh** một nút |
+| Cache | **Upstash Redis** (serverless, gói miễn phí, chọn vùng AWS `ap-south-1`, kết nối TLS qua Internet) | ElastiCache Serverless for Valkey; ElastiCache node `cache.t4g.micro`; chỉ cache trong `/tmp` của Lambda | ElastiCache Serverless có mức tối thiểu khoảng $6/tháng kể cả khi không dùng, node rẻ nhất khoảng $9/tháng, và gói Free Tier cũ không áp cho Serverless (theo trang giá AWS, kiểm tra lại). Quan trọng hơn: ElastiCache chỉ truy cập được trong VPC → Lambda phải vào VPC → muốn tới MongoDB Atlas M0 (chỉ có endpoint công khai) phải thêm NAT Gateway, trái R1. Upstash không có chi phí nền, nằm cùng vùng AWS, đi chung mô hình "dịch vụ quản lý ngoài, TLS + mật khẩu trong SSM" như Atlas. Cache trong `/tmp` không chia sẻ giữa các Lambda nên không dùng được cho thu hồi quyền |
 | Thu nhận sự kiện | **S3 Event → SQS → Lambda** (có DLQ) | S3 → Lambda trực tiếp; Kinesis | SQS đệm khi upload dồn dập, retry có kiểm soát, miễn phí; Kinesis tính theo giờ shard |
 | Đưa dữ liệu vận hành vào lakehouse | Lambda chỉ ghi MongoDB; Spark đọc **tăng dần** qua **MongoDB Spark Connector 10.x** theo watermark `updated_at`, rồi `MERGE INTO` bảng Iceberg | Lambda commit Iceberg trực tiếp; tệp sự kiện trung gian trên S3 | Một nguồn sự thật cho phía vận hành; tránh xung đột commit đồng thời và nhiều tệp nhỏ; thể hiện tích hợp NoSQL ↔ Spark ↔ lakehouse |
-| Điều phối | **AWS Step Functions** (Standard) + **EventBridge Scheduler** | Airflow/MWAA; cron trên EC2 | 4.000 state transition/tháng luôn miễn phí; có tích hợp sẵn EMR Serverless, Lambda, SSM; MWAA có chi phí nền cao |
+| Điều phối | **AWS Step Functions** (Standard) + **EventBridge Scheduler** | Airflow/MWAA; cron trên EC2 | 4.000 state transition/tháng luôn miễn phí; có tích hợp sẵn Glue jobs, Lambda, SSM; MWAA có chi phí nền cao |
 | Định dạng dữ liệu huấn luyện | **WebDataset shard `.tar`** sinh từ bảng gold | JPEG lẻ; TFRecord; Parquet chứa bytes | Đọc tuần tự, ít request S3, hợp với PyTorch; đo so sánh ở E4 |
 | Huấn luyện | **Colab Pro T4** | SageMaker Training GPU | Không có GPU miễn phí trên AWS |
 | Phục vụ mô hình | **Lambda container (ECR) + ONNX Runtime CPU**, bất đồng bộ qua SQS | SageMaker real-time/async endpoint GPU; ECS Fargate | Không có chi phí nền, tự co giãn, nằm trong hạn mức miễn phí; đo độ trễ so với GPU ở E7 |
@@ -75,7 +75,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 | O4 | Phiên bản hóa dữ liệu và dòng dõi (lineage) dữ liệu → mô hình → dự đoán | Từ một dự đoán truy ngược được tag dữ liệu, mã, mô hình |
 | O5 | Huấn luyện 4 CNN + ensemble trên Colab T4 từ shard | Registry có mô hình kèm `data_version` và chỉ số |
 | O6 | Suy luận serverless có Grad-CAM, độ tin cậy, giám sát drift | Demo end-to-end; đo độ trễ và chi phí/1.000 ảnh |
-| O7 | Chứng minh mở rộng ngang | Số đo Spark 1 nút vs EMR Serverless ở 1×–50× dữ liệu |
+| O7 | Chứng minh mở rộng ngang | Số đo Spark 1 nút vs Glue jobs ở 1×–50× dữ liệu |
 | O8 | Chi phí trong ngân sách | Chi phí thực tế từ Cost Explorer ≤ ngân sách §9.3 |
 | O9 | Cơ sở dữ liệu MongoDB đầy đủ cho hệ thống (ảnh, ca khám, job, dự đoán, mô hình, người dùng, phân quyền nhị phân, audit) | Validator + index chạy được; dump mẫu nạp được và qua kiểm tra toàn vẹn (§6.4) |
 | O10 | Kết nối và truy vấn MongoDB bằng PySpark | Bộ truy vấn Q1–Q10 (§6.11) chạy được trên prototype và trên Atlas; đo hiệu quả đẩy truy vấn xuống Mongo (E10) |
@@ -90,7 +90,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 ### 4.2. Câu hỏi nghiên cứu
 
 - **RQ1 — Tích hợp:** lakehouse Iceberg với bảng hợp nhất nhãn và khử trùng lặp xử lý được tính không đồng nhất của các bộ ROP công khai đến mức nào (tỉ lệ bản ghi hợp nhất được, số trùng lặp và rò rỉ phát hiện được)?
-- **RQ2 — Mở rộng:** cùng một job Spark, khi dữ liệu tăng 1× → 10× → 50×, thời gian và chi phí trên 1 nút EC2 so với EMR Serverless 2/4/8 worker thay đổi thế nào; điểm hòa vốn ở đâu?
+- **RQ2 — Mở rộng:** cùng một job Spark, khi dữ liệu tăng 1× → 10× → 50×, thời gian và chi phí trên 1 nút EC2 so với Glue jobs 2/4/8 worker thay đổi thế nào; điểm hòa vốn ở đâu?
 - **RQ3 — Định dạng:** JPEG lẻ vs WebDataset vs Parquet-bytes ảnh hưởng thế nào đến tốc độ nạp dữ liệu và mức sử dụng GPU T4?
 - **RQ4 — Phục vụ:** Lambda CPU (FP32/INT8) so với GPU (ước tính theo bảng giá công bố) chênh lệch độ trễ, chi phí bao nhiêu ở các mức tải?
 - **RQ5 — Tái lập:** Iceberg tag/snapshot có thay thế được hệ thống phiên bản dữ liệu riêng (DVC/manifest tự viết) không, về độ chính xác tái lập và chi phí lưu trữ?
@@ -133,7 +133,7 @@ flowchart LR
     subgraph PROC[Xử lý · Spark]
         SF[Step Functions<br/>+ EventBridge Scheduler]
         EC2[Spark trên EC2<br/>phát triển · hằng ngày]
-        EMR[EMR Serverless<br/>thí nghiệm mở rộng]
+        GJ[Glue jobs Spark<br/>thí nghiệm mở rộng]
         DQ[Data contracts<br/>dq.results]
     end
 
@@ -160,11 +160,11 @@ flowchart LR
     RP -->|tua thời gian| L0
     L0 -- event --> Q0 --> LI
     LI --> DDB
-    SF --> EC2 & EMR
+    SF --> EC2 & GJ
     DDB -->|Spark Connector<br/>đọc tăng dần| EC2
     EV --> EC2
-    EC2 & EMR --> BR --> SV --> GD
-    EC2 & EMR --> DQ
+    EC2 & GJ --> BR --> SV --> GD
+    EC2 & GJ --> DQ
     EC2 -->|QC · nhãn thống nhất · dup_group| DDB
     GD --> TAG
     GD -->|shards| COL
@@ -178,7 +178,7 @@ flowchart LR
     API <-->|cache-aside| RC
     LF -->|xóa key khi có kết quả| RC
     BR & SV & GD & REG --> ATH
-    LI & LF & EC2 & EMR -.-> CW
+    LI & LF & EC2 & GJ -.-> CW
 ```
 
 ### 5.2. Pipeline theo tầng
@@ -258,7 +258,7 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 | `dq.results` | `run_id`, `check` | kết quả data contract (đạt/không, giá trị đo) |
 | `ml.models` | `model_name`, `model_version` | `data_version`, siêu tham số, chỉ số, `onnx_sha256`, trạng thái (candidate/active/retired) |
 | `ml.predictions` | `prediction_id`; partition `days(created_at)`, `model_version` | xác suất từng mô hình và ensemble, nhãn dự đoán, confidence, `drift_score`, `gradcam_uri` |
-| `ops.pipeline_runs` | `run_id` | job, engine (ec2/emr-serverless/duckdb), số dòng vào/ra, thời gian, vCPU-giờ, chi phí ước tính, `fence` |
+| `ops.pipeline_runs` | `run_id` | job, engine (ec2/glue/duckdb), số dòng vào/ra, thời gian, vCPU-giờ, chi phí ước tính, `fence` |
 
 **Nhãn thống nhất:** `rop_binary` (tác vụ chính), `rop_stage` 0–5 và `plus_status` (khi nguồn có; không quy đổi được thì `null`, không đoán). Khả năng ánh xạ từng bộ ở §3.1 của `KHAO_SAT_BO_DU_LIEU_ROP.md`; cần chốt cách xử lý lớp "sẹo laser" (Shenzhen) và các chẩn đoán không phải ROP (Ostrava). Mỗi ảnh mang thêm cột `license` của nguồn để lọc khi xuất dữ liệu dẫn xuất.
 
@@ -266,7 +266,7 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 
 ### 6.4. Kho vận hành MongoDB
 
-**Triển khai:** MongoDB Atlas **M0** (miễn phí) trên AWS, region `ap-southeast-1` (cùng region với S3/Lambda để giảm độ trễ). Database `rop_ops`.
+**Triển khai:** MongoDB Atlas **M0** (miễn phí) trên AWS, region `ap-south-1` (cùng region với S3/Lambda để giảm độ trễ). Database `rop_ops`.
 
 **Vai trò phân định rõ:**
 
@@ -324,7 +324,7 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 
 **Môi trường:**
 - **EC2** (Free Tier eligible, ví dụ `m7i-flex.large` 2 vCPU/8 GB hoặc `t3.small`), Docker image Spark 3.5 + `iceberg-spark-runtime` + `iceberg-aws-bundle`, catalog Glue, IAM instance profile. Chỉ bật khi Step Functions gọi, tự tắt khi xong.
-- **EMR Serverless** (cùng image/mã, cùng `spark-submit`): application có **maximumCapacity** (ví dụ 16 vCPU, 64 GB), auto-stop 5 phút; chỉ dùng cho thí nghiệm E3 và khi dữ liệu vượt 1 nút.
+- **AWS Glue jobs** (cùng mã PySpark; Glue 5.0 chạy Spark 3.5 và đọc/ghi Iceberg qua `--datalake-formats iceberg`; script ở `code/`, thư mục tạm ở `tmp/`): giới hạn bằng số worker (G.1X, 2/4/8 worker) và `Timeout`; chỉ dùng cho thí nghiệm E3 và khi dữ liệu vượt 1 nút. Không chạy được Docker image riêng như EMR Serverless, nên thư viện thêm phải đóng gói qua `--additional-python-modules`.
 - **Mốc so sánh:** cùng logic viết bằng DuckDB/Polars một tiến trình.
 
 | Job | Xử lý | Ghi vào |
@@ -340,7 +340,7 @@ Block Public Access, SSE-S3, versioning cho `models/`; lifecycle: xóa `athena-r
 | `J9_drift` (định kỳ) | So phân bố QC + embedding của ảnh mới với train (PSI, KS, khoảng cách MMD) | `ml.drift`, cảnh báo |
 | `J10_maintenance` (tuần) | Compaction, expire snapshots, orphan files | — |
 
-**Điều phối:** Step Functions state machine `build_data_version`: J1 → J2 → (J3 ∥ J4 sau khi có embedding) → J5 → J6 → J7 → J8, mỗi bước có retry và ghi `ops.pipeline_runs`; tham số `engine=ec2|emr`. EventBridge Scheduler chạy J1 hằng giờ khi có sự kiện mới, J9 hằng ngày, J10 hằng tuần.
+**Điều phối:** Step Functions state machine `build_data_version`: J1 → J2 → (J3 ∥ J4 sau khi có embedding) → J5 → J6 → J7 → J8, mỗi bước có retry và ghi `ops.pipeline_runs`; tham số `engine=ec2|glue`. EventBridge Scheduler chạy J1 hằng giờ khi có sự kiện mới, J9 hằng ngày, J10 hằng tuần.
 
 ### 6.6. Chất lượng dữ liệu và dòng dõi
 
@@ -643,7 +643,7 @@ Năm tính năng dưới đây dựa trên những gì đã có (dump MongoDB, p
 |---|---|---|---|
 | E1 | Thu nhận & đồng bộ | ảnh/phút, độ trễ landing → MongoDB, tỉ lệ lỗi, idempotency khi nạp lại; độ trễ và thông lượng đồng bộ MongoDB → Iceberg qua Spark Connector (toàn phần vs tăng dần), số kết nối/thao tác đỉnh so với giới hạn M0 | O2 |
 | E2 | Tích hợp & chất lượng | % hợp nhất nhãn, số ảnh QC kém, số cặp trùng trong/giữa nguồn theo từng tầng (SHA256, pHash, embedding), số rò rỉ bị chặn; độ chính xác dedup trên mẫu gán tay | RQ1 |
-| E3 | Mở rộng | Thời gian, vCPU-giờ, chi phí của J3–J8 ở 1×/10×/50× dữ liệu (nhân bản tổng hợp, đánh dấu rõ chỉ dùng đo hiệu năng) trên: Pandas, DuckDB, Polars (1 tiến trình), Spark EC2 1 nút, EMR Serverless 2/4/8 worker; speedup và điểm hòa vốn | RQ2 |
+| E3 | Mở rộng | Thời gian, vCPU-giờ, chi phí của J3–J8 ở 1×/10×/50× dữ liệu (nhân bản tổng hợp, đánh dấu rõ chỉ dùng đo hiệu năng) trên: Pandas, DuckDB, Polars (1 tiến trình), Spark EC2 1 nút, Glue jobs 2/4/8 worker; speedup và điểm hòa vốn | RQ2 |
 | E4 | Định dạng huấn luyện | ảnh/giây, % GPU rảnh, số request S3, thời gian đồng bộ: JPEG lẻ vs WebDataset vs Parquet-bytes | RQ3 |
 | E5 | Truy vấn | Byte quét, thời gian Athena: Iceberg phân vùng vs Parquet không phân vùng vs CSV; ảnh hưởng compaction | O1 |
 | E6 | Tái lập | Dựng lại `data_version` 3 lần → cùng checksum; time travel đọc lại tag cũ sau khi thêm nguồn mới; so chi phí lưu trữ tag Iceberg vs sao chép manifest | RQ5 |
@@ -671,7 +671,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 
 | Thành phần | Phương án của đề tài | So với | Đo | Thí nghiệm |
 |---|---|---|---|---|
-| Engine xử lý | PySpark (1 nút, EMR Serverless) | Pandas; DuckDB; Polars (một tiến trình) | Thời gian, bộ nhớ đỉnh, chi phí theo kích thước dữ liệu; điểm mà một tiến trình hết bộ nhớ hoặc chậm hơn Spark | E3 |
+| Engine xử lý | PySpark (1 nút, Glue jobs) | Pandas; DuckDB; Polars (một tiến trình) | Thời gian, bộ nhớ đỉnh, chi phí theo kích thước dữ liệu; điểm mà một tiến trình hết bộ nhớ hoặc chậm hơn Spark | E3 |
 | Kho vận hành | MongoDB (document + index + `$jsonSchema`) | Đọc thẳng bảng Parquet/Iceberg qua Athena hoặc DuckDB | Độ trễ tra cứu một ảnh/một ca (web); độ trễ truy vấn tổng hợp (dashboard) | E10 |
 | Đồng bộ vận hành → phân tích | Đọc tăng dần theo `updated_at` | Đọc toàn phần mỗi lần | Thời gian, số document đọc, số thao tác trên M0 | E1 |
 | Khử trùng lặp | SHA256 → lọc ứng viên → tương quan mạch máu / embedding | Chỉ SHA256; chỉ dHash/pHash (cách phổ biến) | Precision, recall trên tập chuẩn (22 cặp Shenzhen ↔ ROP-VL đã biết + mẫu gán tay), thời gian | E2 |
@@ -710,7 +710,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | MongoDB | Dump mẫu 13 collection (≈ 24 MB, < 5% giới hạn M0) qua toàn bộ kiểm tra validator, tham chiếu chéo, phân quyền; chưa nạp vào máy chủ thật |
 | Prototype cục bộ (22/12/2026) | MongoDB → PySpark → R → API chạy trong Docker. Q1–Q10 đúng 34/34 mục so với `ref.query_answers`; 12/12 quy tắc sửa đúng data contract (10.958 → 10.812 ảnh dùng được); báo cáo R A1–A5; API 16/16 test, vẫn trả đúng khi tắt Redis |
 | E10 (cục bộ) | 10×: đẩy `$match/$project` xuống Mongo 1,43 s so với lọc trong Spark 2,12 s (truy vấn theo nguồn × nhãn); Parquet đã đồng bộ nhanh hơn đẩy xuống 1,9–4,8 lần ở truy vấn quét gần hết collection; ở 1× ba cách không khác nhau rõ (chi tiết `experiments/README.md`) |
-| E3 (cục bộ) | Job QC + Q2 ở 10×: Polars 0,043 s, Pandas 0,107 s, DuckDB 0,386 s, Spark 1 nút 0,679 s → ở cỡ dữ liệu này Spark chậm nhất; điểm hòa vốn cần đo ở 50× và EMR Serverless |
+| E3 (cục bộ) | Job QC + Q2 ở 10×: Polars 0,043 s, Pandas 0,107 s, DuckDB 0,386 s, Spark 1 nút 0,679 s → ở cỡ dữ liệu này Spark chậm nhất; điểm hòa vốn cần đo ở 50× và trên Glue jobs |
 | E19 (cục bộ) | 24 câu hỏi đếm: không pipeline sai 11/24 (ví dụ 11.141 thay vì 10.958 ảnh, HVDROPDB sai 47%, bỏ sót 22 cặp trùng giữa nguồn), có pipeline đúng 24/24; không pipeline nhanh hơn ở 1× (0,66 s so với 3,07 s) |
 | Thẻ sức khỏe (E15, phần rò rỉ) | Chia ngẫu nhiên theo ảnh 8:1:1, 100 lần: ảnh test có bệnh nhân nằm trong train ở Ostrava 100%, FARFUM 100%, Shenzhen 77,1% (95% các lần chia trong 70,2–85,3%), ROP-VL 66,1% (60,4–71,5%); HVDROPDB không có ID bệnh nhân nên không đánh giá được |
 
@@ -776,7 +776,7 @@ Từ **15/07/2025**, tài khoản AWS mới dùng **gói Free có tín dụng (t
 | Glue Data Catalog | 1 triệu đối tượng + 1 triệu request | Trong hạn mức |
 | Athena | Không miễn phí, ~$5/TB quét | Workgroup giới hạn 1 GB/truy vấn → vài cent |
 | EC2 Free Tier eligible + EBS 30 GB | 750 giờ micro (cũ) / trừ tín dụng (mới) | 40–100 giờ/tháng |
-| **EMR Serverless** | **Không miễn phí**, trả theo vCPU-giờ và GB-giờ | Chỉ thí nghiệm E3, trần **$10 tổng** |
+| **AWS Glue jobs** | **Không miễn phí**, trả theo DPU-giờ (tính theo giây, tối thiểu 1 phút; khoảng $0,44/DPU-giờ theo trang giá, kiểm tra lại cho `ap-south-1`) | Chỉ thí nghiệm E3, trần **$10 tổng** |
 | ECR | 500 MB (cũ) | 1–2 GB → < $0.2/tháng |
 | API Gateway HTTP API, CloudFront, Cognito | Hạn mức miễn phí lớn | Trong hạn mức |
 | CloudWatch | 5 GB log, 10 metric, 10 alarm | Trong hạn mức nếu đặt retention |
@@ -784,12 +784,12 @@ Từ **15/07/2025**, tài khoản AWS mới dùng **gói Free có tín dụng (t
 
 ### 9.3. Ngân sách
 
-- AWS Budgets: **$10/tháng**, cảnh báo 50/80/100% thực tế và 100% dự báo; budget riêng **$10 tổng** cho EMR Serverless; tag `project=rop-lake` cho mọi tài nguyên.
-- EMR Serverless: `maximumCapacity`, auto-stop, mỗi lần chạy E3 ghi vCPU-giờ vào `ops.pipeline_runs` để đối chiếu hóa đơn.
+- AWS Budgets: **$10/tháng**, cảnh báo 50/80/100% thực tế và 100% dự báo; budget riêng **$10 tổng** cho Glue jobs; tag `project=rop-lake` cho mọi tài nguyên.
+- Glue jobs: số worker cố định, `Timeout` mỗi job, mỗi lần chạy E3 ghi DPU-giờ vào `ops.pipeline_runs` để đối chiếu hóa đơn.
 
 ### 9.4. Không bật
 
-NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint · EMR cluster · Glue Crawler/ETL chạy thường xuyên · SageMaker endpoint/Studio GPU · MWAA · Kinesis · MSK · OpenSearch · Redshift · QuickSight · DocumentDB · HealthImaging.
+NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint · EMR cluster · Glue Crawler · Glue job chạy theo lịch thường xuyên · SageMaker endpoint/Studio GPU · MWAA · Kinesis · MSK · OpenSearch · Redshift · QuickSight · DocumentDB · HealthImaging.
 
 ---
 
@@ -806,7 +806,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | 9–10 | Colab: 4 mô hình + ensemble + ONNX + registry | Bảng chỉ số §7.2 |
 | 11–12 | Phục vụ: image ECR, Lambda inference, SQS/SNS, API + Cognito, cache Redis (Upstash), khóa phân tán (§6.14.1), web | Demo end-to-end |
 | 13 | Dashboard: Data Explorer, Lineage, Pipeline runs, Drift; J9, J10 | Web hoàn chỉnh |
-| 14 | Thí nghiệm E1–E12 và so sánh §7.3 (E3 trên EMR Serverless có trần chi phí); phân tích R A6–A7 | Số đo thực, bảng kết quả §7.4 |
+| 14 | Thí nghiệm E1–E12 và so sánh §7.3 (E3 trên Glue jobs có trần chi phí); phân tích R A6–A7 | Số đo thực, bảng kết quả §7.4 |
 | 15 | `ropctl replay`, bộ đếm trực tiếp trong Redis, dashboard trực tiếp, drift trực tuyến; thí nghiệm E13–E14 | Demo phát lại có sự cố đổi máy chụp |
 | 16 | `J11_health` + báo cáo R cho 5 thẻ sức khỏe; `image_vectors` + Atlas Vector Search; E15–E16 | 5 thẻ sức khỏe; trang tìm ca tương tự |
 | 17 | Thống kê chung có bảo vệ riêng tư (bit 23, `privacy_ledger`, OpenDP); dòng thời gian bệnh nhân + A8; E17; E18 khóa phân tán; E19 có/không pipeline | Trang thống kê chung; trang dòng thời gian |
@@ -819,8 +819,8 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 
 | Rủi ro | Mức | Phương án |
 |---|---|---|
-| Chi phí ngoài ý muốn (EMR Serverless, Athena, quên tắt EC2) | Cao | Budgets riêng, `maximumCapacity`, workgroup Athena giới hạn, auto-stop, danh sách cấm §9.4, `cdk destroy` |
-| Dữ liệu không đủ lớn để gọi là big data | Trung bình | Trọng tâm là variety/veracity của dữ liệu đa nguồn; E3 đo mở rộng 1×–50× trên engine phân tán thật (EMR Serverless); thiết kế chạy nguyên trạng khi dữ liệu tăng |
+| Chi phí ngoài ý muốn (Glue jobs, Athena, quên tắt EC2) | Cao | Budgets riêng, giới hạn worker và `Timeout`, workgroup Athena giới hạn, auto-stop, danh sách cấm §9.4, `cdk destroy` |
+| Dữ liệu không đủ lớn để gọi là big data | Trung bình | Trọng tâm là variety/veracity của dữ liệu đa nguồn; E3 đo mở rộng 1×–50× trên engine phân tán thật (Glue jobs); thiết kế chạy nguyên trạng khi dữ liệu tăng |
 | Độ phức tạp của Iceberg (tệp nhỏ, snapshot phình) | Trung bình | Ghi theo lô qua tệp sự kiện, J10 bảo trì hằng tuần, giữ snapshot có tag |
 | License không cho lưu cloud/phân phối | Trung bình | Kiểm tra tuần 1, bucket riêng tư, loại bộ đó nếu cần |
 | Nhãn giữa các nguồn không quy đổi được | Trung bình | Tác vụ chính `rop_binary`; còn lại để `null` |
@@ -834,7 +834,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | Cơ chế differential privacy cài sai | Trung bình | Dùng thư viện đã kiểm chứng (OpenDP); kiểm thử tấn công E17; chỉ tuyên bố là minh họa kỹ thuật |
 | Dữ liệu dòng thời gian quá ít (≈ 30 bệnh nhân ROP) | Cao | Chỉ mô tả, không kiểm định; nêu rõ giới hạn |
 | Lộ key Colab | Thấp–TB | Quyền hẹp theo prefix, Colab Secrets, xoay vòng, CloudTrail |
-| Phiên bản Spark/Iceberg/EMR không khớp | Thấp | Ghim phiên bản trong một Docker image dùng chung cho EC2 và EMR Serverless (custom image) |
+| Phiên bản Spark/Iceberg không khớp giữa EC2 và Glue | Thấp | Ghim Spark 3.5 + Iceberg cùng dòng phiên bản với Glue 5.0 trong Docker image của EC2; test chạy cùng job trên cả hai |
 
 ---
 
@@ -861,13 +861,13 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 - **Mô phỏng vận hành nhiều bệnh viện trên dữ liệu thật** (phát lại có sự cố) để đo giới hạn của kiến trúc serverless miễn phí và độ nhạy phát hiện drift.
 - **Kết hợp phân quyền nhị phân, tìm kiếm vector lọc theo quyền và thống kê chung có differential privacy** trong cùng một hệ thống y tế đa đơn vị.
 - **Phiên bản hóa dữ liệu bằng Iceberg tag** và dòng dõi đầy đủ từ dự đoán về ảnh gốc.
-- **Số đo thực nghiệm** về mở rộng Spark (1 nút vs EMR Serverless), định dạng dữ liệu cho GPU T4, và suy luận serverless CPU.
+- **Số đo thực nghiệm** về mở rộng Spark (1 nút vs Glue jobs), định dạng dữ liệu cho GPU T4, và suy luận serverless CPU.
 - Nền tảng để cắm mô hình nghiên cứu sau này (ví dụ RoP-SR-Mamba) qua registry, không phải xây lại hạ tầng.
 
 ## 14. Quyết định cần chốt
 
 1. Danh sách bộ dữ liệu và kết quả kiểm tra license. Khảo sát ban đầu: `KHAO_SAT_BO_DU_LIEU_ROP.md` — đã mở trang tải, đề xuất 4 bộ chính **Ostrava (RIDIRP), Shenzhen, FARFUM-RoP, ROP-VL** + HVDROPDB làm bộ phụ (đã tải và kiểm tra: chỉ 164 ảnh phân loại khác nhau, không có ID bệnh nhân; giữ cho kiểm tra chéo thiết bị và mask phân đoạn) — tổng ≈ 10.800 ảnh, ≈ 10–13 GB thô; đều công khai, CC BY 4.0 hoặc CC0; Macretina khi có bản công khai. Shenzhen đã tải và kiểm tra (có ID bệnh nhân trong xlsx; 7 cặp ảnh trùng mang ID khác nhau); ROP-VL đã tải và kiểm tra (2.020 ảnh, 8 lớp gồm GĐ4–5, metadata đầy đủ; chỉ 22 ảnh trùng Shenzhen nhưng 4 cặp khác nhãn); Ostrava đã tải và kiểm tra (6.004 ảnh, 188 bệnh nhân, 3 máy; chỉ ~30 bệnh nhân có ROP, AP-ROP chỉ 1 bệnh nhân; ingest bản `images_stack_without_captions/` để bỏ chữ in đè theo máy); tổng 5 bộ ≈ 10.770 ảnh khác nhau, ≈ 6,3 GB sau khi bỏ bản sao; FARFUM-RoP đã tải và kiểm tra (1.533 ảnh RetCam3, 68 bệnh nhân, không trùng; bản công khai chỉ có nhãn plus 1/2/3; EXIF chứa ngày khám và serial máy → xác nhận bước xóa EXIF ở §6.1 là bắt buộc); còn phải tải thử để đếm ảnh và chốt cách xử lý license "non-commercial" của Ostrava.
-2. Loại tài khoản AWS (trước/sau 15/07/2025) và ngân sách tháng (đề xuất $10, EMR Serverless $10 tổng).
-3. Region: đề xuất `ap-southeast-1` (Singapore).
+2. Loại tài khoản AWS (trước/sau 15/07/2025) và ngân sách tháng (đề xuất $10, Glue jobs $10 tổng).
+3. Region: `ap-south-1` (Mumbai). Tài khoản nằm trong một AWS Organization có chính sách chỉ mở vùng này; EMR Serverless và IAM Access Analyzer bị chặn ở mọi vùng.
 4. Kho vận hành: MongoDB Atlas M0 (đã chốt); xác nhận dự án chỉ dùng dữ liệu công khai (điều kiện để chấp nhận allowlist mở của M0, §8).
 5. Tác vụ chính `rop_binary` (đề xuất) và có thêm `rop_stage`/`plus_status` không.
