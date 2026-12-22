@@ -66,9 +66,24 @@ def test_skip_compaction_when_current_is_tagged_and_dry_run(spark):
     spark.sql(f"ALTER TABLE {t} CREATE TAG `dv-cur` AS OF VERSION {cur}")
     _, rows, _ = run(spark, parse(["--min-input-files", "2"]), [t], out=f"{NS}.maintenance2")
     assert rows[0]["compaction"] == "skipped_tagged_current" and rows[0]["files_after"] == 6
+    spark.sql(f"INSERT INTO {t} VALUES (99, 'y')")
+    spark.sql(f"CALL local.system.rollback_to_snapshot('{t[len('local.'):]}', {cur})")   # snapshot mới nhất ≠ hiện hành
+    _, rows, _ = run(spark, parse(["--min-input-files", "2"]), [t], out=f"{NS}.maintenance2")
+    assert rows[0]["compaction"] == "skipped_tagged_current"
+    from spark.jobs.j10_maintenance import maintain
+    t3 = table(spark, "manifest_like")
+    rec, _ = maintain(spark, t3, parse(["--min-input-files", "2"]), no_compact={t3})
+    assert rec["compaction"] == "skipped_manifest" and rec["files_after"] == 6
     t2 = table(spark, "dry")
+    data_dir = os.path.dirname(spark.sql(f"SELECT file_path FROM {t2}.files LIMIT 1").collect()[0][0].replace("file:", ""))
+    orphan = os.path.join(data_dir, "orphan-old.parquet")
+    with open(orphan, "wb") as f:
+        f.write(b"x")
+    old = time.time() - 5 * 86400
+    os.utime(orphan, (old, old))
     _, rows, _ = run(spark, parse(["--dry-run", "--retain-days", "0", "--retain-last", "1"]), [t2], out=f"{NS}.maintenance3")
     assert rows[0]["files_after"] == 6 and rows[0]["snapshots_after"] == 6
+    assert rows[0]["orphan_files"] == 1 and os.path.exists(orphan)              # dry-run: đếm, không xóa
     assert not spark.catalog.tableExists(f"{NS}.maintenance3")
 
 

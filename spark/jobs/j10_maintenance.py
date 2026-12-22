@@ -1,16 +1,20 @@
 """J10: bảo trì bảng Iceberg hằng tuần (đề tài §6.5, bảng job): compaction, expire snapshots, xóa tệp mồ côi.
 
 Với mỗi bảng trong catalog (hoặc các bảng chỉ định bằng --tables):
-1. `rewrite_data_files` (binpack): gộp tệp nhỏ khi một nhóm có từ `--min-input-files` tệp. **Bỏ qua bảng có tag trỏ vào
-   snapshot hiện hành** (gold.manifest sau J8): compaction tạo snapshot mới, J8 lần sau sẽ coi là manifest khác, phải
-   chạy lại J7 cho snapshot đó; dữ liệu không đổi nên không đáng.
+1. `rewrite_data_files` (binpack): gộp tệp nhỏ khi một nhóm có từ `--min-input-files` tệp. **Không compaction
+   `gold.manifest`** (NO_COMPACT) và bảng có tag trỏ vào snapshot hiện hành (nhánh `main`): compaction tạo snapshot mới,
+   cổng J7 của J8 gắn với snapshot nên phải chạy lại J7, có thể sinh thêm một tag `dv-` cùng checksum.
 2. `expire_snapshots`: bỏ snapshot cũ hơn `--retain-days` ngày, luôn giữ `--retain-last` snapshot mới nhất. Snapshot có
-   tag (`dv-…`) được Iceberg giữ lại, nên mọi `data_version` vẫn đọc được.
+   tag (`dv-…`) được Iceberg giữ lại, nên mọi `data_version` vẫn đọc được. Snapshot không có tag (ghi trong
+   `ops.pipeline_runs.output_snapshot`, `dq.results.manifest_snapshot`) sau 7 ngày không còn đọc lại được.
 3. `remove_orphan_files`: xóa tệp trong thư mục bảng mà không metadata nào tham chiếu, chỉ tệp cũ hơn `--orphan-days`
    ngày (tệp mới hơn có thể là của một lần ghi đang chạy).
 Sau cùng đọc lại từng tag (`VERSION AS OF`); tag nào không đọc được → thoát mã 1. Mỗi bảng ghi một dòng vào
 `<catalog>.ops.maintenance` (trước/sau: số tệp, số byte, số snapshot; số tệp gộp, số snapshot bỏ, số tệp mồ côi).
 `--dry-run`: chỉ liệt kê tệp mồ côi và đếm, không ghi gì vào bảng nào.
+Không chạy J10 cùng lúc với `build_data_version`: Iceberg thử lại khi commit xung đột, nhưng catalog hadoop trên ổ cục bộ
+dựa vào rename, không an toàn tuyệt đối khi ghi đồng thời. Mốc thời gian ghi kèm `+00:00` nên không phụ thuộc múi giờ
+của phiên Spark.
     spark-submit spark/jobs/j10_maintenance.py [--retain-days 7] [--retain-last 5] [--orphan-days 3] [--dry-run]
 """
 import argparse
@@ -25,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 CATALOG = os.environ.get("ROP_CATALOG", "local")
 OUT = os.environ.get("MAINTENANCE_TABLE", f"{CATALOG}.ops.maintenance")
+NO_COMPACT = {f"{CATALOG}.gold.manifest"}
 ROW = T.StructType([T.StructField(n, t) for n, t in [
     ("run_id", T.StringType()), ("table", T.StringType()), ("dry_run", T.BooleanType()),
     ("files_before", T.LongType()), ("files_after", T.LongType()), ("bytes_before", T.LongType()), ("bytes_after", T.LongType()),
@@ -49,15 +54,20 @@ def stats(spark, t):
 
 
 def current_snapshot(spark, t):
-    r = spark.sql(f"SELECT snapshot_id FROM {t}.snapshots ORDER BY committed_at DESC LIMIT 1").collect()
+    """Snapshot hiện hành = đầu nhánh `main` (đúng cả sau rollback, khi snapshot mới nhất không phải hiện hành)."""
+    r = spark.sql(f"SELECT snapshot_id FROM {t}.refs WHERE name = 'main'").collect()
     return r[0].snapshot_id if r else None
+
+
+def ts(dt):
+    return f"TIMESTAMP '{dt.strftime('%Y-%m-%d %H:%M:%S')}+00:00'"
 
 
 def short(catalog, t):
     return t[len(catalog) + 1:]
 
 
-def maintain(spark, t, args, catalog=CATALOG, now=None):
+def maintain(spark, t, args, catalog=CATALOG, now=None, no_compact=NO_COMPACT):
     now = now or datetime.now(timezone.utc)
     t0 = datetime.now(timezone.utc)
     b = stats(spark, t)
@@ -68,6 +78,8 @@ def maintain(spark, t, args, catalog=CATALOG, now=None):
     cur = current_snapshot(spark, t)
     if args.dry_run:
         rec["compaction"] = "dry_run"
+    elif t in no_compact:
+        rec["compaction"] = "skipped_manifest"
     elif cur is not None and cur in b["tags"].values():
         rec["compaction"] = "skipped_tagged_current"
     else:
@@ -75,18 +87,16 @@ def maintain(spark, t, args, catalog=CATALOG, now=None):
                       f"options => map('min-input-files', '{args.min_input_files}'))").collect()[0]
         rec.update(compaction="done", rewritten_files=r.rewritten_data_files_count, added_files=r.added_data_files_count)
     if not args.dry_run:
-        older = (now - timedelta(days=args.retain_days)).strftime("%Y-%m-%d %H:%M:%S")
-        r = spark.sql(f"CALL {catalog}.system.expire_snapshots(table => '{name}', older_than => TIMESTAMP '{older}', "
+        r = spark.sql(f"CALL {catalog}.system.expire_snapshots(table => '{name}', "
+                      f"older_than => {ts(now - timedelta(days=args.retain_days))}, "
                       f"retain_last => {args.retain_last})").collect()[0]
         rec.update(expired_data_files=r.deleted_data_files_count, expired_manifest_lists=r.deleted_manifest_lists_count)
-    orphan_before = (now - timedelta(days=args.orphan_days)).strftime("%Y-%m-%d %H:%M:%S")
     rec["orphan_files"] = len(spark.sql(f"CALL {catalog}.system.remove_orphan_files(table => '{name}', "
-                                        f"older_than => TIMESTAMP '{orphan_before}', dry_run => {str(args.dry_run).lower()})")
+                                        f"older_than => {ts(now - timedelta(days=args.orphan_days))}, "
+                                        f"dry_run => {str(args.dry_run).lower()})")
                               .collect())
     a = stats(spark, t)
-    lost = [g for g in b["tags"] if g not in a["tags"]]
-    if lost:
-        raise SystemExit(f"{t}: mất tag {lost}")
+    rec["lost_tags"] = [g for g in b["tags"] if g not in a["tags"]]
     rec.update(files_after=a["files"], bytes_after=a["bytes"], snapshots_after=a["snapshots"],
                seconds=(datetime.now(timezone.utc) - t0).total_seconds(), finished_at=datetime.now(timezone.utc))
     return rec, a["tags"]
@@ -110,7 +120,7 @@ def run(spark, args, tables, catalog=CATALOG, out=OUT):
         if t == out:
             continue                                                 # bảng nhật ký của chính J10, ghi ở cuối
         rec, tags = maintain(spark, t, args, catalog)
-        bad += [f"{t} {x}" for x in check_tags(spark, t, tags)]
+        bad += [f"{t} {g}: mất tag" for g in rec.pop("lost_tags")] + [f"{t} {x}" for x in check_tags(spark, t, tags)]
         rows.append({"run_id": run_id, **rec})
         print(f"{t:38s} tệp {rec['files_before']:4d} → {rec['files_after']:4d}  snapshot {rec['snapshots_before']:3d} → "
               f"{rec['snapshots_after']:3d}  tag {rec['tags']}  compaction {rec['compaction']}  mồ côi {rec['orphan_files']}")
