@@ -20,6 +20,9 @@ def test_ks():
     assert d > 0.15 and p < 1e-6
     d, _ = ks([1, 2, 3], [4, 5, 6])
     assert d == 1.0
+    a = np.repeat([640.0, 1240.0], [5000, 5000])
+    d, p = ks(a, np.append(a, 640.0))                                     # D rất nhỏ khác 0 → không được báo
+    assert 0 < d < 1e-3 and p == 1.0
 
 
 def test_mmd():

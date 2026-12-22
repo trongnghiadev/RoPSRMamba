@@ -24,7 +24,8 @@ def ks(ref, cur):
     en = np.sqrt(len(x) * len(y) / (len(x) + len(y)))
     lam = (en + 0.12 + 0.11 / en) * d
     k = np.arange(1, 101)
-    p = float(np.clip(2 * np.sum((-1) ** (k - 1) * np.exp(-2 * (k * lam) ** 2)), 0, 1)) if lam > 0 else 1.0
+    # chuỗi Kolmogorov hội tụ kém khi λ nhỏ (cắt 100 số hạng thì p sai về 0); Q(λ < 0,2) ≈ 1
+    p = float(np.clip(2 * np.sum((-1) ** (k - 1) * np.exp(-2 * (k * lam) ** 2)), 0, 1)) if lam >= 0.2 else 1.0
     return d, p
 
 
@@ -67,6 +68,8 @@ def compare(ref_qc, cur_qc, ref_emb, cur_emb, features=QC_FEATURES, n_perm=200):
     for f in features:
         a, b = np.asarray(ref_qc[f], float), np.asarray(cur_qc[f], float)
         a, b = a[~np.isnan(a)], b[~np.isnan(b)]
+        if len(a) == 0 or len(b) == 0:
+            continue                                                 # đặc trưng không có giá trị ở một bên
         v = psi(a, b)
         out.append((f, "psi", v, None, PSI_ALERT, v > PSI_ALERT))
         d, p = ks(a, b)

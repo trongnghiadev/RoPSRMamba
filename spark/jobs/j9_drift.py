@@ -3,13 +3,14 @@
 
 - Tham chiếu: ảnh `split = train` trong `gold.manifest` của tag `--data-version` (mặc định tag `dv-` mới nhất).
 - Tập so sánh: mặc định val, test, test_external của cùng tag (bản cục bộ chưa có luồng ảnh mới; khi có thì thay bằng
-  ảnh nhập sau thời điểm tạo tag). val/test cùng phân bố với train nên không được báo; test_external (một nguồn khác)
-  là ca phải báo.
+  ảnh nhập sau thời điểm tạo tag). Theo thiết kế val/test gần phân bố train, test_external (một nguồn khác) là ca phải
+  báo; lần chạy đầu cho thấy val/test cũng lệch (xem dưới).
 - Đặc trưng QC (`silver.image_qc`): PSI (10 khoảng theo phân vị của train) và KS hai mẫu cho từng đặc trưng.
-  Embedding (`silver.embeddings`, đã trừ trung bình và chuẩn hóa như J4): MMD² kernel RBF, p theo hoán vị, tối đa 500
+  Embedding (`silver.embeddings`, trừ trung bình của các ảnh trong manifest rồi chuẩn hóa; J4 trừ trung bình của mọi ảnh): MMD² kernel RBF, p theo hoán vị, tối đa 500
   ảnh mỗi bên. Báo khi PSI > 0,2, hoặc p của KS/MMD < 0,01.
 - Lần chạy đầu (22/12) báo cả val/test: J6 không phân tầng theo thiết bị nên tỉ lệ độ phân giải giữa các split lệch thật;
   KS/MMD giả định ảnh độc lập nên p quá nhỏ với ảnh cùng bệnh nhân. Ngưỡng cần hiệu chỉnh ở E14.
+- QC và embedding đọc snapshot hiện hành (không ghim theo tag).
 - Mỗi lần chạy nối thêm các dòng (run_id, tập, đặc trưng, chỉ số, giá trị, p, ngưỡng, báo, số ảnh, data_version).
     spark-submit spark/jobs/j9_drift.py [--data-version dv-…] [--targets val test test_external]
 """
@@ -36,10 +37,16 @@ ROW = T.StructType([T.StructField(n, t) for n, t in [
 
 
 def latest_tag(spark, manifest):
-    r = spark.sql(f"SELECT name FROM {manifest}.refs WHERE type = 'TAG' AND name LIKE 'dv-%' ORDER BY name DESC").collect()
-    if not r:
+    names = [r.name for r in spark.sql(f"SELECT name FROM {manifest}.refs WHERE type = 'TAG' AND name LIKE 'dv-%'").collect()]
+    if not names:
         raise SystemExit("chưa có tag data_version; chạy J8 trước")
-    return r[0].name
+    return max(names, key=tag_key)
+
+
+def tag_key(name):
+    """dv-YYYYMMDD-N → (YYYYMMDD, N) để dv-…-10 đứng sau dv-…-9 (so chuỗi thì ngược lại)."""
+    _, day, n = name.split("-")
+    return day, int(n)
 
 
 def main():
