@@ -12,6 +12,7 @@ docker compose -f docker/compose.yaml exec spark python3 -m experiments.e19_loca
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_dedup
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_label_sheet          # sau J4; rồi `... e2_label_sheet score`
 docker compose -f docker/compose.yaml exec spark python3 -m experiments.e2_embedding            # sau J1 Colab và J4
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.rq1_summary             # sau J6
 ```
 
 `make_scaled` chép `images` k lần vào DB riêng `rop_bench` (`_id` thêm `-r{k}`, `bench_only: true`) và xuất bản Parquet tương ứng. **Dữ liệu nhân bản chỉ dùng đo hiệu năng**, không dùng cho thống kê hay huấn luyện.
@@ -88,3 +89,47 @@ J4 trên mẫu: TP 50, FP 10, FN 0, precision 0,833, recall 1. Mẫu chỉ lấy
 | Cosine embedding, trừ TB | Shenzhen × ROP-VL, mọi cặp ảnh (2.019 × 1.092), 22 cặp trùng | 0,941 | 0,370 (0,885) | 1 | 0,227 | 0,251 | 0,168 |
 
 Ngưỡng F1 chọn ngay trên dữ liệu đo nên là cận trên. Trên 200 cặp (đều đã qua lọc pHash), embedding gần như không phân biệt được trùng với không trùng (trung vị cặp không trùng 0,904, cặp trùng thấp nhất 0,251). Trên khối giữa hai nguồn, ảnh Shenzhen đúng đứng đầu danh sách cosine của ảnh ROP-VL tương ứng ở 10/22 cặp, trong top 10 ở 12/22 (recall@10 0,545, hạng xấu nhất 535), trong khi pHash ≤ 10 giữ đủ 22/22 ở tầng lọc. Embedding vì vậy không thay được pHash ở tầng lọc ứng viên, cũng không thay được mạch máu ở tầng xác nhận. J4 chỉ ghi `emb_cos` để tham khảo. Đây là embedding ImageNet đóng băng; embedding học riêng cho đáy mắt có thể khác, chưa thử. Khối có 2.019 × 1.092 ảnh (theo `_id`, sau khi gộp tệp trùng SHA256), ít hơn 2.020 × 1.099 tệp ở bảng đầu.
+
+**RQ1 — số liệu đầu** (`experiments/rq1_summary.py` → `work/stats/rq1/rq1.csv`; chỉ đọc bảng bronze, silver, `dq.repairs` và gold của lần chạy pipeline 22/12)
+
+| Nguồn | Ảnh (sau gộp SHA256) | Tệp trùng y hệt đã gộp | Có `rop_binary` thống nhất |
+|---|---|---|---|
+| Ostrava | 5.985 | 19 | 91,8 % |
+| ROP-VL | 2.019 | 1 | 82,9 % |
+| Shenzhen | 1.092 | 7 | 68,7 % |
+| HVDROPDB | 329 | 156 | 49,8 % |
+| FARFUM | 1.533 | 0 | 0 % (chưa chốt bảng ánh xạ nhãn) |
+| Tổng | 10.958 | 183 | 73,7 % |
+
+Trùng gần đúng (J4, tương quan mạch máu ≥ 0,8): 82 cặp, 60 trong cùng nguồn và 22 giữa hai nguồn (đều là Shenzhen × ROP-VL); 161 ảnh thuộc 79 nhóm.
+
+Mâu thuẫn và sửa dữ liệu ở lần repair mới nhất. Mỗi luật được đếm theo đơn vị riêng của nó; cột cuối là số tệp có thay đổi ghi trong `dq.repairs`.
+
+| Luật | Hành động | Số theo đơn vị của luật | Tệp đổi |
+|---|---|---|---|
+| R01 trùng y hệt, nhãn khác nhau | cách ly | 24 ảnh | 50 |
+| R02 trùng giữa nguồn | gán nhóm 22 cặp, cách ly 8 ảnh nhãn mâu thuẫn | 22 cặp | 44 |
+| R03 nhãn không xác định (Ostrava) | cách ly | 114 ảnh | 114 |
+| R04 tệp PNG mang đuôi .jpg | sửa | 536 tệp | 536 |
+| R05 metadata ngoài khoảng | gắn cờ | 4 bệnh nhân | 62 |
+| R06 giới tính lệch giữa các lượt | sửa | 1 lượt khám | 11 |
+| R07 PMA lấy từ bảng | sửa | 55 lượt khám | 821 |
+| R08 chữ chèn trên ảnh | sửa | 3.426 tệp | 3.426 |
+| R09 EXIF có thông tin định danh | sửa | 2.507 tệp | 2.507 |
+| R10 mask NEO không nhị phân | sửa | 150 mask | 150 |
+| R11 nghi sinh đôi | gắn cờ | 19 cặp | 1.545 |
+| R12 không có mã bệnh nhân (HVDROPDB) | gắn cờ | 329 ảnh | 485 |
+
+Rò rỉ giữa các split (tập train/val/test của manifest, 688 nhóm có từ 2 ảnh trở lên):
+
+| Cách chia | Nhóm bị tách ra nhiều split | Ảnh trong các nhóm đó | Bệnh nhân ở nhiều split |
+|---|---|---|---|
+| J6 (theo nhóm bệnh nhân/trùng) | 0 | 0 | 0 |
+| Chia ngẫu nhiên theo từng ảnh, cùng tỉ lệ 70/15/15 trong từng nguồn (trung bình 20 lần; ít nhất) | 431 (420) | 6.086 (6.056) | 443 (431) |
+
+Tập so sánh gồm 7.260 ảnh train/val/test. Không tính test_external (Shenzhen) và 45 ảnh ROP-VL mà J6 loại vì nối với tập ngoài. Vì vậy số rò rỉ của cách chia theo ảnh là cận dưới: chia ngây thơ thật sự còn rò cả giữa Shenzhen và ROP-VL.
+
+Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (khoảng 63 %) bị tách ra nhiều split. Các nhóm bị tách chứa 6.086 trong 7.260 ảnh, khoảng 84 %. Số 0 bệnh nhân rò của J6 chỉ tính trên ảnh có `patient_key`. 163 ảnh HVDROPDB không có mã bệnh nhân (R12), mỗi ảnh là một nhóm riêng, nên với chúng không kiểm tra được rò rỉ theo bệnh nhân.
+
+Đây là mức rò rỉ pipeline chặn được, chưa phải số đo ảnh hưởng lên độ chính xác mô hình; phần đó thuộc RQ11/E19.
+
