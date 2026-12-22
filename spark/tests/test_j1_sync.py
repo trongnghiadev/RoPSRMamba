@@ -65,3 +65,20 @@ def test_document_inside_lag_waits_for_next_run(env):
     cl[DB].images.update_one({"_id": docs[3]["_id"]}, {"$set": {"updated_at": now + timedelta(seconds=58)}})
     assert sync(spark, cl, db=DB, table=TABLE, now=now + timedelta(seconds=60)) == 0     # còn trong LAG
     assert sync(spark, cl, db=DB, table=TABLE, now=now + timedelta(seconds=70)) == 1
+
+
+def test_older_source_does_not_overwrite(env):
+    """Bronze đang có bản mới hơn thì document cũ đọc lại (ví dụ chạy lại một khoảng) không ghi đè."""
+    from pyspark.sql import functions as F
+    from spark.common import mongo
+    from spark.jobs.j1_sync import SCHEMA, merge
+    spark, cl, docs = env
+    tid = docs[5]["_id"]
+    cur = spark.table(TABLE).where(f"_id = '{tid}'").first()
+    old = (mongo.read(spark, "images", [{"$match": {"_id": tid}}], SCHEMA, db=DB)
+           .withColumn("status", F.lit("old"))
+           .withColumn("updated_at", F.lit(cur.updated_at) - F.expr("INTERVAL 1 DAY")))
+    merge(spark, old, TABLE)
+    assert spark.table(TABLE).where(f"_id = '{tid}'").first().status == cur.status
+    merge(spark, old.withColumn("updated_at", F.lit(cur.updated_at)), TABLE)      # bằng thời gian: cũng giữ nguyên
+    assert spark.table(TABLE).where(f"_id = '{tid}'").first().status == cur.status
