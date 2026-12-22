@@ -13,6 +13,7 @@
 | `jobs/j1_sync.py` | J1: đồng bộ tăng dần `images` → `local.bronze.images` theo `sync_state.watermark` (đọc `updated_at` trong khoảng (watermark, now − 5 s]), `MERGE INTO` theo `_id`, watermark chỉ dời sau khi Iceberg commit |
 | `jobs/j2_labels.py`, `labels/label_map.yaml` | J2: nhãn thống nhất `local.silver.labels` từ `label_raw`/`plus_raw` của bronze theo bảng ánh xạ `lm-0.1` (bảng ánh xạ lưu ở `local.silver.label_map`, mỗi phiên bản một lần; catalog đổi bằng `ROP_CATALOG`); trường nguồn không có thì để null; nhãn gốc lạ ngoài `allow_unmapped` làm job dừng |
 | `jobs/j3_qc.py`, `qc/measure.py` | J3: chỉ số chất lượng `local.silver.image_qc` (độ sáng, độ tương phản, phương sai Laplacian, tỉ lệ FOV, cờ `decode_failed`) bằng `mapInPandas`, `qc-0.1`; chưa đặt ngưỡng mờ/tối |
+| `jobs/j4_dedup.py`, `dedup/features.py` | J4: khử trùng 3 tầng (SHA256 lúc nạp → pHash 64 bit + LSH 8 băng, lệch ≤ 10 bit → tương quan mạch máu ≥ 0,8), `local.silver.dup_pairs` (mọi ứng viên kèm điểm, cho E2) và `local.silver.image_dedup` (`dup_group` theo thành phần liên thông), `dd-0.1` |
 | `jobs/j11_health.py` | Chỉ số thẻ sức khỏe cho 5 bộ (`work/stats/health/`): quy mô thật và công bố (`ref/published_counts.csv`), trùng lặp, nhãn, metadata, định danh gián tiếp, chất lượng theo thiết bị, 100 lần mô phỏng chia theo ảnh |
 | `jobs/export_stats.py` | Bảng nhỏ cho báo cáo R (`work/stats/r/`): bệnh nhân, ảnh, nhãn trước/sau sửa, 22 cặp trùng giữa nguồn |
 | `repair/rules.yaml`, `repair/rules.py` | 12 quy tắc sửa dữ liệu (§6.12), mỗi quy tắc có `expect` làm data contract |
@@ -28,6 +29,7 @@ docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/bronze_
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j1_sync.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j2_labels.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j3_qc.py
+docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j4_dedup.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/repair/run.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/export_stats.py
 docker compose -f docker/compose.yaml exec spark python3 -m pytest spark/tests -q -p no:cacheprovider
