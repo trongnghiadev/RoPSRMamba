@@ -115,5 +115,13 @@ def test_label_map_table_written_once(spark):
     spark.sql("DROP TABLE IF EXISTS local.test_j2.label_map")
     assert save_map(spark, M, "local.test_j2.label_map")
     assert not save_map(spark, M, "local.test_j2.label_map")              # chạy lại cùng phiên bản: không ghi thêm
-    assert spark.table("local.test_j2.label_map").count() == n
-    spark.sql("DROP TABLE local.test_j2.label_map")
+    try:
+        assert spark.table("local.test_j2.label_map").count() == n
+        import copy
+        m2 = copy.deepcopy(M)
+        m2["sources"]["farfum"]["labels"]["3"]["plus_status"] = "pre-plus"   # sửa nội dung, quên tăng phiên bản
+        with pytest.raises(SystemExit):
+            save_map(spark, m2, "local.test_j2.label_map")
+    finally:
+        spark.sql("DROP TABLE IF EXISTS local.test_j2.label_map")
+        spark.sql("DROP NAMESPACE IF EXISTS local.test_j2")

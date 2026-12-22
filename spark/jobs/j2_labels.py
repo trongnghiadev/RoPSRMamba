@@ -50,12 +50,16 @@ def full_table(spark, m):
 
 
 def save_map(spark, m, name):
+    new = full_table(spark, m)
     if spark.catalog.tableExists(name):
-        if spark.table(name).where(F.col("mapping_version") == m["mapping_version"]).limit(1).count():
-            return False                                   # phiên bản này đã ghi: bảng ánh xạ không đổi theo lần chạy
-        full_table(spark, m).writeTo(name).append()
+        old = spark.table(name).where(F.col("mapping_version") == m["mapping_version"])
+        if old.limit(1).count():
+            if old.exceptAll(new).limit(1).count() or new.exceptAll(old).limit(1).count():
+                raise SystemExit(f"label_map đổi nội dung nhưng vẫn là {m['mapping_version']}: tăng mapping_version")
+            return False                                   # phiên bản này đã ghi, nội dung giống: không ghi thêm
+        new.writeTo(name).append()
     else:
-        full_table(spark, m).writeTo(name).create()
+        new.writeTo(name).create()
     return True
 
 
