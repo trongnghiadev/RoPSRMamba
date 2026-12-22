@@ -18,6 +18,7 @@ from pyspark.sql import functions as F
 from spark.common.mongo import CASES, IMAGES, read, session
 
 OUT = "work/stats/r"
+CATALOG = os.environ.get("ROP_CATALOG", "local")
 
 
 def stage(c):
@@ -27,8 +28,9 @@ def stage(c):
             .when(s.startswith("normal"), "normal").otherwise(F.regexp_replace(s, "rop$", "")))
 
 
-def with_j3_qc(spark, images, table="local.silver.image_qc"):
+def with_j3_qc(spark, images, table=None):
     """Thay độ nét, độ sáng bằng số đo J3 nếu có bảng; mọi ảnh phải có số đo J3, thiếu là lỗi."""
+    table = table or f"{CATALOG}.silver.image_qc"
     if not spark.catalog.tableExists(table):
         print("QC: dùng qc trong MongoDB (chưa có", table + ")")
         return images.withColumn("qc_source", F.lit("mongo"))
