@@ -48,3 +48,34 @@ jobs:
           else
             echo "Chưa có thư mục tests/"
           fi
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7.0.15
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài phụ thuộc
+        run: |
+          pip install --quiet -r services/ingest/requirements.txt -r infra/requirements.txt pyyaml==6.0.2
+
+      - name: Lambda ingest (MongoDB thật, có validator)
+        env:
+          MONGO_URI: mongodb://localhost:27017/?directConnection=true
+        run: |
+          python -m pytest -q -rs -p no:cacheprovider services/ingest/tests | tee ingest.log
+          ! grep -q skipped ingest.log          # không được bỏ qua phần cần MongoDB
+
+      - name: Hạ tầng CDK (synth + cdk-nag, không deploy)
+        working-directory: infra
+        run: python -m pytest -q -p no:cacheprovider tests
+
+      - name: Ánh xạ nhãn J2 (phần không cần Spark và dữ liệu)
+        run: python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py
