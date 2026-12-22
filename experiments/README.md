@@ -129,7 +129,7 @@ Rò rỉ giữa các split (tập train/val/test của manifest, 688 nhóm có t
 
 Tập so sánh gồm 7.260 ảnh train/val/test. Không tính test_external (Shenzhen) và 45 ảnh ROP-VL mà J6 loại vì nối với tập ngoài. Vì vậy số rò rỉ của cách chia theo ảnh là cận dưới: chia ngây thơ thật sự còn rò cả giữa Shenzhen và ROP-VL.
 
-Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (khoảng 63 %) bị tách ra nhiều split. Các nhóm bị tách chứa 6.086 trong 7.260 ảnh, khoảng 84 %. Số 0 bệnh nhân rò của J6 chỉ tính trên ảnh có `patient_key`. 163 ảnh HVDROPDB không có mã bệnh nhân (R12), mỗi ảnh là một nhóm riêng, nên với chúng không kiểm tra được rò rỉ theo bệnh nhân.
+Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (khoảng 63 %) bị tách ra nhiều split. Các nhóm bị tách chứa 6.086 trong 7.260 ảnh, khoảng 84 %. Số 0 bệnh nhân rò của J6 chỉ tính trên ảnh có `patient_key`. 163 ảnh HVDROPDB không có mã bệnh nhân (R12), mỗi ảnh là một nhóm riêng trừ ảnh thuộc nhóm trùng, nên với chúng không kiểm tra được rò rỉ theo bệnh nhân.
 
 Đây là mức rò rỉ pipeline chặn được, chưa phải số đo ảnh hưởng lên độ chính xác mô hình; phần đó thuộc RQ11/E19.
 
