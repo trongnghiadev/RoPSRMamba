@@ -159,8 +159,10 @@ Cần `mongosh` và [MongoDB Database Tools](https://www.mongodb.com/try/downloa
 ```
 
 ```powershell
-$env:MONGO_URI = "mongodb+srv://<user>:<password>@<cluster>/"; .\seed\load_seed.ps1 -Uri $env:MONGO_URI -Drop
+$env:MONGO_URI = "mongodb+srv://<cluster>/?authSource=%24external&authMechanism=MONGODB-AWS"; .\seed\load_seed.ps1 -Uri $env:MONGO_URI -Drop
 ```
+
+Với Atlas, đăng nhập bằng IAM role của bạn (không có mật khẩu): chạy `aws login`, rồi đưa credentials vào biến môi trường cho `mongosh`/`mongoimport` bằng `aws configure export-credentials --format powershell | Invoke-Expression`. Role này cần là database user trên Atlas với `dbAdmin` + `readWrite` trên `rop_ops`. Credentials xuất ra chỉ dùng được ít phút: nạp lâu hoặc chạy lại sau thì xuất lại.
 
 Script nạp làm theo thứ tự sau:
 1. Chạy `mongo-init.js`: tạo collection kèm `$jsonSchema` validator (`validationLevel: strict`, đọc từ `validators.json`; mask bắt buộc là Int64 ≥ 0) và các index của đề tài §6.4, cùng index cho `support_grants` (TTL theo `expires_at`) và `audit_logs`.

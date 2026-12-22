@@ -1,6 +1,8 @@
 """Đọc/ghi MongoDB từ PySpark (đề tài §6.11).
 
-URI lấy từ biến môi trường MONGO_URI (prototype) hoặc SSM (trên AWS), không ghi trong mã.
+URI lấy từ biến môi trường MONGO_URI, không ghi trong mã. Trên AWS URI không có mật khẩu:
+authMechanism=MONGODB-AWS, driver dùng credentials tạm của IAM role đang chạy job. Trên Glue, URI
+đến qua tham số job --MONGO_URI; script đặt vào os.environ trước khi gọi session().
 """
 import json
 import os
