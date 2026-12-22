@@ -22,6 +22,9 @@ PUBLIC = {"ostrava": "CC0/NC", "shenzhen": "CC-BY-4.0", "farfum": "CC-BY-4.0", "
           "rop_vl": "CC-BY-4.0"}
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
 CONTENT_TYPE = {"jpeg": "image/jpeg", "png": "image/png", "tiff": "image/tiff"}
+# Chỉ nạp ảnh đáy mắt: Ostrava dùng bản không chữ in đè; mask phân đoạn của HVDROPDB là chú thích, không phải ảnh.
+ONLY_UNDER = {"ostrava": "images_stack_without_captions/"}
+SKIP_PART = "_masks/"
 
 _db = None
 
@@ -44,9 +47,12 @@ def parse_key(key):
     parts = key.split("/", 2)
     if len(parts) < 3 or parts[0] != "landing" or not parts[1].startswith("source="):
         return None
-    if not parts[2].lower().endswith(IMAGE_EXT):
+    src, path = parts[1][len("source="):], parts[2]
+    if not path.lower().endswith(IMAGE_EXT) or SKIP_PART in path.lower():
         return None
-    return parts[1][len("source="):], parts[2]
+    if src in ONLY_UNDER and not path.startswith(ONLY_UNDER[src]):
+        return None
+    return src, path
 
 
 def owner(src, meta):

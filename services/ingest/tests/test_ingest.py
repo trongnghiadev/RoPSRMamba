@@ -90,7 +90,10 @@ def test_inspect_rejects_too_big(monkeypatch):
 
 
 def test_parse_key():
-    assert handler.parse_key("landing/source=ostrava/a/b.JPG") == ("ostrava", "a/b.JPG")
+    assert handler.parse_key("landing/source=ostrava/images_stack_without_captions/b.JPG") == \
+        ("ostrava", "images_stack_without_captions/b.JPG")
+    assert handler.parse_key("landing/source=ostrava/images/images/104/04/x.jpg") is None
+    assert handler.parse_key("landing/source=hvdropdb/Seg/HVDROPDB-OD/Neo_OpticDisc_masks/m.png") is None
     assert handler.parse_key("landing/source=shenzhen/labels.xlsx") is None
     assert handler.parse_key("landing/_colab/kind=model/x.png") is None
     assert handler.parse_key("objects/bronze/x.jpg") is None
@@ -116,7 +119,7 @@ def images():
 def landing(s3, n, src="ostrava", fmt="JPEG"):
     keys = []
     for i in range(n):
-        k = f"landing/source={src}/anh_{i:02d}.jpg"     # PNG mang đuôi .jpg cũng phải nhận đúng
+        k = f"landing/source={src}/images_stack_without_captions/anh_{i:02d}.jpg"     # PNG mang đuôi .jpg cũng phải nhận đúng
         s3.add(k, img(fmt, i))
         keys.append(k)
     return keys
@@ -163,11 +166,11 @@ def test_same_bytes_other_path_recorded_once(images):
 
 def test_bad_files_skipped_not_retried(images):
     s3 = FakeS3()
-    s3.add("landing/source=ostrava/hong.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 40)
+    s3.add("landing/source=ostrava/images_stack_without_captions/hong.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 40)
     s3.add("landing/source=ostrava/labels.csv", b"id,label\n")
     s3.add("landing/source=upload/x.png", img("PNG", 2))           # thiếu org-id
     ok = landing(s3, 1)[0]
-    ev = event("landing/source=ostrava/hong.jpg", "landing/source=ostrava/labels.csv", "landing/source=upload/x.png", ok)
+    ev = event("landing/source=ostrava/images_stack_without_captions/hong.jpg", "landing/source=ostrava/labels.csv", "landing/source=upload/x.png", ok)
     assert handler.handle(ev, s3, images) == {"batchItemFailures": []}
     assert images.count_documents({}) == 1
     assert s3.puts == 2                      # chỉ ảnh hợp lệ được ghi bronze + thumb
