@@ -5,7 +5,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 def code_commit(root=ROOT):
-    """Commit HEAD đọc thẳng từ .git (container không có lệnh git); None nếu không đọc được."""
+    """Commit HEAD đọc thẳng từ .git (container không có lệnh git); None nếu không đọc được.
+    ROP_CODE_COMMIT (bộ chạy build_data_version đặt một lần cho cả chuỗi) được ưu tiên."""
+    if os.environ.get("ROP_CODE_COMMIT"):
+        return os.environ["ROP_CODE_COMMIT"]
     try:
         head = open(os.path.join(root, ".git", "HEAD")).read().strip()
         if head.startswith("ref: "):

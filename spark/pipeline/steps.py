@@ -21,7 +21,8 @@ STEPS = {
     "j8": Step("spark.jobs.j8_shard_tag", "gold.data_versions", None, True),
 }
 
-# Các bước trong một nhóm không phụ thuộc nhau: trên AWS chạy song song; trên một máy chạy lần lượt (chung RAM).
+# Các bước trong một nhóm không phụ thuộc nhau (đề tài: J3 ∥ J4). Cả bộ chạy cục bộ lẫn engine EC2 đều chỉ có một
+# máy nên chạy lần lượt (hai JVM tranh RAM); chạy song song khi mỗi bước có máy riêng (Glue, E3).
 STAGES = [["raw_files"], ["j1"], ["j2"], ["repair"], ["j3", "j4"], ["j5"], ["j6"], ["j7"], ["j8"]]
 
 # Mã thoát của spark/pipeline/step.py

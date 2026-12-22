@@ -60,6 +60,16 @@ def test_runner_stops_chain_and_retries(tmp_path):
     assert p.returncode == 3, p.stdout + p.stderr
     assert calls == ["raw_files:1", "j1:1", "j2:1", "j2:2", "repair:1", "j3:1", "j4:1", "j5:1", "j6:1", "j7:1"]
     assert "dừng ở j7" in p.stdout and "không tạo tag" in p.stdout
+    for bad in (["--from", "j8", "--until", "j1"], ["--max-attempts", "0"]):
+        q = subprocess.run([sys.executable, "spark/pipeline/build_data_version.py", *bad], cwd=ROOT,
+                           env={**os.environ, "SPARK_SUBMIT": f"{sys.executable} {fake}"}, capture_output=True, text=True)
+        assert q.returncode == 2 and "error" in q.stderr, bad
+
+
+def test_commit_override(monkeypatch):
+    from spark.common.lineage import code_commit
+    monkeypatch.setenv("ROP_CODE_COMMIT", "abc123")
+    assert code_commit() == "abc123"
 
 
 @pytest.fixture(scope="module")

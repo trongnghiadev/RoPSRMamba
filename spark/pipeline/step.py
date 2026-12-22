@@ -8,7 +8,9 @@ Job chạy ngay trong tiến trình này (gọi main() của module), nên mã j
   `stopped`, thoát 3, bộ điều phối không thử lại;
 - lỗi khác → `failed`, thoát 2, bộ điều phối thử lại nếu bước cho phép.
 Dòng ghi: run_id, bước, lần thử, engine, trạng thái, lỗi, thời gian, số lõi, vCPU-giờ (số lõi × thời gian, cận
-trên), bảng đầu ra (số dòng, snapshot hiện hành), commit mã nguồn. Chưa có `fence` (khóa phân tán §6.14.1 chưa làm).
+trên), bảng đầu ra (số dòng, snapshot hiện hành), commit mã nguồn. Chưa có so với §6.2/§10: `fence` (khóa phân tán
+§6.14.1 chưa làm), số dòng vào, chi phí ước tính, cấu hình máy, `data_version` (xem `gold.data_versions`).
+Job đạt mà không ghi được dòng thì vẫn thoát 0 (chỉ cảnh báo), để không chạy lại job đã xong.
 Bảng đích đổi được bằng PIPELINE_RUNS_TABLE (cho test).
 """
 import argparse
@@ -93,8 +95,7 @@ def main(argv=None):
         record(row)
     except Exception:                      # noqa: BLE001
         traceback.print_exc()
-        print(f"[{a.step}] không ghi được {RUNS}")
-        code = code or FAILED
+        print(f"[{a.step}] CẢNH BÁO: không ghi được {RUNS}")
     print(f"[{a.step}] {status} sau {secs} s (lần {a.attempt})" + (f": {err.splitlines()[-1]}" if err else ""))
     sys.exit(code)
 

@@ -402,10 +402,11 @@ def test_pipeline_order_matches_steps(pipeline):
         seen.append(name)
         name = states[name].get("Next")
     assert seen[0] == "StartInstance" and seen[-2:] == ["StopInstance", "Done"]
-    stages = [step_names(states[n]) for n in seen[1:-2]]
-    assert stages == STAGES
-    assert states["Stage-j3-j4"]["Type"] == "Parallel" and len(states["Stage-j3-j4"]["Branches"]) == 2
+    assert [step_names(states[n]) for n in seen[1:-2]] == [[s] for st in STAGES for s in st]   # một máy: lần lượt
     assert "--engine ec2" in json.dumps(states["j8"])
+    assert states["j8"]["Parameters"] == {"attempt.$": "$$.State.RetryCount"}
+    assert "--attempt {}" in json.dumps(states["j8"]) and "States.MathAdd($.attempt, 1)" in json.dumps(states["j8"])
+    assert "docker rm -f rop-j8" in json.dumps(states["j8"])
 
 
 def test_pipeline_retry_and_stop_on_error(pipeline):
@@ -413,8 +414,6 @@ def test_pipeline_retry_and_stop_on_error(pipeline):
     *_, d = pipeline
     states = d["States"]
     wraps = {n: s for n, s in states.items() if n in STEPS}
-    for b in states["Stage-j3-j4"]["Branches"]:
-        wraps.update({n: s for n, s in b["States"].items() if n in STEPS})
     assert set(wraps) == set(STEPS)
     for n, s in wraps.items():
         retry = [r for r in s.get("Retry", []) if "StepFailed" in r["ErrorEquals"]]
@@ -423,7 +422,7 @@ def test_pipeline_retry_and_stop_on_error(pipeline):
         inner = s["Branches"][0]["States"]
         assert inner[f"{n}-Stopped"]["Error"] == "StepStopped" and inner[f"{n}-Error"]["Error"] == "StepFailed"
         assert any(c.get("NumericEquals") == 3 and c["Next"] == f"{n}-Stopped" for c in inner[f"{n}-Done?"]["Choices"])
-    for n in ["StartInstance", "Stage-j3-j4"] + [n for n in STEPS if n in states]:
+    for n in ["StartInstance"] + list(STEPS):
         assert [c["Next"] for c in states[n]["Catch"]] == ["StopInstanceAfterError"], n
     assert states["StopInstanceAfterError"]["Next"] == "Failed" and states["Failed"]["Type"] == "Fail"
 

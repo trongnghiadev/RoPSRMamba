@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+from spark.common.lineage import code_commit  # noqa: E402
 from spark.pipeline.steps import OK, STEPS, STOPPED, ordered  # noqa: E402
 
 
@@ -43,10 +44,15 @@ def main(argv=None):
     p.add_argument("--engine", default="local")
     p.add_argument("--run-id", default=None)
     a = p.parse_args(argv)
+    if a.max_attempts < 1:
+        p.error("--max-attempts phải ≥ 1")
     run_id = a.run_id or f"bdv-{datetime.now(timezone.utc):%Y%m%d%H%M%S}-{uuid.uuid4().hex[:4]}"
     submit = os.environ.get("SPARK_SUBMIT", "spark-submit").split()
     steps = ordered(a.start, a.until)
-    print(f"build_data_version {run_id}: {' → '.join(steps)}")
+    if not steps:
+        p.error(f"không có bước nào từ {a.start} đến {a.until}")
+    os.environ["ROP_CODE_COMMIT"] = code_commit() or ""   # một commit cho cả chuỗi, kể cả khi HEAD đổi giữa chừng
+    print(f"build_data_version {run_id} (commit {os.environ['ROP_CODE_COMMIT'][:7] or '?'}): {' → '.join(steps)}")
     done, rc = [], OK
     for s in steps:
         rc, attempts, secs = run_step(s, run_id, a.max_attempts, a.retry_wait, a.engine, submit)
