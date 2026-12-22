@@ -12,8 +12,9 @@ trong image Spark trên máy EC2, rồi hỏi lại trạng thái 30 s một l�
 tag) → lỗi `StepStopped`, không thử lại; mã khác 0 → `StepFailed`, thử lại một lần sau 60 s (trừ J7). Bước nào lỗi
 thì tắt máy rồi kết thúc thất bại; bước sau không chạy, không có tag mới. Execution hết giờ (8 h) hoặc bị dừng tay
 thì state machine không tự tắt máy được: máy phải có tag `auto-stop=true` để Lambda rop-auto-stop (RopBase) tắt lúc
-00:00. Mỗi lần thử ghi đúng số lần (`--attempt` = RetryCount + 1). Mỗi lần thử ghi một dòng `ops.pipeline_runs`
-(do step.py ghi, như khi chạy cục bộ).
+00:00 (cũng vì thế mà không nên bắt đầu chạy sát nửa đêm: Lambda sẽ tắt máy giữa chừng). Mỗi lần thử ghi một dòng
+`ops.pipeline_runs` (do step.py ghi, như khi chạy cục bộ) với `--attempt` = RetryCount + 1. Trên EC2 mỗi bước tự đọc
+commit từ /opt/rop/repo/.git: không cập nhật repo trên máy khi đang chạy.
 
 Stack chỉ được tạo khi có `-c sparkInstanceId=i-…`: quyền bật/tắt máy và chạy lệnh chỉ trên đúng máy đó. Máy EC2,
 image Spark (ECR) và mã ở /opt/rop là việc tuần 8; stack này chưa tạo chúng. Chưa có engine Glue (đề tài chỉ dùng
@@ -96,6 +97,8 @@ class PipelineStack(Stack):
         # máy vừa bật, SSM Agent chưa đăng ký xong
         send.add_retry(errors=["Ssm.InvalidInstanceIdException"], interval=Duration.seconds(30), max_attempts=10,
                        backoff_rate=1)
+        send.add_retry(errors=["Ssm.ThrottlingException", "Ssm.SsmException"], interval=Duration.seconds(10),
+                       max_attempts=3)
         wait = sfn.Wait(self, p + "Wait", time=sfn.WaitTime.duration(Duration.seconds(POLL_S)))
         get = tasks.CallAwsService(
             self, p + "Status", service="ssm", action="getCommandInvocation", iam_resources=["*"],
