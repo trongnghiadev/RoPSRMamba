@@ -11,6 +11,7 @@ Step = namedtuple("Step", "module output output_env retry")
 STEPS = {
     "raw_files": Step("spark.jobs.bronze_local", "bronze.raw_files", None, True),   # tệp gốc ở landing → bronze.raw_files
     "j1": Step("spark.jobs.j1_sync", "bronze.images", None, True),
+    "j1_colab": Step("spark.jobs.j1_colab", "silver.embeddings", "EMBEDDINGS_TABLE", True),  # đầu ra Colab → silver
     "j2": Step("spark.jobs.j2_labels", "silver.labels", None, True),
     "repair": Step("spark.repair.run", "silver.images_repaired", None, True),
     "j3": Step("spark.jobs.j3_qc", "silver.image_qc", None, True),
@@ -23,7 +24,7 @@ STEPS = {
 
 # Các bước trong một nhóm không phụ thuộc nhau (đề tài: J3 ∥ J4). Cả bộ chạy cục bộ lẫn engine EC2 đều chỉ có một
 # máy nên chạy lần lượt (hai JVM tranh RAM); chạy song song khi mỗi bước có máy riêng (Glue, E3).
-STAGES = [["raw_files"], ["j1"], ["j2"], ["repair"], ["j3", "j4"], ["j5"], ["j6"], ["j7"], ["j8"]]
+STAGES = [["raw_files"], ["j1", "j1_colab"], ["j2"], ["repair"], ["j3", "j4"], ["j5"], ["j6"], ["j7"], ["j8"]]
 
 # Mã thoát của spark/pipeline/step.py
 OK, FAILED, STOPPED = 0, 2, 3   # STOPPED: job tự dừng có chủ đích (contract sai, chặn tạo tag) → không thử lại
