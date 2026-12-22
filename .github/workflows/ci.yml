@@ -51,6 +51,9 @@ jobs:
 
   unit-tests:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash          # bash -eo pipefail: lỗi pytest không bị `| tee` che mất
     services:
       mongo:
         image: mongo:7.0.15
@@ -77,5 +80,10 @@ jobs:
         working-directory: infra
         run: python -m pytest -q -p no:cacheprovider tests
 
-      - name: Ánh xạ nhãn J2, chỉ số QC J3, đặc trưng J4 (phần không cần Spark và dữ liệu)
-        run: python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py spark/tests/test_dedup.py
+      - name: Ánh xạ nhãn J2, chỉ số QC J3, đặc trưng J4, ghi ngược dup_group (phần không cần Spark và dữ liệu)
+        env:
+          MONGO_URI: mongodb://localhost:27017/?directConnection=true
+        run: |
+          python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py spark/tests/test_dedup.py \
+            spark/tests/test_j4_write_back.py | tee spark.log
+          ! grep -q "SKIPPED.*test_j4_write_back" spark.log

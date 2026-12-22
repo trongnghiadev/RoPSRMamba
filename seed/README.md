@@ -60,6 +60,7 @@ Lấy từ tệp gốc và từ các bảng kê `data/raw/*/_inspect/`.
 - **`dup_group`:**
   - Gồm ảnh trùng tuyệt đối và gần trùng.
   - Gồm cả 22 cặp ảnh Shenzhen ↔ ROP-VL (đo bằng tương quan mạch máu).
+  - Là số đo lúc khảo sát. Sau khi chạy J4 và `spark/jobs/j4_write_back.py`, `rop_ops` lấy `dup_group` theo J4 (161 ảnh, 79 nhóm): 4 cặp Shenzhen gộp theo dHash bị tách vì tương quan mạch máu chỉ 0,06–0,16.
 - **`qc.flags`:**
   - `cross_patient_duplicate`
   - `label_conflict_near_duplicate`
