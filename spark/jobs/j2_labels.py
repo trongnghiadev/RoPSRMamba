@@ -1,4 +1,7 @@
-"""J2: nhãn thống nhất `local.silver.labels` từ `local.bronze.raw_files` theo spark/labels/label_map.yaml.
+"""J2: nhãn thống nhất `<catalog>.silver.labels` từ `<catalog>.bronze.raw_files` theo spark/labels/label_map.yaml.
+
+Bảng ánh xạ cũng được ghi thành `<catalog>.silver.label_map` (đề tài §6.3), mỗi `mapping_version` một lần: chạy
+lại cùng phiên bản không ghi thêm. Catalog lấy từ biến môi trường ROP_CATALOG (mặc định `local` của prototype).
 
 Bảng ánh xạ nhỏ (vài chục cặp nhãn gốc) dựng trên driver rồi broadcast join, không dùng UDF. Nhãn gốc không có
 trong bảng và không nằm trong allow_unmapped làm job dừng (data contract), không ghi bảng.
@@ -11,6 +14,8 @@ from pyspark.sql import SparkSession, functions as F, types as T
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from spark.labels.mapping import allowed_unmapped, load, unify  # noqa: E402
+
+CATALOG = os.environ.get("ROP_CATALOG", "local")
 
 SCHEMA = T.StructType([
     T.StructField("source", T.StringType()), T.StructField("label_raw", T.StringType()),
@@ -35,6 +40,29 @@ def mapping_table(spark, m, keys):
     return spark.createDataFrame(rows, SCHEMA)
 
 
+def full_table(spark, m):
+    """Mọi cặp (nguồn, nhãn gốc, nhãn plus) mà bảng ánh xạ định nghĩa, để lưu thành silver.label_map."""
+    keys = []
+    for src, s in m["sources"].items():
+        plus = list(s["plus_from"]) if "plus_from" in s else [None]
+        keys += [(src, lab, p) for lab in s["labels"] for p in plus]
+    return mapping_table(spark, m, keys).drop("unmapped_label")
+
+
+def save_map(spark, m, name):
+    new = full_table(spark, m)
+    if spark.catalog.tableExists(name):
+        old = spark.table(name).where(F.col("mapping_version") == m["mapping_version"])
+        if old.limit(1).count():
+            if old.exceptAll(new).limit(1).count() or new.exceptAll(old).limit(1).count():
+                raise SystemExit(f"label_map đổi nội dung nhưng vẫn là {m['mapping_version']}: tăng mapping_version")
+            return False                                   # phiên bản này đã ghi, nội dung giống: không ghi thêm
+        new.writeTo(name).append()
+    else:
+        new.writeTo(name).create()
+    return True
+
+
 def build(spark, raw, m):
     img = raw.where(~F.col("is_mask"))
     keys = [tuple(r) for r in img.select("source", "label_raw", "plus_raw").distinct().collect()]
@@ -48,10 +76,12 @@ def build(spark, raw, m):
 def main():
     spark = SparkSession.builder.appName("j2-labels").getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
-    out = build(spark, spark.table("local.bronze.raw_files"), load())
-    spark.sql("CREATE NAMESPACE IF NOT EXISTS local.silver")
-    out.writeTo("local.silver.labels").createOrReplace()
-    t = spark.table("local.silver.labels")
+    m = load()
+    out = build(spark, spark.table(f"{CATALOG}.bronze.raw_files"), m)
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {CATALOG}.silver")
+    print("silver.label_map:", "ghi" if save_map(spark, m, f"{CATALOG}.silver.label_map") else "đã có", m["mapping_version"])
+    out.writeTo(f"{CATALOG}.silver.labels").createOrReplace()
+    t = spark.table(f"{CATALOG}.silver.labels")
     print("silver.labels:", t.count(), "dòng; chưa ánh xạ:", t.where("unmapped_label").groupBy("source", "label_raw").count().collect())
     t.groupBy("source", "rop_binary").count().orderBy("source", "rop_binary").show(30, truncate=False)
     spark.stop()

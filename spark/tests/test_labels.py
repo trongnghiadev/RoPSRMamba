@@ -104,3 +104,24 @@ def test_job_join_and_contract(spark):
     bad = spark.createDataFrame([("shenzhen", "x.jpg", "s6", "Stage9", None, False)], cols)
     with pytest.raises(SystemExit):
         build(spark, bad, M)
+
+
+def test_label_map_table_written_once(spark):
+    from spark.jobs.j2_labels import full_table, save_map
+    rows = full_table(spark, M).collect()
+    n = sum(len(s["labels"]) * len(s.get("plus_from", [None])) for s in M["sources"].values())
+    assert len(rows) == n and {r.mapping_version for r in rows} == {"lm-0.1"}
+    spark.sql("CREATE NAMESPACE IF NOT EXISTS local.test_j2")
+    spark.sql("DROP TABLE IF EXISTS local.test_j2.label_map")
+    assert save_map(spark, M, "local.test_j2.label_map")
+    assert not save_map(spark, M, "local.test_j2.label_map")              # chạy lại cùng phiên bản: không ghi thêm
+    try:
+        assert spark.table("local.test_j2.label_map").count() == n
+        import copy
+        m2 = copy.deepcopy(M)
+        m2["sources"]["farfum"]["labels"]["3"]["plus_status"] = "pre-plus"   # sửa nội dung, quên tăng phiên bản
+        with pytest.raises(SystemExit):
+            save_map(spark, m2, "local.test_j2.label_map")
+    finally:
+        spark.sql("DROP TABLE IF EXISTS local.test_j2.label_map")
+        spark.sql("DROP NAMESPACE IF EXISTS local.test_j2")
