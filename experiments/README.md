@@ -62,4 +62,17 @@ Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí
 | Mạch máu ≥ 0,8 trên mọi cặp | 22 | 0 | 0 | 1 | 1 | 2.219.980 |
 | J4 (LSH 8×8 ∧ pHash ≤ 10 ∧ mạch máu ≥ 0,8) | 22 | 0 | 0 | 1 | 1 | 25.832 (1,16%) |
 
-Cặp trùng có tương quan thấp nhất 0,890, cặp không trùng cao nhất 0,377; pHash của cặp trùng lệch tối đa 2 bit, dHash 11 bit. Đáp án đến từ một phép đo mạch máu của khảo sát, nên hai dòng dùng mạch máu cho thấy sự nhất quán, chưa phải kiểm chứng độc lập; 28 FP của dHash cũng là "không trùng" theo phép đo đó, nên vế "precision cao hơn dHash" của tiêu chí E2 mới đúng trên tập chuẩn suy ra từ mạch máu; phần đó chờ 200 cặp gán tay (`e2_label_sheet`, cặp trong cùng nguồn và khác nguồn, phân tầng theo điểm).
+Cặp trùng có tương quan thấp nhất 0,890, cặp không trùng cao nhất 0,377; pHash của cặp trùng lệch tối đa 2 bit, dHash 11 bit. Đáp án đến từ một phép đo mạch máu của khảo sát, nên hai dòng dùng mạch máu cho thấy sự nhất quán, chưa phải kiểm chứng độc lập; 28 FP của dHash cũng là "không trùng" theo phép đo đó, nên vế "precision cao hơn dHash" của tiêu chí E2 mới đúng trên tập chuẩn suy ra từ mạch máu; phần đó do 200 cặp gán tay ở dưới bổ sung.
+
+**E2 — mẫu gán tay 200 cặp** (`ref/e2_labels.csv`, chủ dự án gán ngày 22/12/2026, xem ảnh không thấy điểm số; mẫu phân tầng từ `silver.dup_pairs`, gồm cặp trong cùng nguồn và khác nguồn)
+
+"Trùng" = cùng một lần chụp (có thể đã crop, đổi cỡ, nén lại); hai lần chụp khác nhau của cùng một mắt là "không trùng".
+
+| Tầng (tương quan mạch máu) | Số cặp | Người gán: trùng | Người gán: không trùng |
+|---|---|---|---|
+| ≥ 0,8 (J4 coi là trùng) | 60 | 50 | 10 |
+| 0,5–0,8 | 60 | 0 | 60 |
+| 0,3–0,5 | 40 | 0 | 40 |
+| < 0,3, pHash ≤ 4 | 40 | 0 | 40 |
+
+J4 trên mẫu: TP 50, FP 10, FN 0, precision 0,833, recall 1. Mẫu chỉ lấy từ ứng viên (LSH ∧ pHash ≤ 10) và phân tầng, nên đây là số trên mẫu, chưa quy về tổng thể, và recall không tính phần mất ở tầng lọc ứng viên (phần đó đo ở bảng trên: 22/22). Cả 10 FP là khung hình liên tiếp trong cùng một lượt khám (Ostrava 9, FARFUM 1), tương quan 0,80–0,93; cặp trùng thật giữa hai nguồn thấp nhất 0,89 (tập chuẩn 22 cặp; trong mẫu 0,90) và cặp trùng thật trong cùng nguồn của mẫu từ 0,81, nên không có ngưỡng tương quan nào tách được hai loại. J4 vẫn gộp các khung hình này vào một `dup_group`: chúng cùng bệnh nhân nên không đổi kết quả chia tập theo bệnh nhân, nhưng báo cáo số "ảnh trùng" phải tách chúng ra.
