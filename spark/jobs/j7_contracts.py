@@ -1,7 +1,9 @@
 """J7: data contracts (spark/contracts/checks.py) trên `<catalog>.gold.manifest`; ghi `<catalog>.dq.results`, không đạt → thoát mã 1.
 
 Mỗi lần chạy có `run_id`; `dq.results` chỉ ghi thêm (append), kèm snapshot của manifest đã kiểm, `split_version`,
-`contract_version`. J8 (tạo shard và tag `data_version`) chỉ chạy khi lần J7 gần nhất trên đúng snapshot đó đạt hết.
+`contract_version`. J8 (tạo shard và tag `data_version`) chỉ chạy khi lần J7 gần nhất trên đúng snapshot đó đạt hết, và
+tự chạy C14 (số mẫu trong shard = số dòng manifest mỗi split, `checks.shard_count`) trước khi tạo tag. Các bảng silver đối
+chiếu (tiền xử lý, dedup, sửa dữ liệu, QC) đọc bản mới nhất, không ghi snapshot của chúng.
 Tệp silver kiểm ở LAKE_DIR (mặc định work/lake), cùng chỗ J5 ghi. MANIFEST_TABLE / DQ_TABLE đổi bảng đầu vào / kết quả
 (test dùng để chạy cả job trên bản manifest bị phá cố ý).
     spark-submit spark/jobs/j7_contracts.py
@@ -53,7 +55,9 @@ def main():
     spark = SparkSession.builder.appName("j7-contracts").getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
     name = MANIFEST
-    snap = spark.sql(f"SELECT snapshot_id FROM {name}.snapshots ORDER BY committed_at DESC LIMIT 1").first()[0]
+    # snapshot hiện hành (tổ tiên của nhánh chính, kể cả khi đã rollback), không phải snapshot commit gần nhất
+    snap = spark.sql(f"SELECT snapshot_id FROM {name}.history WHERE is_current_ancestor "
+                     "ORDER BY made_current_at DESC LIMIT 1").first()[0]
     pre = spark.table(f"{CATALOG}.silver.image_preprocess")
     m = (spark.read.option("snapshot-id", snap).table(name)
          .join(pre.select(F.col("_id").alias("image_id"), "silver_sha256"), "image_id", "left").cache())

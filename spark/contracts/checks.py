@@ -11,6 +11,9 @@ INTERNAL = ("train", "val", "test")
 MAX_QC_POOR = 0.02            # tỉ lệ ảnh QC kém tối đa mỗi split
 MAX_POS_DIFF = 0.05           # tỉ lệ dương mỗi split nội bộ lệch tối đa so với toàn bộ phần nội bộ
 MAX_SIZE_DIFF = 0.03          # tỉ lệ số ảnh mỗi split nội bộ lệch tối đa so với tỉ lệ đích
+# "QC kém" = ảnh có cờ lỗi ở J3/J5 hoặc không có dòng QC. Chưa dùng ngưỡng blur/brightness/fov_ratio: A3 cho thấy các
+# chỉ số này phụ thuộc thiết bị, ngưỡng chung sẽ loại oan cả một thiết bị. Trên dữ liệu hiện tại C10 = 0 (J6 đã loại ảnh
+# không có silver), nên contract này chủ yếu chặn trường hợp J3/J5 chạy lỗi hàng loạt.
 QC_POOR_FLAGS = ("decode_failed", "file_missing", "fov_not_found")   # cờ J3/J5; `preprocess_failed:*` cũng tính
 
 
@@ -46,9 +49,14 @@ def no_dup_group_leak(m, dedup):
 
 
 def no_repair_key_leak(m, repaired):
-    """repaired: (sha256, group_key) sau sửa dữ liệu: khóa bệnh nhân, cặp nghi sinh đôi, tệp có ở hai bệnh nhân."""
-    j = m.join(repaired.select(F.col("sha256").alias("image_id"), "group_key").distinct(), "image_id")
-    return _leak(j, "group_key", "C05_no_repair_key_leak")
+    """repaired: (sha256, group_key, source, patient_raw) sau sửa dữ liệu: khóa bệnh nhân, cặp nghi sinh đôi, tệp có ở hai
+    bệnh nhân. Ảnh nhận khóa theo cả sha256 lẫn `patient_key` (= `nguồn:mã`), vì bản có chữ in đè của Ostrava (R08) không
+    khớp sha256 với bảng sửa; chỉ nối theo sha256 thì bỏ sót cặp sinh đôi của các ảnh đó."""
+    by_sha = m.join(repaired.select(F.col("sha256").alias("image_id"), "group_key"), "image_id")
+    by_pk = m.join(repaired.where("patient_raw IS NOT NULL")
+                   .select(F.concat_ws(":", "source", "patient_raw").alias("patient_key"), "group_key"), "patient_key")
+    keys = by_sha.select("image_id", "split", "group_key").union(by_pk.select("image_id", "split", "group_key")).distinct()
+    return _leak(keys, "group_key", "C05_no_repair_key_leak")
 
 
 def external_isolated(m):
@@ -68,7 +76,7 @@ def all_labeled(m):
 
 
 def known_splits(m):
-    n = m.where(~F.col("split").isin(*INTERNAL, "test_external")).count()
+    n = m.where(~F.col("split").isin(*INTERNAL, "test_external") | F.col("split").isNull()).count()
     missing = [s for s in INTERNAL + ("test_external",) if m.where(F.col("split") == s).limit(1).count() == 0]
     return result("C08_known_splits", n == 0 and not missing, n + len(missing), 0, f"split thiếu: {missing}" if missing else "")
 

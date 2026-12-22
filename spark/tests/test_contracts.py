@@ -1,4 +1,5 @@
-"""J7: mỗi contract bắt được vi phạm của nó; cả job thoát mã 1 khi manifest bị phá. Cần Spark (chạy trong container)."""
+"""J7: mỗi contract bắt được vi phạm của nó; cả job thoát mã 1 khi manifest bị phá. Cần Spark (chạy trong container),
+khoảng 5 phút; test cả job chạy J7 thật trên bản sao manifest."""
 import os
 import subprocess
 import sys
@@ -36,7 +37,8 @@ def run(spark, rows, dedup=(), repaired=(), qc_flags=None):
     m = spark.createDataFrame(rows, COLS)
     ids = [r[0] for r in rows]
     d = spark.createDataFrame(list(dedup) or [("none", None)], "_id string, dup_group string")
-    rp = spark.createDataFrame(list(repaired) or [("none", "k")], "sha256 string, group_key string")
+    rp = spark.createDataFrame(list(repaired) or [("none", "k", "x", None)],
+                               "sha256 string, group_key string, source string, patient_raw string")
     qc = spark.createDataFrame([(i, (qc_flags or {}).get(i, [])) for i in ids], "_id string, flags array<string>")
     pre = spark.createDataFrame([(i, []) for i in ids], "_id string, flags array<string>")
     import spark.jobs.j7_contracts as j7
@@ -84,7 +86,11 @@ def test_each_contract_catches_its_violation(spark, change, expect):
 def test_dup_group_repair_key_qc_balance_sizes(spark):
     rows = good_rows()
     assert failed(run(spark, rows, dedup=[("i000", "dg_a"), ("i080", "dg_a")])) == ["C04_no_dup_group_leak"]
-    assert failed(run(spark, rows, repaired=[("i000", "ostrava:twin:0+80"), ("i080", "ostrava:twin:0+80")])) == ["C05_no_repair_key_leak"]
+    assert failed(run(spark, rows, repaired=[("i000", "ostrava:twin:0+80", "ostrava", "0"),
+                                             ("i080", "ostrava:twin:0+80", "ostrava", "80")])) == ["C05_no_repair_key_leak"]
+    # ảnh không khớp sha256 với bảng sửa (bản có chữ in đè) vẫn nhận khóa sinh đôi qua patient_key
+    assert failed(run(spark, rows, repaired=[("i000", "ostrava:twin:0+80", "ostrava", "0"),
+                                             ("other_sha", "ostrava:twin:0+80", "ostrava", "80")])) == ["C05_no_repair_key_leak"]
     assert "C10_qc_poor_rate" in failed(run(spark, rows, qc_flags={f"i{i:03d}": ["decode_failed"] for i in range(70, 75)}))
     pos_val = rows
     for i in range(70, 85):                                    # val toàn dương tính
@@ -103,7 +109,7 @@ def test_shard_count(spark):
 
 
 def test_job_stops_on_broken_manifest(spark):
-    """Cả job: bản sao manifest thật bị phá một contract (một bệnh nhân ở hai split) → thoát mã 1, ghi kết quả SAI."""
+    """Cả job: bản sao manifest thật bị phá (một bệnh nhân ở hai split) → thoát mã 1, ghi kết quả SAI."""
     if not spark.catalog.tableExists("local.gold.manifest"):
         pytest.skip("chưa chạy J6")
     spark.sql("CREATE NAMESPACE IF NOT EXISTS local.test_j7")
@@ -114,9 +120,13 @@ def test_job_stops_on_broken_manifest(spark):
     broken.writeTo("local.test_j7.manifest").createOrReplace()
     spark.sql("DROP TABLE IF EXISTS local.test_j7.results")
     env = {**os.environ, "MANIFEST_TABLE": "local.test_j7.manifest", "DQ_TABLE": "local.test_j7.results"}
-    p = subprocess.run([sys.executable, "spark/jobs/j7_contracts.py"], cwd=ROOT, env=env, capture_output=True, text=True)
-    assert p.returncode == 1, p.stdout[-2000:] + p.stderr[-2000:]
-    r = spark.table("local.test_j7.results")
-    assert [x.check for x in r.where("NOT passed").collect()] == ["C03_no_patient_leak"]
-    spark.sql("DROP TABLE local.test_j7.results")
-    spark.sql("DROP TABLE local.test_j7.manifest")
+    try:
+        p = subprocess.run([sys.executable, "spark/jobs/j7_contracts.py"], cwd=ROOT, env=env, capture_output=True, text=True)
+        assert p.returncode == 1, p.stdout[-2000:] + p.stderr[-2000:]
+        r = spark.table("local.test_j7.results")
+        # đổi patient_key: C03 bắt theo bệnh nhân, C05 bắt theo khóa sau sửa dữ liệu nối qua patient_key
+        assert sorted(x.check for x in r.where("NOT passed").collect()) == ["C03_no_patient_leak", "C05_no_repair_key_leak"]
+    finally:
+        spark.sql("DROP TABLE IF EXISTS local.test_j7.results")
+        spark.sql("DROP TABLE IF EXISTS local.test_j7.manifest")
+        spark.sql("DROP NAMESPACE IF EXISTS local.test_j7")
