@@ -1,0 +1,53 @@
+# Ánh xạ nhãn gốc sang nhãn thống nhất (đề tài §6.3, J2). Khóa là label_raw trong bronze.raw_files.
+# Trường không nêu = null (nguồn không có thông tin đó, không đoán). plus_from: plus_status lấy theo plus_raw.
+# Nhãn gốc không có trong bảng → mọi trường null, cờ unmapped_label; chỉ những mã trong allow_unmapped được phép.
+mapping_version: lm-0.1
+fields: [rop_binary, rop_stage, aggressive_rop, plus_status, treated, other_pathology]
+
+sources:
+  ostrava:
+    plus_from: {PF0: normal, PF2: plus}
+    allow_unmapped: [DG13]            # mã không có trong bảng mã của bộ (R03 cách ly)
+    labels:
+      DG0:  {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: none}            # physio
+      DG1:  {rop_binary: 0, rop_stage: 0, aggressive_rop: false, treated: false, other_pathology: none}  # ROP0
+      DG2:  {rop_binary: 1, rop_stage: 1, aggressive_rop: false, treated: false}
+      DG3:  {rop_binary: 1, rop_stage: 2, aggressive_rop: false, treated: false}
+      DG4:  {rop_binary: 1, rop_stage: 3, aggressive_rop: false, treated: false}
+      DG5:  {rop_binary: 1, rop_stage: 4, aggressive_rop: false, treated: false}                      # 4A
+      DG6:  {rop_binary: 1, rop_stage: 4, aggressive_rop: false, treated: false}                      # 4B
+      DG7:  {rop_binary: 1, rop_stage: 5, aggressive_rop: false, treated: false}
+      DG8:  {rop_binary: 1, aggressive_rop: true, treated: false}                                     # AP-ROP
+      DG9:  {treated: true}                                                                           # st.p. ROP
+      DG10: {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: hamartoma}
+      DG11: {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: hemorrhage}
+      DG12: {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: hypoplasia n.II}
+  shenzhen:
+    labels:
+      Normal:        {rop_binary: 0, aggressive_rop: false, treated: false}
+      Stage1:        {rop_binary: 1, rop_stage: 1, aggressive_rop: false, treated: false}
+      Stage2:        {rop_binary: 1, rop_stage: 2, aggressive_rop: false, treated: false}
+      Stage3:        {rop_binary: 1, rop_stage: 3, aggressive_rop: false, treated: false}
+      laser scars:   {treated: true}
+  farfum:
+    labels:                           # bản công khai chỉ có nhãn plus; 1/2/3 = normal/pre-plus/plus (chưa xác nhận với tác giả)
+      "1": {plus_status: normal}
+      "2": {plus_status: pre-plus}
+      "3": {plus_status: plus}
+  hvdropdb:
+    allow_unmapped: [null]            # ảnh của phần phân đoạn không có nhãn phân loại
+    labels:
+      Neo_Normal:    {rop_binary: 0}
+      RetCam_Normal: {rop_binary: 0}
+      Neo_ROP:       {rop_binary: 1}
+      RetCam_ROP:    {rop_binary: 1}
+  rop_vl:
+    labels:
+      Normal:            {rop_binary: 0, aggressive_rop: false, treated: false}
+      Stage 1 ROP:       {rop_binary: 1, rop_stage: 1, aggressive_rop: false, treated: false}
+      Stage 2 ROP:       {rop_binary: 1, rop_stage: 2, aggressive_rop: false, treated: false}
+      Stage 3 ROP:       {rop_binary: 1, rop_stage: 3, aggressive_rop: false, treated: false}
+      Stage 4 ROP:       {rop_binary: 1, rop_stage: 4, aggressive_rop: false, treated: false}
+      Stage 5 ROP:       {rop_binary: 1, rop_stage: 5, aggressive_rop: false, treated: false}
+      A-ROP:             {rop_binary: 1, aggressive_rop: true, treated: false}
+      Laser-treated ROP: {treated: true}
