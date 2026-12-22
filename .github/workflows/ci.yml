@@ -80,10 +80,11 @@ jobs:
         working-directory: infra
         run: python -m pytest -q -p no:cacheprovider tests
 
-      - name: Ánh xạ nhãn J2, chỉ số QC J3, đặc trưng J4, ghi ngược dup_group, tiền xử lý J5 (phần không cần Spark và dữ liệu)
+      - name: Ánh xạ nhãn J2, chỉ số QC J3, đặc trưng J4, ghi ngược dup_group, tiền xử lý J5, chia tập J6 (phần không cần Spark và dữ liệu)
         env:
           MONGO_URI: mongodb://localhost:27017/?directConnection=true
         run: |
           python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py spark/tests/test_dedup.py \
-            spark/tests/test_j4_write_back.py spark/tests/test_preprocess.py | tee spark.log
+            spark/tests/test_j4_write_back.py spark/tests/test_preprocess.py \
+            spark/tests/test_split.py | tee spark.log
           ! grep -q "SKIPPED.*test_j4_write_back" spark.log
