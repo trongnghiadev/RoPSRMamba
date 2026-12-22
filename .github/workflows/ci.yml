@@ -51,6 +51,9 @@ jobs:
 
   unit-tests:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash          # bash -eo pipefail: lỗi pytest không bị `| tee` che mất
     services:
       mongo:
         image: mongo:7.0.15
