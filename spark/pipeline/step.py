@@ -81,14 +81,14 @@ def main(argv=None):
     p.add_argument("--engine", default="local", choices=["local", "ec2", "glue"])
     a = p.parse_args(argv)
     step = STEPS[a.step]
-    t0, start = time.time(), datetime.now(timezone.utc)
+    t0, start, commit = time.time(), datetime.now(timezone.utc), code_commit()   # commit của mã sắp chạy
     status, code, err = run_module(step.module)
     secs = round(time.time() - t0, 1)
     out = (step.output_env and os.environ.get(step.output_env)) or f"{CATALOG}.{step.output}"
     row = {"run_id": a.run_id or f"adhoc-{start:%Y%m%d%H%M%S}", "step": a.step, "attempt": a.attempt,
            "engine": a.engine, "status": status, "exit_code": code, "error": err,
            "started_at": start.replace(tzinfo=None), "ended_at": datetime.now(timezone.utc).replace(tzinfo=None),
-           "seconds": secs, "output_table": out, "code_commit": code_commit()}
+           "seconds": secs, "output_table": out, "code_commit": commit}
     try:
         record(row)
     except Exception:                      # noqa: BLE001
