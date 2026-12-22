@@ -2,6 +2,7 @@
 
 Ảnh giải mã thẳng thành ảnh xám 8 bit bằng cv2.imdecode(IMREAD_GRAYSCALE), cùng cách đo ở khảo sát cho
 Ostrava, Shenzhen, FARFUM, ROP-VL (khớp tới 1e-13); HVDROPDB khi khảo sát đo bằng Pillow nên lệch nhẹ.
+Ảnh 16 bit bị OpenCV đổi xuống 8 bit, kênh alpha bị bỏ; dữ liệu hiện có chỉ là JPEG/PNG 8 bit.
 - brightness: trung bình mức xám; contrast: độ lệch chuẩn mức xám
 - blur_lapvar: phương sai Laplacian (CV_64F); phụ thuộc độ phân giải nên chỉ so trong cùng thiết bị
 - fov_ratio: tỉ lệ điểm ảnh sáng hơn FOV_THRESHOLD (vùng đáy mắt so với viền đen)

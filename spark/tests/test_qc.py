@@ -83,10 +83,10 @@ def test_job_keeps_row_for_missing_or_bad_file(spark, tmp_path):
     out = {r["_id"]: r for r in build(spark, img, raw=str(tmp_path), partitions=2).collect()}
     assert set(out) == {"i1", "i2", "i3"}
     assert out["i1"].flags == [] and out["i1"].width == 40 and out["i1"].qc_version == "qc-0.1"
-    assert out["i2"].flags == ["decode_failed"] and out["i3"].flags == ["decode_failed"]
+    assert out["i2"].flags == ["decode_failed"] and out["i3"].flags == ["file_missing"]
 
 
 def test_ostrava_path_is_nested():
-    from spark.jobs.j3_qc import local_path
+    from spark.qc.paths import local_path
     p = local_path("/r", "ostrava", "images_stack_without_captions/a.jpg")
     assert p.replace("\\", "/") == "/r/ostrava/extracted/images_stack_without_captions/images_stack_without_captions/a.jpg"
