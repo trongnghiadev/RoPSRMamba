@@ -133,3 +133,13 @@ Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (kh
 
 Đây là mức rò rỉ pipeline chặn được, chưa phải số đo ảnh hưởng lên độ chính xác mô hình; phần đó thuộc RQ11/E19.
 
+**E6 — tái lập `data_version`** (bảng `local.gold.data_versions`; checksum của J8 là sha256 của danh sách (split, shard, sha256 từng shard) đã sắp, nên chỉ trùng khi mọi byte của mọi shard trùng)
+
+| Tag | Dựng bằng | Snapshot manifest | Commit mã | Thời gian | Checksum |
+|---|---|---|---|---|---|
+| `dv-20261222-1` | chạy J1→J8 từng job | 7073578578787080381 | 2d39167 | – | `cf09ad7f…1011` |
+| `dv-20261222-2` | `build_data_version` (`bdv-20261222133540-4592`), 10 bước | 7577676435287179729 | 5186813 | 1.681 s | `cf09ad7f…1011` |
+| `dv-20261222-3` | `build_data_version` (`bdv-20261222150450-f31b`), 11 bước, có thêm `j1_colab` | 8246263652255271777 | 75b6ef6 | 2.350 s | `cf09ad7f…1011` |
+
+Ba lần dựng cho cùng checksum và cùng số ảnh mỗi split: train 5.082, val 1.090, test 1.088, test_external 743. Lần 3 chạy chung máy với các truy vấn RQ1 nên J5 chậm hơn (1.160 s so với 742 s). Ba lần cùng ảnh nguồn, cùng `split_version` sp-0.1 và `preprocess_version` pv-0.1. Mỗi lần đọc lại toàn bộ từ `landing/` và MongoDB, tạo snapshot manifest mới. Đây là tái lập trên cùng một máy; chưa kiểm tra trên EC2 hay với phiên bản thư viện khác.
+
