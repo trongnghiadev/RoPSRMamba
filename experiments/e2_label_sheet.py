@@ -5,7 +5,10 @@ Lấy mẫu phân tầng từ `local.silver.dup_pairs` theo tương quan mạch 
 Trang HTML hiển thị hai ảnh cạnh nhau, giấu điểm số để người gán không bị ảnh hưởng. Người gán chọn
 "trùng" (cùng một lần chụp, có thể đã crop, resize hoặc nén lại), "không trùng" hoặc "không chắc", rồi tải CSV về
 và lưu vào `ref/e2_labels.csv`. Trang chứa ảnh bệnh nhân nên chỉ để ở `work/` (không commit).
-Trên AWS, mẫu này dùng lại được: khóa là cặp `_id` (sha256).
+Trên AWS, mẫu này dùng lại được: khóa là cặp `_id` (sha256). Thứ tự chọn và thứ tự hiển thị theo băm cố định của cặp
+(xxhash64(a, b, SEED)), không phụ thuộc cách chia partition. Đã có `label_sample.csv` thì không ghi đè (đặt
+E2_OVERWRITE=1 để tạo lại), vì nhãn đã gán gắn với mẫu đó.
+Mẫu chỉ lấy từ ứng viên của J4 (LSH ∧ pHash ≤ 10), nên recall tính trên mẫu không gồm phần bị mất ở tầng lọc ứng viên.
 
     python3 -m experiments.e2_label_sheet           -> work/e2/label_sheet.html, work/e2/label_sample.csv
     python3 -m experiments.e2_label_sheet score     -> precision/recall của J4 trên nhãn ở ref/e2_labels.csv
@@ -16,7 +19,6 @@ import os
 import sys
 
 import cv2
-import numpy as np
 from pyspark.sql import SparkSession, functions as F
 
 from spark.qc.paths import local_path
@@ -59,13 +61,16 @@ def main():
     spark = SparkSession.builder.appName("e2-label-sheet").getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
     p = spark.table("local.silver.dup_pairs")
-    parts = [p.where(cond).orderBy(F.rand(SEED)).limit(k).withColumn("stratum", F.lit(name)) for name, cond, k in STRATA]
+    if os.path.exists(f"{OUT}/label_sample.csv") and os.environ.get("E2_OVERWRITE") != "1":
+        raise SystemExit(f"{OUT}/label_sample.csv đã có (nhãn gán tay dựa trên mẫu này); đặt E2_OVERWRITE=1 để tạo lại")
+    key = F.xxhash64("a", "b", F.lit(SEED))
+    parts = [p.where(cond).orderBy(key, "a", "b").limit(k).withColumn("stratum", F.lit(name)) for name, cond, k in STRATA]
     s = parts[0]
     for x in parts[1:]:
         s = s.unionByName(x)
     img = spark.table("local.bronze.images").select("_id", "source", "source_path")
     s = (s.join(img.toDF("a", "src_a", "path_a"), "a").join(img.toDF("b", "src_b", "path_b"), "b")
-          .orderBy(F.rand(SEED + 1)).toPandas())
+          .orderBy(F.xxhash64("b", "a", F.lit(SEED + 1)), "a", "b").toPandas())
     s.insert(0, "pair_id", [f"p{i:03d}" for i in range(len(s))])
     os.makedirs(OUT, exist_ok=True)
     s[["pair_id", "a", "b", "src_a", "src_b", "path_a", "path_b", "hamming", "vessel_corr", "stratum"]].to_csv(
@@ -88,7 +93,11 @@ def score(labels="ref/e2_labels.csv", sample=f"{OUT}/label_sample.csv", min_corr
     """J4 coi là trùng khi vessel_corr ≥ min_corr; bỏ cặp 'không chắc' và cặp chưa gán. Mẫu phân tầng nên
     precision/recall ở đây là trên mẫu, chưa quy về tổng thể."""
     import pandas as pd
-    lab = pd.read_csv(labels).merge(pd.read_csv(sample), on=["pair_id", "a", "b"], validate="one_to_one")
+    lab = pd.read_csv(labels).merge(pd.read_csv(sample), on=["a", "b"], how="left", indicator=True,
+                                    validate="one_to_one", suffixes=("", "_sample"))
+    bad = lab[lab._merge != "both"]
+    if len(bad):
+        raise SystemExit(f"{len(bad)} nhãn không khớp cặp nào trong {sample}: mẫu đã bị tạo lại sau khi gán?")
     lab = lab[lab.label.isin(["dup", "not_dup"])]
     y, pred = lab.label == "dup", lab.vessel_corr >= min_corr
     tp, fp, fn = int((y & pred).sum()), int((~y & pred).sum()), int((y & ~pred).sum())
@@ -98,8 +107,4 @@ def score(labels="ref/e2_labels.csv", sample=f"{OUT}/label_sample.csv", min_corr
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["score"]:
-        score()
-    else:
-        np.random.seed(SEED)
-        main()
+    score() if sys.argv[1:] == ["score"] else main()

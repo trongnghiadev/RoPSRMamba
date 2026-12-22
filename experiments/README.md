@@ -62,4 +62,4 @@ Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí
 | Mạch máu ≥ 0,8 trên mọi cặp | 22 | 0 | 0 | 1 | 1 | 2.219.980 |
 | J4 (LSH 8×8 ∧ pHash ≤ 10 ∧ mạch máu ≥ 0,8) | 22 | 0 | 0 | 1 | 1 | 25.832 (1,16%) |
 
-Cặp trùng có tương quan thấp nhất 0,890, cặp không trùng cao nhất 0,377; pHash của cặp trùng lệch tối đa 2 bit, dHash 11 bit. Đáp án đến từ một phép đo mạch máu của khảo sát, nên hai dòng dùng mạch máu cho thấy sự nhất quán, chưa phải kiểm chứng độc lập; phần đó chờ 200 cặp gán tay (`e2_label_sheet`, cặp trong cùng nguồn và khác nguồn, phân tầng theo điểm).
+Cặp trùng có tương quan thấp nhất 0,890, cặp không trùng cao nhất 0,377; pHash của cặp trùng lệch tối đa 2 bit, dHash 11 bit. Đáp án đến từ một phép đo mạch máu của khảo sát, nên hai dòng dùng mạch máu cho thấy sự nhất quán, chưa phải kiểm chứng độc lập; 28 FP của dHash cũng là "không trùng" theo phép đo đó, nên vế "precision cao hơn dHash" của tiêu chí E2 mới đúng trên tập chuẩn suy ra từ mạch máu; phần đó chờ 200 cặp gán tay (`e2_label_sheet`, cặp trong cùng nguồn và khác nguồn, phân tầng theo điểm).

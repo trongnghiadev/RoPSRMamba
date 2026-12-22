@@ -1,6 +1,7 @@
 """E2 (phần khử trùng giữa nguồn, đề tài §7.1): precision/recall từng phương pháp trên khối Shenzhen × ROP-VL.
 
-Khối này được so vét cạn: mọi cặp (ảnh ROP-VL, ảnh Shenzhen), 2.019 × 1.092 ≈ 2,2 triệu cặp. Đáp án là 22 cặp
+Khối này được so vét cạn: mọi cặp (tệp ROP-VL, tệp Shenzhen), 2.020 × 1.099 = 2.219.980 cặp. Không thành viên nào
+của 22 cặp có tệp trùng SHA256, và hai nguồn không chung SHA256 nào, nên so theo tệp không làm lệch kết quả. Đáp án là 22 cặp
 trùng của khảo sát (`data/raw/rop_vl/_inspect/overlap_shenzhen.csv`), tìm bằng cách so mỗi ảnh ROP-VL với mọi ảnh
 Shenzhen bằng tương quan mạch máu (trùng ≥ 0,82, cặp tốt nhất còn lại ≤ 0,3).
 Lưu ý: đáp án đến từ chính một phép đo mạch máu, nên recall/precision của các phương pháp dùng mạch máu ở đây là
