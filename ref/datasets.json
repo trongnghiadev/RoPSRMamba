@@ -6,7 +6,7 @@
     "license": "CC0-1.0 (mô tả ghi: chỉ dùng phi thương mại)",
     "paper": "Timkovič J., Nowaková J., Kubíček J., Hasal M., Varyšová A., Kolarčík L., Maršolková K., Augustýnek M., Snášel V. Retinal Image Dataset of Infants and Retinopathy of Prematurity. Scientific Data 11, 814 (2024).",
     "doi": "10.1038/s41597-024-03409-7",
-    "ingest": "chỉ thư mục images_stack_without_captions/ (bản không có chữ in đè); các bản có chữ in đè vẫn ở landing/ nhưng không được nạp",
+    "ingest": "chỉ thư mục images_stack_without_captions/ (bản không có chữ in đè) và bảng infant_retinal_database_info; bản có chữ in đè (images/) không đưa lên landing/",
     "license_note": "Trang Kaggle ghi CC0-1.0, nhưng phần mô tả ghi chỉ dùng phi thương mại; dự án xử lý như dữ liệu chỉ dùng phi thương mại.",
     "downloaded_at": "2026-12-21"
   },
@@ -27,7 +27,7 @@
     "license": "CC-BY-4.0",
     "paper": "Akbari M., Pourreza H.-R., Khalili Pour E., Dastjani Farahani A., Bazvand F., Ebrahimiadib N., Imani Fooladi M., Ramazani K. F. FARFUM-RoP, a dataset for computer-aided detection of Retinopathy of Prematurity. Scientific Data 11, 1176 (2024).",
     "doi": "10.1038/s41597-024-03897-7",
-    "ingest": "toàn bộ ảnh theo thư mục patientNN/",
+    "ingest": "toàn bộ ảnh theo thư mục patientNN/; bảng nhãn dataset_labels.csv và dataset_details.csv tải riêng từ trang figshare",
     "downloaded_at": "2026-12-21"
   },
   "hvdropdb": {
