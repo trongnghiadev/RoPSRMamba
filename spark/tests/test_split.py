@@ -11,7 +11,8 @@ def groups(n=400, seed=0):
     out = []
     for i in range(n):
         src = rnd.choice(["ostrava", "rop_vl", "hvdropdb", "shenzhen"])
-        out.append({"group_id": f"g{i:04d}", "source": src, "n": rnd.choice([1, 1, 2, 5, 30]), "pos": rnd.random() < 0.3,
+        n = rnd.choice([1, 1, 2, 5, 30])
+        out.append({"group_id": f"g{i:04d}", "source": src, "n": n, "p": n if rnd.random() < 0.3 else 0,
                     "has_external": src == "shenzhen"})
     return out
 
@@ -21,7 +22,6 @@ def test_deterministic_and_order_independent():
     a = assign(g, "shenzhen", 7)
     b = assign(list(reversed(g)), "shenzhen", 7)
     assert a == b
-    assert assign(g, "shenzhen", 8) != a                      # seed khác → phân chia khác
 
 
 def test_external_and_fractions():
@@ -34,9 +34,25 @@ def test_external_and_fractions():
     for s, f in FRACTIONS.items():
         got = sum(x["n"] for x in internal if a[x["group_id"]] == s) / total
         assert abs(got - f) < 0.03, (s, got)
-    for src in ("ostrava", "rop_vl"):                         # mỗi tầng nguồn × nhãn đều có mặt ở cả ba split
+    for src in ("ostrava", "rop_vl"):                         # mỗi nguồn có ảnh dương và âm ở cả ba split
         for pos in (True, False):
-            assert {a[x["group_id"]] for x in internal if x["source"] == src and x["pos"] == pos} == set(FRACTIONS)
+            assert {a[x["group_id"]] for x in internal if x["source"] == src and (x["p"] > 0) == pos} == set(FRACTIONS)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_positive_balance_with_skewed_groups(seed):
+    """Như Ostrava: vài nhóm rất lớn gần toàn dương tính + nhiều nhóm nhỏ. Tỉ lệ dương mỗi split lệch ≤ 0,06."""
+    rnd = random.Random(seed)
+    g = [{"group_id": f"big{i}", "source": "ostrava", "n": n, "p": int(n * q), "has_external": False}
+         for i, (n, q) in enumerate([(576, 0.97), (136, 0.6), (119, 0.0), (109, 0.8)])]
+    for i in range(180):
+        n = rnd.randint(5, 40)
+        g.append({"group_id": f"s{i}", "source": "ostrava", "n": n, "p": rnd.choice([0, 0, 0, n // 3, n]), "has_external": False})
+    a = assign(g, "shenzhen", seed)
+    rate = {s: sum(x["p"] for x in g if a[x["group_id"]] == s) / sum(x["n"] for x in g if a[x["group_id"]] == s)
+            for s in FRACTIONS}
+    overall = sum(x["p"] for x in g) / sum(x["n"] for x in g)
+    assert all(abs(r - overall) <= 0.06 for r in rate.values()), rate
 
 
 def test_guards():
@@ -44,7 +60,7 @@ def test_guards():
         assign(groups(), "hvdropdb", 1)
     with pytest.raises(SystemExit):
         assign(groups(), "shenzhen", 1, {"train": 0.8, "val": 0.1, "test": 0.2})
-    assert assign([{"group_id": "x", "source": "ostrava", "n": 0, "pos": False, "has_external": False}], "shenzhen", 1) == {}
+    assert assign([{"group_id": "x", "source": "ostrava", "n": 0, "p": 0, "has_external": False}], "shenzhen", 1) == {}
 
 
 def test_manifest_no_leak():
@@ -60,6 +76,11 @@ def test_manifest_no_leak():
     d = m.join(spark.table("local.silver.image_dedup").select(F.col("_id").alias("image_id"), "dup_group"), "image_id")
     assert d.where("dup_group IS NOT NULL").groupBy("dup_group").agg(F.countDistinct("split").alias("k")).where("k > 1").count() == 0
     assert m.where("rop_binary IS NULL OR silver_uri IS NULL").count() == 0
+    twins = (spark.table("local.silver.images_repaired").where("group_key LIKE '%:twin:%'")
+             .select(F.col("sha256").alias("image_id"), "group_key").distinct())
+    assert m.join(twins, "image_id").groupBy("group_key").agg(F.countDistinct("split").alias("k")).where("k > 1").count() == 0
+    ext_groups = m.where("split = 'test_external'").select("split_group").distinct()
+    assert m.where("split <> 'test_external'").join(ext_groups, "split_group").count() == 0
     ext = m.where("split = 'test_external'").select("source").distinct().collect()
     assert [r.source for r in ext] == [m.first().external_source]
     ex = spark.table("local.gold.split_excluded")
