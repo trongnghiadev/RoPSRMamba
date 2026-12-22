@@ -1,0 +1,2 @@
+# Cảnh báo nhầm của quy tắc generic-api-key: tên contract "C03_no_patient_leak" cạnh chữ patient_key, không phải bí mật.
+c91506a8b1b4f4dfc5341a940bf434c0fd87d09c:spark/contracts/checks.py:generic-api-key:39
