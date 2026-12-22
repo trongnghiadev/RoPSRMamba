@@ -45,20 +45,24 @@ def nn(v):
 DATASETS = {
  "ostrava": dict(title="Retinal Image Dataset of Infants and ROP (RIDIRP)", version="kaggle-v4", license="CC0-1.0 (mô tả ghi: chỉ dùng phi thương mại)",
                  license_short="CC0/NC", url="https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop",
-                 citation="Timkovič J. et al. Sci Data 11, 814 (2024). doi:10.1038/s41597-024-03409-7",
                  label_scheme="DG 0–12 (+13 không định nghĩa), plus form 0/2", ingest_folder="images_stack_without_captions"),
  "shenzhen": dict(title="Shenzhen ROP fundus dataset", version="figshare-25514449-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                  url="https://doi.org/10.6084/m9.figshare.25514449", citation="Figshare 25514449 v2", label_scheme="Normal, Stage1–3, laser scars"),
+                  url="https://doi.org/10.6084/m9.figshare.25514449", label_scheme="Normal, Stage1–3, laser scars"),
  "farfum": dict(title="FARFUM-RoP", version="figshare-c6721269-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                url="https://doi.org/10.6084/m9.figshare.c.6721269.v2", citation="Akbari M. et al. 2024, FARFUM-RoP",
+                url="https://doi.org/10.6084/m9.figshare.c.6721269.v2",
                 label_scheme="label 1/2/3 (giả định normal/pre-plus/plus, chưa xác nhận)"),
  "hvdropdb": dict(title="HVDROPDB (classification + segmentation)", version="mendeley-xw5xc7xrmp-v3", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                  url="https://data.mendeley.com/datasets/xw5xc7xrmp/3", citation="Agrawal R. et al., HVDROPDB, Mendeley Data v3",
+                  url="https://data.mendeley.com/datasets/xw5xc7xrmp/3",
                   label_scheme="ROP/Normal; mask BV/OD/RIDGE"),
  "rop_vl": dict(title="ROP-VL", version="figshare-30143461", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                url="https://doi.org/10.6084/m9.figshare.30143461", citation="Figshare 30143461 (2025)",
+                url="https://doi.org/10.6084/m9.figshare.30143461",
                 label_scheme="Normal, Stage 1–5, A-ROP, Laser-treated + text descriptions"),
 }
+# Trích dẫn đầy đủ lấy từ ref/datasets.json (cùng nguồn với LICENSE_AND_CITATION.md); giấy phép và phiên bản phải khớp
+with open(os.path.join(ROOT, "ref", "datasets.json"), encoding="utf-8") as _f:
+    for _k, _r in json.load(_f).items():
+        assert DATASETS[_k]["license"] == _r["license"] and DATASETS[_k]["version"] == _r["version"], _k
+        DATASETS[_k]["citation"] = (_r["paper"] or _r["title"]) + f" doi:{_r['doi']}"
 
 def unified(rop_binary=None, rop_stage=None, aggressive=None, plus=None, treated=None, other=None):
     return {"rop_binary": rop_binary, "rop_stage": rop_stage, "aggressive_rop": aggressive, "plus_status": plus,
