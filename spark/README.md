@@ -10,11 +10,12 @@
 | `queries/check_answers.py` | So kết quả với đáp án chuẩn `ref/query_answers.csv` và với MongoDB; sai là lỗi |
 | `queries/write_back.py` | Ghi `dup_summary` về `images`, chỉ ghi document thay đổi |
 | `jobs/bronze_local.py` | Bảng `local.bronze.raw_files` từ tệp gốc trong `data/raw/` (vai `landing/`), giữ nguyên giá trị như nguồn ghi |
+| `jobs/j2_labels.py`, `labels/label_map.yaml` | J2: nhãn thống nhất `local.silver.labels` từ `label_raw`/`plus_raw` của bronze theo bảng ánh xạ `lm-0.1`; trường nguồn không có thì để null; nhãn gốc lạ ngoài `allow_unmapped` làm job dừng |
 | `jobs/j11_health.py` | Chỉ số thẻ sức khỏe cho 5 bộ (`work/stats/health/`): quy mô thật và công bố (`ref/published_counts.csv`), trùng lặp, nhãn, metadata, định danh gián tiếp, chất lượng theo thiết bị, 100 lần mô phỏng chia theo ảnh |
 | `jobs/export_stats.py` | Bảng nhỏ cho báo cáo R (`work/stats/r/`): bệnh nhân, ảnh, nhãn trước/sau sửa, 22 cặp trùng giữa nguồn |
 | `repair/rules.yaml`, `repair/rules.py` | 12 quy tắc sửa dữ liệu (§6.12), mỗi quy tắc có `expect` làm data contract |
 | `repair/run.py` | Chạy quy tắc, ghi `local.dq.repairs` (trước/sau) và `local.silver.images_repaired`; bảng trước/sau ở `work/stats/repair_report.csv` |
-| `tests/` | Đọc MongoDB (số dòng = `countDocuments`, đẩy lọc, Int64, `labels.raw`); quy tắc sửa trên các ca thật đã biết |
+| `tests/` | Đọc MongoDB (số dòng = `countDocuments`, đẩy lọc, Int64, `labels.raw`); quy tắc sửa trên các ca thật đã biết; J2 khớp nhãn thống nhất của seed ở 10.857 ảnh |
 | `../notebooks/pyspark_mongo_queries.ipynb` | Notebook chạy Q1–Q10 và kiểm đáp án |
 
 ```powershell
@@ -22,6 +23,7 @@ docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/run_
 docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/check_answers.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/queries/write_back.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/bronze_local.py
+docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j2_labels.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/repair/run.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/export_stats.py
 docker compose -f docker/compose.yaml exec spark python3 -m pytest spark/tests -q -p no:cacheprovider
