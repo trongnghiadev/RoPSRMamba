@@ -56,8 +56,8 @@ def parse_key(key):
 
 
 def owner(src, meta):
-    if src in PUBLIC:
-        return meta.get("org-id", f"org_{src}"), PUBLIC[src]
+    if src in PUBLIC:                          # metadata không đổi được đơn vị của dữ liệu công khai
+        return f"org_{src}", PUBLIC[src]
     if src == "upload":
         if "org-id" not in meta:
             raise imaging.BadImage("ảnh tải lên thiếu org-id")
@@ -94,12 +94,13 @@ def ingest_object(s3, images, bucket, key, now=None):
     clean = imaging.strip_metadata(raw, fmt)
     bronze = f"objects/bronze/{_id}.{imaging.EXT[fmt]}"
     thumb = f"objects/thumbs/{_id}.webp"
-    s3.put_object(Bucket=bucket, Key=bronze, Body=clean, ContentType=CONTENT_TYPE[fmt])
-    s3.put_object(Bucket=bucket, Key=thumb, Body=imaging.thumbnail(clean), ContentType="image/webp")
     uris = {"landing": f"s3://{bucket}/{key}", "bronze": f"s3://{bucket}/{bronze}", "thumb": f"s3://{bucket}/{thumb}"}
     now = now or datetime.now(timezone.utc)
 
     cur = images.find_one({"_id": _id}, {"s3": 1, "source": 1, "source_path": 1, "also_seen_at": 1})
+    if cur is None or any((cur.get("s3") or {}).get(k) != uris[k] for k in ("bronze", "thumb")):
+        s3.put_object(Bucket=bucket, Key=bronze, Body=clean, ContentType=CONTENT_TYPE[fmt])
+        s3.put_object(Bucket=bucket, Key=thumb, Body=imaging.thumbnail(clean), ContentType="image/webp")
     if cur is None:
         doc = new_doc(_id, src, path, meta, fmt, w, h, len(raw), uris, now)
         from pymongo.errors import DuplicateKeyError
@@ -113,9 +114,13 @@ def ingest_object(s3, images, bucket, key, now=None):
     for k in ("bronze", "thumb"):
         if (cur.get("s3") or {}).get(k) != uris[k]:
             sets[f"s3.{k}"] = uris[k]
-    seen = {"source": src, "source_path": path}
-    if (cur.get("source"), cur.get("source_path")) != (src, path) and seen not in (cur.get("also_seen_at") or []):
-        add = seen
+    here = (src, path)
+    known = {(cur.get("source"), cur.get("source_path"))} | \
+        {(x.get("source"), x.get("source_path")) for x in cur.get("also_seen_at") or []}
+    if here not in known:
+        add = {"source": src, "source_path": path}
+        if src == "upload":                   # ghi lại đơn vị đã tải lên, để không mất ảnh khỏi phạm vi của họ
+            add.update(org_id=meta["org-id"], case_id=meta.get("case-id", "case_unassigned"))
     if not sets and add is None:
         return "unchanged"
     upd = {"$set": {**sets, "updated_at": now}}
