@@ -49,13 +49,13 @@ DATASETS = {
  "shenzhen": dict(title="Shenzhen ROP fundus dataset", version="figshare-25514449-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
                   url="https://doi.org/10.6084/m9.figshare.25514449", label_scheme="Normal, Stage1–3, laser scars"),
  "farfum": dict(title="FARFUM-RoP", version="figshare-c6721269-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                url="https://doi.org/10.6084/m9.figshare.c.6721269.v2", 
+                url="https://doi.org/10.6084/m9.figshare.c.6721269.v2",
                 label_scheme="label 1/2/3 (giả định normal/pre-plus/plus, chưa xác nhận)"),
  "hvdropdb": dict(title="HVDROPDB (classification + segmentation)", version="mendeley-xw5xc7xrmp-v3", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                  url="https://data.mendeley.com/datasets/xw5xc7xrmp/3", 
+                  url="https://data.mendeley.com/datasets/xw5xc7xrmp/3",
                   label_scheme="ROP/Normal; mask BV/OD/RIDGE"),
  "rop_vl": dict(title="ROP-VL", version="figshare-30143461", license="CC-BY-4.0", license_short="CC-BY-4.0",
-                url="https://doi.org/10.6084/m9.figshare.30143461", 
+                url="https://doi.org/10.6084/m9.figshare.30143461",
                 label_scheme="Normal, Stage 1–5, A-ROP, Laser-treated + text descriptions"),
 }
 # Trích dẫn đầy đủ lấy từ ref/datasets.json (cùng nguồn với LICENSE_AND_CITATION.md); giấy phép và phiên bản phải khớp
