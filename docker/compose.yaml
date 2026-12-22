@@ -86,7 +86,7 @@ services:
     image: rop-infra:0.1
     profiles: ["tools"]
     environment:
-      CDK_DEFAULT_REGION: "ap-southeast-1"
+      CDK_DEFAULT_REGION: "ap-south-1"
       HOME: "/tmp"
     volumes: ["../:/work"]
     working_dir: /work/infra

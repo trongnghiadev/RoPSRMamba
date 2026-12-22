@@ -1,5 +1,5 @@
-"""Stack RopBase: bucket lake, Athena workgroup, ngân sách, tự dừng EC2, Access Analyzer."""
-from aws_cdk import (Aws, CfnOutput, Duration, RemovalPolicy, Stack, aws_accessanalyzer as aa, aws_athena as athena,
+"""Stack RopBase: bucket lake, Athena workgroup, ngân sách, tự dừng EC2."""
+from aws_cdk import (Aws, CfnOutput, Duration, RemovalPolicy, Stack, aws_athena as athena,
                      aws_budgets as budgets, aws_events as events, aws_events_targets as targets, aws_iam as iam,
                      aws_lambda as lambda_, aws_logs as logs, aws_s3 as s3, aws_sns as sns,
                      aws_sns_subscriptions as subs)
@@ -8,12 +8,14 @@ from constructs import Construct
 from rop_infra.nag import ack
 
 # prefix ngoài models/: bản cũ (versioning) hết hạn sau 1 ngày
-# Budget EMR Serverless là trần tổng cho cả đề tài: một kỳ năm 12/2026–11/2027 phủ hết dự án (kết thúc 05/2027)
-EMR_BUDGET_START = "1796083200"  # 2026-12-01T00:00:00Z
+# Budget cho Spark trên AWS (Glue jobs) là trần tổng cho cả đề tài: một kỳ năm 12/2026–11/2027 phủ hết dự án
+# (kết thúc 05/2027). Glue Data Catalog cùng tên dịch vụ nhưng nằm trong hạn mức miễn phí.
+SPARK_BUDGET_START = "1796083200"  # 2026-12-01T00:00:00Z
 # Tên dịch vụ trong Cost Explorer; kiểm lại bằng `aws ce get-dimension-values --dimension SERVICE` sau lần
-# tính phí EMR đầu tiên (tên không khớp thì budget âm thầm ghi $0)
-EMR_SERVICE_NAMES = ["Amazon Elastic MapReduce", "Amazon EMR"]
-SHORT_VERSION_PREFIXES = ["landing/", "objects/", "warehouse/", "shards/", "outputs/", "athena-results/"]
+# tính phí Glue đầu tiên (tên không khớp thì budget âm thầm ghi $0)
+SPARK_SERVICE_NAMES = ["AWS Glue"]
+SHORT_VERSION_PREFIXES = ["landing/", "objects/", "warehouse/", "shards/", "outputs/", "athena-results/", "code/",
+                          "tmp/"]
 
 AUTO_STOP_CODE = '''
 import boto3
@@ -34,7 +36,7 @@ def handler(event, context):
 
 class BaseStack(Stack):
     def __init__(self, scope: Construct, cid: str, *, alert_email=None, retain_data=True,
-                 monthly_usd=10, emr_usd=10, **kw):
+                 monthly_usd=10, spark_usd=10, **kw):
         super().__init__(scope, cid, **kw)
         removal = RemovalPolicy.RETAIN if retain_data else RemovalPolicy.DESTROY
 
@@ -50,6 +52,7 @@ class BaseStack(Stack):
         rules = [
             s3.LifecycleRule(id="abort-multipart", abort_incomplete_multipart_upload_after=Duration.days(1)),
             s3.LifecycleRule(id="athena-results", prefix="athena-results/", expiration=Duration.days(7)),
+            s3.LifecycleRule(id="glue-tmp", prefix="tmp/", expiration=Duration.days(1)),
             s3.LifecycleRule(id="colab-landing", prefix="landing/_colab/", expiration=Duration.days(30)),
             # delete marker do các rule hết hạn ở trên sinh ra (bucket có versioning)
             s3.LifecycleRule(id="delete-markers", expired_object_delete_marker=True),
@@ -101,11 +104,11 @@ class BaseStack(Stack):
             budget_limit=budgets.CfnBudget.SpendProperty(amount=monthly_usd, unit="USD")),
             notifications_with_subscribers=[notify("ACTUAL", 50), notify("ACTUAL", 80), notify("ACTUAL", 100),
                                             notify("FORECASTED", 100)])
-        budgets.CfnBudget(self, "EmrBudget", budget=budgets.CfnBudget.BudgetDataProperty(
-            budget_name="rop-emr-serverless", budget_type="COST", time_unit="ANNUALLY",
-            time_period=budgets.CfnBudget.TimePeriodProperty(start=EMR_BUDGET_START),
-            cost_filters={"Service": EMR_SERVICE_NAMES},
-            budget_limit=budgets.CfnBudget.SpendProperty(amount=emr_usd, unit="USD")),
+        budgets.CfnBudget(self, "SparkBudget", budget=budgets.CfnBudget.BudgetDataProperty(
+            budget_name="rop-glue-jobs", budget_type="COST", time_unit="ANNUALLY",
+            time_period=budgets.CfnBudget.TimePeriodProperty(start=SPARK_BUDGET_START),
+            cost_filters={"Service": SPARK_SERVICE_NAMES},
+            budget_limit=budgets.CfnBudget.SpendProperty(amount=spark_usd, unit="USD")),
             notifications_with_subscribers=[notify("ACTUAL", 80), notify("ACTUAL", 100)])
 
         # Tự dừng EC2 có tag auto-stop=true lúc 00:00 giờ Việt Nam
@@ -124,14 +127,12 @@ class BaseStack(Stack):
             handler="index.handler", code=lambda_.Code.from_inline(AUTO_STOP_CODE), role=role,
             timeout=Duration.seconds(60), memory_size=128, log_group=log_group)
         ack(fn, "AwsSolutions-L1", "Ghim Python 3.14 (đã có trên Lambda); bản mới hơn trong CDK chưa kiểm tra ở "
-                                   "ap-southeast-1, nâng khi đã xác nhận")
+                                   "ap-south-1, nâng khi đã xác nhận")
         events.Rule(self, "AutoStopSchedule", schedule=events.Schedule.cron(minute="0", hour="17"),
                     targets=[targets.LambdaFunction(fn)])
         ack(role, "AwsSolutions-IAM5",
             "DescribeInstances không giới hạn theo tài nguyên được; "
                                            "StopInstances chỉ áp dụng cho máy có tag auto-stop=true")
-
-        aa.CfnAnalyzer(self, "Analyzer", analyzer_name="rop-account", type="ACCOUNT")
 
         CfnOutput(self, "BucketName", value=self.bucket.bucket_name)
         CfnOutput(self, "BudgetTopic", value=topic.topic_arn)

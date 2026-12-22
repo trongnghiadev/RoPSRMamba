@@ -1,4 +1,4 @@
-"""CDK app: hạ tầng nền trên AWS (đề tài §6.2, §8, §9). Vùng cố định ap-southeast-1.
+"""CDK app: hạ tầng nền trên AWS (đề tài §6.2, §8, §9). Vùng cố định ap-south-1 (tổ chức quản lý tài khoản chỉ mở vùng này).
 
     cdk synth                                   kiểm tra trên máy, không cần khóa AWS
     cdk deploy --all -c alertEmail=<email>      cần khóa AWS; email chỉ truyền lúc deploy, không ghi vào repo
@@ -12,7 +12,7 @@ from cdk_nag import AwsSolutionsChecks
 from rop_infra.base import BaseStack
 from rop_infra.catalog import CatalogStack
 
-REGION = "ap-southeast-1"
+REGION = "ap-south-1"
 
 
 def build(app):

@@ -32,12 +32,14 @@ class CatalogStack(Stack):
         self.s3_read(r, ["landing/"])
         self.s3_write(r, ["objects/bronze/", "objects/thumbs/"])
 
-        emr = iam.ServicePrincipal("emr-serverless.amazonaws.com",
-                                   conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}})
-        r = self.role("Spark", emr, "spark", lambda_logs=False)
-        self.s3_read(r, ["landing/", "objects/", "warehouse/"])
+        # Spark trên AWS chạy bằng Glue jobs (EMR Serverless bị chặn bởi chính sách tổ chức). Script ở code/,
+        # thư mục tạm của Glue ở tmp/ (xóa sau 1 ngày).
+        glue_sp = iam.ServicePrincipal("glue.amazonaws.com",
+                                       conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}})
+        r = self.role("Spark", glue_sp, "spark", log_prefix="/aws-glue/")
+        self.s3_read(r, ["landing/", "objects/", "warehouse/", "code/", "tmp/"])
         # ghi đè, commit qua _temporary, expire_snapshots/remove_orphan_files của Iceberg đều cần xóa
-        self.s3_write(r, ["warehouse/", "objects/silver/", "shards/"], delete=True)
+        self.s3_write(r, ["warehouse/", "objects/silver/", "shards/", "tmp/"], delete=True)
         self.glue(r, DATABASES, write=True)
 
         r = self.role("Inference", lam, "inference", extra_ssm=["redis"])
@@ -66,16 +68,16 @@ class CatalogStack(Stack):
             self.ack_prefix(role)
             CfnOutput(self, f"{name}RoleArn", value=role.role_arn)
 
-    def role(self, name, principal, component, lambda_logs=True, extra_ssm=()):
+    def role(self, name, principal, component, log_prefix=None, extra_ssm=()):
         r = iam.Role(self, f"{name}Role", role_name=f"rop-{component}", assumed_by=principal)
         params = [component, *extra_ssm]
         r.add_to_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter", "ssm:GetParameters"],
             resources=[f"arn:{Aws.PARTITION}:ssm:{Aws.REGION}:{Aws.ACCOUNT_ID}:parameter/rop/{p}/*" for p in params]))
-        if lambda_logs:
-            r.add_to_policy(iam.PolicyStatement(
-                actions=["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
-                resources=[f"arn:{Aws.PARTITION}:logs:{Aws.REGION}:{Aws.ACCOUNT_ID}:log-group:/aws/lambda/rop-{component}*"]))
+        logs = log_prefix or f"/aws/lambda/rop-{component}"
+        r.add_to_policy(iam.PolicyStatement(
+            actions=["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+            resources=[f"arn:{Aws.PARTITION}:logs:{Aws.REGION}:{Aws.ACCOUNT_ID}:log-group:{logs}*"]))
         self.roles[name] = r
         return r
 
