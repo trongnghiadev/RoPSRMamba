@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from spark.jobs.j4_write_back import apply, plan
+from spark.jobs.j4_write_back import apply, plan, sync_vectors
 
 DB = "rop_test_j4wb"
 
@@ -22,8 +22,9 @@ def test_plan_rejects_different_image_sets():
 
 @pytest.fixture
 def db():
-    pymongo = pytest.importorskip("pymongo")
     import os
+
+    import pymongo
     cl = pymongo.MongoClient(os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true"),
                              serverSelectionTimeoutMS=2000)
     try:
@@ -47,6 +48,7 @@ def test_apply_writes_and_is_idempotent(db):
     new = {"a": "dg_a", "b": None, "c": "dg_a"}
     old = {x["_id"]: x["dup_group"] for x in db.images.find()}
     assert apply(db, plan(new, old), now) == (3, 0)
+    assert sync_vectors(db, now) == 3
     got = {x["_id"]: x for x in db.images.find()}
     assert {k: v["dup_group"] for k, v in got.items()} == new
     assert "dup_summary" not in got["b"] and "dup_summary" in got["c"]
@@ -63,4 +65,16 @@ def test_apply_skips_document_changed_meanwhile(db):
     db.images.update_one({"_id": "a"}, {"$set": {"dup_group": "dg_manual"}})   # người khác sửa sau khi đọc
     assert apply(db, changes, now) == (0, 1)
     assert db.images.find_one({"_id": "a"})["dup_group"] == "dg_manual"
-    assert db.image_vectors.find_one({"_id": "a"})["dup_group"] is None          # vector không lệch khỏi images
+    assert sync_vectors(db, now) == 1                                            # vector theo images: dg_manual
+    assert db.image_vectors.find_one({"_id": "a"})["dup_group"] == "dg_manual"
+
+
+def test_rerun_repairs_stale_vectors(db):
+    """images đã đúng nhưng ghi vector hỏng giữa chừng: lần chạy sau không còn gì để ghi ở images, vẫn sửa vector."""
+    now = datetime(2026, 12, 22, 0, 0, 0, 123456, tzinfo=timezone.utc)                  # có micro giây
+    new = {"a": "dg_a", "b": None, "c": "dg_a"}
+    old = {x["_id"]: x["dup_group"] for x in db.images.find()}
+    apply(db, plan(new, old), now)                                                      # vector chưa ghi
+    assert plan(new, {x["_id"]: x["dup_group"] for x in db.images.find()}) == []
+    assert sync_vectors(db, now) == 3 and sync_vectors(db, now) == 0
+    assert {x["_id"]: x["dup_group"] for x in db.image_vectors.find()} == new
