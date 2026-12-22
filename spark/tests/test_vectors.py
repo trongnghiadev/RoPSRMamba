@@ -52,6 +52,17 @@ def test_write_back_replaces_simulated_and_is_idempotent(db):
     db.images.update_one({"_id": "i03"}, {"$set": {"status": "quarantined"}})
     assert run(db, ids, vecs(), backbone="bb", pv="pv-x")["written"] == 1      # trường lọc đổi → ghi lại đúng ảnh đó
     assert run(db, ids[:-1], vecs()[:-1], backbone="bb", pv="pv-x")["images_without_vector"] == 1
+    db.images.update_one({"_id": "i05"}, {"$set": {"status": "deleted"}})
+    s = run(db, ids, vecs(), backbone="bb", pv="pv-x")
+    assert s["removed_deleted"] == 1 and db.image_vectors.find_one({"_id": "i05"}) is None
+
+
+def test_prepare_matches_stored(db):
+    from spark.common.vector_search import prepare
+    ids, v = [f"i{k:02d}" for k in range(20)], vecs()
+    run(db, ids, v, backbone="bb", pv="pv-x")
+    stored = np.asarray(db.image_vectors.find_one({"_id": "i07"})["vec"].as_vector().data)
+    assert np.allclose(prepare(db, v[7], "bb", "pv-x"), stored, atol=1e-5)
 
 
 def test_similar_respects_org_filter(db):
