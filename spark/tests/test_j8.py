@@ -58,7 +58,8 @@ def test_rerun_does_not_duplicate_tag(spark):
     """Chỉ chạy khi snapshot hiện hành đã có tag: nếu chưa, chạy job thật sẽ tạo phiên bản thật."""
     from spark.jobs.j8_shard_tag import current_snapshot
     snap = current_snapshot(spark, "local.gold.manifest")
-    if spark.sql(f"SELECT count(*) FROM local.gold.manifest.refs WHERE type = 'TAG' AND snapshot_id = {snap}").first()[0] == 0:
+    if spark.sql(f"SELECT count(*) FROM local.gold.manifest.refs WHERE type = 'TAG' AND snapshot_id = {snap} "
+                 "AND name LIKE 'dv-%'").first()[0] == 0:
         pytest.skip("snapshot hiện hành chưa có tag")
     n = spark.table("local.gold.data_versions").count()
     p = run_job({})
@@ -85,9 +86,11 @@ def test_sample_json_types(spark):
     from spark.jobs.j8_shard_tag import LAKE
     dv = spark.table("local.gold.data_versions").orderBy(F.desc("created_at")).first().data_version
     info = json.load(open(os.path.join(LAKE, "shards", dv, "manifest.json"), encoding="utf-8"))
-    sizes = []
+    total = {}
     for s in info["shards"]:
-        sizes.append(s["n"])
+        total[s["split"]] = total.get(s["split"], 0) + s["n"]
+    sizes = [s["n"] for s in info["shards"] if total[s["split"]] >= 500]   # split < 500 ảnh chỉ có một shard nhỏ
+    for s in info["shards"]:
         if s["split"] != "train" or s["shard"] != 0:
             continue
         with tarfile.open(os.path.join(LAKE, s["uri"])) as t:

@@ -119,7 +119,8 @@ def next_tag(existing, day):
 
 
 def stats(m, dv, qc_poor=None):
-    """qc_poor: (image_id, qc_poor bool) — ảnh có cờ lỗi J3/J5 (định nghĩa như C10)."""
+    """qc_poor: (image_id, qc_poor bool) — ảnh có cờ lỗi J3/J5; ảnh không có ở cả J3 lẫn J5 tính là kém. Khác C10 một
+    chút: C10 tính kém cả khi chỉ thiếu dòng J3 (hiện không có ảnh nào như vậy)."""
     if qc_poor is not None:
         m = m.join(qc_poor, "image_id", "left")
     dims = {"source": F.col("source"), "rop_binary": F.col("rop_binary").cast("string"),
