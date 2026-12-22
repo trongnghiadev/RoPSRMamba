@@ -97,6 +97,8 @@ So sánh tỉ lệ ROP chỉ gồm các nguồn có nhãn ROP mức bệnh nhân
 Nhiều ảnh của cùng một bệnh nhân không độc lập, nên dùng mô hình hỗn hợp với hiệu ứng ngẫu nhiên theo bệnh nhân. Chỉ dùng ảnh có ghi thiết bị và mã bệnh nhân.
 
 ```{r a3}
+# số đo khảo sát của Ostrava lấy trên bản có chữ in đè: A3 chỉ chạy trên số đo J3
+stopifnot("qc_source" %in% names(images), all(images$qc_source != "mongo"))
 q <- images |> filter(status == "ingested", !is.na(device), !is.na(patient_key), blur > 0) |>
   mutate(device = relevel(factor(device), ref = "Clarity RetCam 3"))
 fit_q <- function(f) {
