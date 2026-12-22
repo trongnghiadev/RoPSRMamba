@@ -55,6 +55,11 @@ def test_blocked_without_passing_contracts(spark):
 
 
 def test_rerun_does_not_duplicate_tag(spark):
+    """Chỉ chạy khi snapshot hiện hành đã có tag: nếu chưa, chạy job thật sẽ tạo phiên bản thật."""
+    from spark.jobs.j8_shard_tag import current_snapshot
+    snap = current_snapshot(spark, "local.gold.manifest")
+    if spark.sql(f"SELECT count(*) FROM local.gold.manifest.refs WHERE type = 'TAG' AND snapshot_id = {snap}").first()[0] == 0:
+        pytest.skip("snapshot hiện hành chưa có tag")
     n = spark.table("local.gold.data_versions").count()
     p = run_job({})
     assert p.returncode == 0 and "đã có tag" in p.stdout, p.stdout[-1500:]
@@ -68,6 +73,25 @@ def test_rebuild_val_shards_same_sha256(spark, tmp_path):
     dv = spark.table("local.gold.data_versions").orderBy(F.desc("created_at")).first()
     info = json.load(open(os.path.join(LAKE, "shards", dv.data_version, "manifest.json"), encoding="utf-8"))
     m = spark.read.option("tag", dv.data_version).table("local.gold.manifest").where("split = 'val'")
-    got = {(r["split"], r["shard"]): r["sha256"] for r in write_shards(m, LAKE, str(tmp_path)).collect()}
-    want = {(s["split"], s["shard"]): s["sha256"] for s in info["shards"] if s["split"] == "val"}
+    got = {(r["split"], r["shard"]): (r["sha256"], r["n"]) for r in write_shards(m, LAKE, str(tmp_path)).collect()}
+    want = {(s["split"], s["shard"]): (s["sha256"], s["n"]) for s in info["shards"] if s["split"] == "val"}
     assert got == want and len(want) >= 1
+
+
+def test_sample_json_types(spark):
+    """Nhãn trong JSON mẫu là số nguyên (không 2.0), null giữ null."""
+    import tarfile
+    from pyspark.sql import functions as F
+    from spark.jobs.j8_shard_tag import LAKE
+    dv = spark.table("local.gold.data_versions").orderBy(F.desc("created_at")).first().data_version
+    info = json.load(open(os.path.join(LAKE, "shards", dv, "manifest.json"), encoding="utf-8"))
+    sizes = []
+    for s in info["shards"]:
+        sizes.append(s["n"])
+        if s["split"] != "train" or s["shard"] != 0:
+            continue
+        with tarfile.open(os.path.join(LAKE, s["uri"])) as t:
+            metas = [json.loads(t.extractfile(x).read()) for x in t if x.name.endswith(".json")]
+        assert all(type(x["rop_binary"]) is int for x in metas)
+        assert all(x["rop_stage"] is None or type(x["rop_stage"]) is int for x in metas)
+    assert max(sizes) <= 1000 and min(sizes) >= 500                      # chia đều, không có shard đuôi rất nhỏ
