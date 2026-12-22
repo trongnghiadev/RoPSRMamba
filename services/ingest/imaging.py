@@ -10,10 +10,11 @@ THUMB_PX = 256
 
 EXT = {"jpeg": "jpg", "png": "png", "tiff": "tif"}
 
-# JPEG: bỏ APP1 (EXIF, XMP), APP13 (IPTC/Photoshop), COM. Giữ APP0 (JFIF), APP2 (ICC), APP14 (Adobe) vì ảnh hưởng màu.
-_JPEG_DROP = {0xE1, 0xED, 0xFE}
-# PNG: bỏ chunk văn bản, EXIF và thời gian; chunk ảnh và màu giữ nguyên.
-_PNG_DROP = {b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"}
+# Danh sách trắng: chỉ giữ phần cần để giải mã và hiển thị đúng màu; mọi APPn khác, COM và dữ liệu sau EOI bị bỏ.
+_JPEG_APP_KEEP = {0xE0: (b"JFIF\0", b"JFXX\0"), 0xE2: (b"ICC_PROFILE\0",), 0xEE: (b"Adobe",)}
+_PNG_KEEP = {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"cHRM", b"gAMA", b"iCCP", b"sBIT", b"sRGB", b"bKGD", b"pHYs"}
+# TIFF chỉ nhận nén không mất mát, để lưu lại mà pixel không đổi
+_TIFF_LOSSLESS = {"raw", "tiff_lzw", "tiff_adobe_deflate", "tiff_deflate", "packbits"}
 
 
 class BadImage(ValueError):
@@ -30,6 +31,19 @@ def sniff(b):
     return None
 
 
+def _entropy_end(b, i):
+    """Vị trí marker đầu tiên sau dữ liệu nén bắt đầu ở i (bỏ qua FF00 và RSTn)."""
+    while True:
+        j = b.find(b"\xff", i)
+        if j < 0 or j + 1 >= len(b):
+            raise BadImage("jpeg: thiếu EOI")
+        m = b[j + 1]
+        if m == 0x00 or 0xD0 <= m <= 0xD7 or m == 0xFF:
+            i = j + 1 if m == 0xFF else j + 2
+            continue
+        return j
+
+
 def _strip_jpeg(b):
     out, i = bytearray(b[:2]), 2
     while i < len(b):
@@ -39,20 +53,30 @@ def _strip_jpeg(b):
         if m == 0xFF:                     # byte đệm
             i += 1
             continue
-        if m == 0xD9 or 0xD0 <= m <= 0xD7 or m == 0x01:
+        if m == 0xD9:                     # EOI: bỏ mọi thứ phía sau
+            out += b"\xff\xd9"
+            return bytes(out)
+        if 0xD0 <= m <= 0xD7 or m == 0x01:
             out += b[i:i + 2]
             i += 2
             continue
         if i + 4 > len(b):
             raise BadImage("jpeg: cụt")
         n = struct.unpack(">H", b[i + 2:i + 4])[0]
-        if m == 0xDA:                     # SOS: phần còn lại là dữ liệu ảnh nén
-            out += b[i:]
-            return bytes(out)
-        if m not in _JPEG_DROP:
-            out += b[i:i + 2 + n]
+        seg = b[i:i + 2 + n]
+        if m == 0xDA:                     # SOS: chép header và dữ liệu nén tới marker kế tiếp
+            end = _entropy_end(b, i + 2 + n)
+            out += b[i:end]
+            i = end
+            continue
+        if 0xE0 <= m <= 0xEF:
+            keep = any(seg[4:].startswith(t) for t in _JPEG_APP_KEEP.get(m, ()))
+        else:
+            keep = m != 0xFE              # COM bỏ; SOFn, DHT, DQT, DRI... giữ
+        if keep:
+            out += seg
         i += 2 + n
-    return bytes(out)
+    raise BadImage("jpeg: thiếu EOI")
 
 
 def _strip_png(b):
@@ -66,7 +90,7 @@ def _strip_png(b):
         chunk = b[i:end]
         if len(chunk) != 12 + n or zlib.crc32(chunk[4:-4]) != struct.unpack(">I", chunk[-4:])[0]:
             raise BadImage("png: chunk hỏng")
-        if kind not in _PNG_DROP:
+        if kind in _PNG_KEEP:
             out += chunk
         i = end
         if kind == b"IEND":
@@ -75,15 +99,28 @@ def _strip_png(b):
 
 
 def _strip_tiff(b):
-    # TIFF giữ metadata trong IFD cùng chỗ với thông số ảnh nên không cắt bytes được; lưu lại không nén mất mát.
-    im = Image.open(io.BytesIO(b))
+    # metadata TIFF nằm cùng IFD với thông số ảnh nên không cắt bytes được: dựng ảnh mới từ pixel rồi lưu lại
+    with Image.open(io.BytesIO(b)) as im:
+        if getattr(im, "n_frames", 1) > 1:
+            raise BadImage("tiff nhiều trang")
+        comp = im.info.get("compression", "raw")
+        if comp not in _TIFF_LOSSLESS:
+            raise BadImage(f"tiff nén {comp}: lưu lại sẽ đổi pixel")
+        im.load()
+        px = im.copy()
+    px.info = {}
     buf = io.BytesIO()
-    im.save(buf, format="TIFF", compression=im.info.get("compression", "raw"))
+    px.save(buf, format="TIFF", compression=comp)
     return buf.getvalue()
 
 
 def strip_metadata(b, fmt):
-    return {"jpeg": _strip_jpeg, "png": _strip_png, "tiff": _strip_tiff}[fmt](b)
+    try:
+        return {"jpeg": _strip_jpeg, "png": _strip_png, "tiff": _strip_tiff}[fmt](b)
+    except BadImage:
+        raise
+    except Exception as e:  # Pillow không ghi được kiểu ảnh này: lỗi dữ liệu, chạy lại cũng vậy
+        raise BadImage(f"không xóa được metadata: {e}") from e
 
 
 def inspect(b):
@@ -108,6 +145,10 @@ def inspect(b):
 
 def thumbnail(b):
     with Image.open(io.BytesIO(b)) as im:
+        if im.mode in ("I;16", "I;16B", "I;16L", "I", "F"):     # 16 bit: co giãn theo min/max, không cắt ở 255
+            im = im.convert("F")
+            lo, hi = im.getextrema()
+            im = im.point(lambda v: (v - lo) * 255.0 / ((hi - lo) or 1)).convert("L")
         im = im.convert("RGB")
         im.thumbnail((THUMB_PX, THUMB_PX))
         buf = io.BytesIO()
