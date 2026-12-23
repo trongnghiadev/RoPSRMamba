@@ -96,7 +96,7 @@ def predict(db, msg, infer):
         "onnx_sha256": model["onnx_sha256"], "preprocess_version": out["preprocess_version"], "silver_sha256": out["silver_sha256"],
         "probs": {model["model_name"].split(".")[0]: p, "ensemble": p}, "pred": "rop" if p >= THRESHOLD else "no_rop",
         "threshold": THRESHOLD, "calibrated": False, "confidence": max(p, 1 - p), "flags": flags, "low_confidence": bool(flags),
-        "drift_score": None, "gradcam_key": None, "simulated": False, "updated_at": at}, "$setOnInsert": {"created_at": at}}, upsert=True)
+        "drift_score": None, "gradcam_key": None, "gradcam": None, "simulated": False, "updated_at": at}, "$setOnInsert": {"created_at": at}}, upsert=True)
 
 
 def gradcam(db, msg, explain, write):
@@ -115,10 +115,12 @@ def gradcam(db, msg, explain, write):
         raise Rejected("prediction_mismatch")
     path = f"outputs/{msg['job_id']}/{msg['image_id']}/gradcam.webp"
     write(path, out["webp"], "image/webp")
-    db.predictions.update_one({**key, "silver_sha256": out["silver_sha256"]}, {"$set": {
+    r = db.predictions.update_one({**key, "silver_sha256": out["silver_sha256"]}, {"$set": {
         "gradcam_key": path, "gradcam": {"target": "rop", "layer": out["layer"], "peak": out["peak"], "share": out["share"],
                                               "empty": out["peak"] <= 0},
         "updated_at": now()}})
+    if not r.matched_count:                                       # dự đoán vừa bị thay trong lúc tính
+        raise Rejected("prediction_mismatch")
 
 
 def process(db, cache, msg, infer, explain, write):

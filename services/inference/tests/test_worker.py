@@ -10,6 +10,8 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from services.inference import handler, worker
+from services.inference.models import DirStore, Models
+from services.inference.tests.fixtures import add_image, add_model, fundus, pooled_onnx
 
 MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")
 DB = "rop_worker_test"
@@ -286,7 +288,8 @@ def test_gradcam_is_stored_once(predicted):
     assert ex.files == {path: (b"anh", "image/webp")} and c.deleted == ["job:g:v1", f"pred:o:a:{MV}"]
     assert p["gradcam_key"] == path and p["gradcam"] == {"target": "rop", "layer": "A", "peak": 2.5, "share": 0.7, "empty": False}
     assert ex.calls == [{"image_key": "objects/bronze/a.png", "model": {"id": MV, "onnx_sha256": SHA}}] and p["updated_at"] > before["updated_at"]
-    assert {k: p[k] for k in before if k not in ("gradcam_key", "updated_at")} == {k: before[k] for k in before if k not in ("gradcam_key", "updated_at")}
+    same = set(before) - {"gradcam_key", "gradcam", "updated_at"}
+    assert {k: p[k] for k in same} == {k: before[k] for k in same}
     j = db.jobs.find_one({"_id": "g"})
     cam(db, ex, 2)
     assert len(ex.calls) == 1 and db.predictions.find_one() == p and db.jobs.find_one({"_id": "g"}) == j
@@ -308,6 +311,31 @@ def test_gradcam_needs_a_current_prediction(predicted, change):
     assert ex.calls == [] and predicted.jobs.find_one({"_id": "g"})["results"][0]["error"] == "no_prediction"
 
 
+def test_prediction_replaced_while_explaining(predicted):
+    """Bản đồ của tệp mô hình cũ không được gắn vào dự đoán mới, và job phải báo lỗi."""
+    class Replace(Explain):
+        def __call__(self, e):
+            predicted.predictions.update_one({}, {"$set": {"onnx_sha256": "b" * 64}})
+            return super().__call__(e)
+    cam(predicted, Replace())
+    assert predicted.predictions.find_one()["gradcam_key"] is None
+    assert predicted.jobs.find_one({"_id": "g"})["results"][0]["error"] == "prediction_mismatch"
+
+
+def test_new_prediction_drops_the_old_map(predicted):
+    cam(predicted, Explain())
+    predicted.models.update_one({"_id": MV}, {"$set": {"onnx_sha256": "b" * 64}})
+    predicted.jobs.update_one({"_id": "j"}, {"$set": {"status": "queued", "results": []}})
+    run(predicted, Infer(), msg("a"))
+    p = predicted.predictions.find_one()
+    assert p["onnx_sha256"] == "b" * 64 and p["gradcam_key"] is None and p["gradcam"] is None
+
+
+def test_empty_map_is_recorded(predicted):
+    cam(predicted, Explain(peak=0.0, share=0.0))
+    assert predicted.predictions.find_one()["gradcam"]["empty"] is True
+
+
 def test_gradcam_write_failure_is_retried(predicted):
     class Broken(Explain):
         def write(self, *_):
@@ -322,3 +350,22 @@ def test_task_must_match_the_job(predicted):
     worker.handle({"Records": [m]}, predicted, NoCache(), inf, ex, ex.write)
     m["body"] = json.dumps({**json.loads(m["body"]), "task": "xoa"})
     assert worker.handle({"Records": [m]}, predicted, NoCache(), inf, ex, ex.write)["batchItemFailures"] and ex.calls == inf.calls == []
+
+
+def test_lambda_runs_gradcam_for_real(db, monkeypatch, tmp_path):
+    """Qua lambda_handler với mô hình nhỏ và ảnh thật trên đĩa: suy luận, rồi Grad-CAM, tới tệp WebP."""
+    lake = str(tmp_path)
+    m, key = add_model(lake, *MV.split(":"), make=pooled_onnx), add_image(lake, fundus())
+    db.models.update_one({"_id": MV}, {"$set": {"onnx_sha256": m["onnx_sha256"]}})
+    db.images.update_one({"_id": "a"}, {"$set": {"s3.bronze": f"s3://lake/{key}"}})
+    job(db, "a")
+    db.jobs.insert_one({**db.jobs.find_one(), "_id": "g", "task": "gradcam"})
+    monkeypatch.setattr(worker, "connect", lambda: db)
+    monkeypatch.setattr(worker, "connect_cache", NoCache)
+    monkeypatch.setattr(handler, "_db", None)
+    monkeypatch.setattr(handler, "_models", Models(DirStore(lake), handler.PREPROCESS_VERSION, cache_dir=str(tmp_path / "c")))
+    g = msg("a", 2)
+    g["body"] = json.dumps({"job_id": "g", "image_id": "a", "model_version": MV, "task": "gradcam"})
+    assert handler.lambda_handler({"Records": [msg("a"), g]}, None) == {"batchItemFailures": []}
+    p = db.predictions.find_one()
+    assert p["gradcam_key"] == "outputs/g/a/gradcam.webp" and (tmp_path / p["gradcam_key"]).read_bytes()[8:12] == b"WEBP"

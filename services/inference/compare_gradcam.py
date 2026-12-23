@@ -26,7 +26,7 @@ N, MAX_DIFF = 16, 0.01
 
 
 def torch_cam(net, x, w=None):
-    """Grad-CAM chuẩn: trọng số kênh là trung bình đạo hàm của logit theo đầu vào của `global_pool`."""
+    """(logit, Grad-CAM chuẩn, tỉ phần). Trọng số kênh là trung bình đạo hàm của logit theo đầu vào của `global_pool`."""
     kept = []
     hook = net.model.global_pool.register_forward_pre_hook(lambda _, a: (a[0].retain_grad(), kept.append(a[0]))[0])
     with torch.enable_grad():
@@ -34,7 +34,9 @@ def torch_cam(net, x, w=None):
         z.backward()
     hook.remove()
     a = kept[0]
-    return float(z.detach()), torch.relu((a.grad.mean((2, 3), keepdim=True) * a).sum(1))[0].detach().numpy()
+    c = (a.grad.mean((2, 3), keepdim=True) * a).sum(1)[0].detach()
+    up = torch.relu(c)
+    return float(z.detach()), up.numpy(), float(up.sum() / c.abs().sum())
 
 
 def norm(c):
@@ -61,13 +63,15 @@ def main(lake, out=None):
         net = export_onnx.Served(net, meta["mean"], meta["std"]).eval()
         cam = Models(DirStore(lake), PREPROCESS_VERSION, cache_dir=os.path.join("work", "cam_cache")).cam(m["id"], m["onnx_sha256"])
         head = net.model.get_classifier()
-        diff, dp, corr, outside, shares, empty = [], [], [], [], [], 0
+        diff, dp, dpeak, dshare, corr, outside, shares, empty = [], [], [], [], [], [], [], 0
         shuffled = torch.randperm(head.weight.shape[1], generator=torch.Generator().manual_seed(0))
         for i in ids:
             x = tensor(png[i])
             z, c, share = cam(x)
-            zt, ct = torch_cam(net, x)
+            zt, ct, st = torch_cam(net, x)
             diff.append(np.abs(norm(c) - norm(ct)).max())
+            dpeak.append(abs(c.max() - ct.max()))
+            dshare.append(abs(share - st))
             dp.append(max(abs(prob(z) - prob(zt)), abs(prob(z) - prob(want[m["id"]][i]))))
             sheets.setdefault(i, []).append(overlay(png[i], c, share))
             shares.append((prob(z), share))
@@ -83,9 +87,9 @@ def main(lake, out=None):
             retina = (x[0].max(0) > 15).astype(np.float32)
             h = cv2.resize(c.astype(np.float32), retina.shape[::-1], interpolation=cv2.INTER_LINEAR)
             outside.append(float((h * (1 - retina)).sum() / h.sum()))
-        fine = max(diff) <= MAX_DIFF and max(dp) < 1e-4
+        fine = max(diff) <= MAX_DIFF and max(dp) < 1e-4 and max(dpeak) <= MAX_DIFF and max(dshare) <= MAX_DIFF
         good &= fine
-        print(f"{'đạt ' if fine else 'HỎNG'} {m['id']}: bản đồ lệch tối đa {max(diff):.1e}, xác suất {max(dp):.1e}; rỗng {empty}/{N}; "
+        print(f"{'đạt ' if fine else 'HỎNG'} {m['id']}: bản đồ lệch tối đa {max(diff):.1e}, xác suất {max(dp):.1e}, đỉnh {max(dpeak):.1e} logit, tỉ phần {max(dshare):.1e}; rỗng {empty}/{N}; "
               f"tương quan khi xáo {np.median(corr):.2f}; ngoài đáy mắt {np.median(outside):.0%} (tối đa {max(outside):.0%}); "
               f"tỉ phần: p<0,5 {med([s for p, s in shares if p < 0.5])}, p≥0,5 {med([s for p, s in shares if p >= 0.5])}", flush=True)
     if out:

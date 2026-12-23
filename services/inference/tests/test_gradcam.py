@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import pytest
 
-from services.inference import handler
+from services.inference import handler, models as models_mod
 from services.inference.gradcam import GradCam, overlay
 from services.inference.models import DirStore, Models, open_session
 from services.inference.tests.fixtures import add_image, add_model, fundus, pooled_onnx
@@ -78,6 +78,29 @@ def test_explain_uses_the_registered_file(tmp_path):
     assert handler.explain({"image_key": add_image(lake, b"hong"), "model": m}, models) == {"error": "decode_failed"}
     with pytest.raises(ValueError):
         handler.explain({"image_key": key, "model": {**m, "onnx_sha256": "0" * 64}}, models)
+
+
+def test_switching_models_and_bad_input(tmp_path, monkeypatch):
+    lake = str(tmp_path)
+    a, b = add_model(lake, make=pooled_onnx, graph_optimization="extended"), add_model(lake, "khac", make=pooled_onnx, bias=1.0)
+    key, levels = add_image(lake, fundus()), []
+    monkeypatch.setattr(models_mod, "open_session", lambda p, level, n: levels.append(level) or open_session(p, level, n))
+    models = Models(DirStore(lake), handler.PREPROCESS_VERSION, cache_dir=str(tmp_path / "c"))
+    handler.infer({"image_key": key, "models": [b]}, models)
+    levels.clear()
+    handler.explain({"image_key": key, "model": a}, models)
+    assert levels == ["extended"] * 2 and models.sessions == {} and len(list((tmp_path / "c").iterdir())) == 1
+    with pytest.raises(ValueError, match="image_key"):
+        handler.explain({"image_key": "models/x", "model": a}, models)
+    monkeypatch.setattr(models, "cam", lambda *_: type("C", (), {"layer": "A", "__call__": lambda s, x: (float("nan"), np.ones((2, 2)), 1.0)})())
+    with pytest.raises(ValueError, match="hữu hạn"):
+        handler.explain({"image_key": key, "model": a}, models)
+
+
+def test_last_pooling_layer_is_used(tmp_path):
+    """Khối SE cũng dùng GlobalAveragePool; phải lấy lớp cuối."""
+    _, cam, _ = build(tmp_path, extra_pool=True)(image())
+    assert cam[:256, :256] == pytest.approx(200 / 255 / 512**2, rel=1e-3)
 
 
 def test_store_write(tmp_path):

@@ -170,7 +170,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
 
     @app.post("/images/{image_id}/gradcam", status_code=202)
     def request_gradcam(image_id: str, response: Response, u: User = Depends(current_user)):
-        """Mỗi dự đoán chỉ tính một lần: đã có thì trả 200, đang chạy thì trả lại job đó."""
+        """Đã có thì trả 200, đang chạy thì trả lại job đó. Hai yêu cầu cùng lúc có thể tạo hai job; kết quả vẫn đúng."""
         guard(u, "gradcam", "RESULT_VIEW")
         if db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": "ingested"}, {"_id": 1}) is None:
             raise HTTPException(404, "not_found")

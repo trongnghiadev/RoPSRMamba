@@ -50,6 +50,11 @@ def tensor(png):
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[None]
 
 
+def check_key(key):
+    if not IMAGE_KEY.fullmatch(key):
+        raise ValueError(f"image_key không hợp lệ: {key}")
+
+
 def silver(data):
     """Tiền xử lý như J5; ảnh không xử lý được thì `png` là None và cờ đầu tiên là lý do."""
     try:
@@ -62,6 +67,7 @@ def silver(data):
 
 def explain(event, models):
     """Grad-CAM của một mô hình trên một ảnh: xác suất, ảnh phủ bản đồ nhiệt, giá trị lớn nhất và tỉ phần của bản đồ."""
+    check_key(event["image_key"])
     cam = models.cam(event["model"]["id"], event["model"]["onnx_sha256"])
     pre = silver(models.store.read(event["image_key"]))
     if pre["png"] is None:
@@ -75,8 +81,7 @@ def explain(event, models):
 
 def infer(event, models):
     key, wanted = event["image_key"], [(m["id"], m["onnx_sha256"]) for m in event["models"]]
-    if not IMAGE_KEY.fullmatch(key):
-        raise ValueError(f"image_key không hợp lệ: {key}")
+    check_key(key)
     if not wanted or len({i for i, _ in wanted}) != len(wanted):
         raise ValueError("danh sách mô hình trống hoặc trùng")
     ms, t = {}, time.perf_counter()

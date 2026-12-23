@@ -165,6 +165,16 @@ def test_gradcam_request_then_link(predicted):
     assert r == {"url": "https://s3/outputs/j/a/gradcam.webp?300", "expires_in": 300, "model_version": "m:1", "target": "rop", "empty": False}
 
 
+@pytest.mark.parametrize("over", [{"image_ids": ["b"]}, {"model_version": "m:0"}, {"task": None}, {"status": "succeeded"},
+                                  {"created_at": datetime(2020, 1, 1, tzinfo=timezone.utc)}])
+def test_only_the_same_running_job_is_reused(predicted, over):
+    now = datetime.now(timezone.utc)
+    predicted.jobs.insert_one({"_id": "cu", "type": "infer", "task": "gradcam", "org_id": "o1", "user_id": "u", "image_ids": ["a"], "model_version": "m:1",
+                               "status": "running", "progress": 0.0, "created_at": now, "updated_at": now, **over})
+    r = api(predicted, Queue()).post("/images/a/gradcam", headers=token(predicted, "doctor"))
+    assert r.status_code == 202 and r.json()["job_id"] != "cu"
+
+
 @pytest.mark.parametrize("image, who, code, why", [("b", "doctor", 404, "no_prediction"), ("z", "doctor", 404, "not_found"), ("a", "other", 404, "not_found"),
                                                    ("d", "doctor", 404, "not_found"), ("a", "admin", 403, "missing_permission")])
 def test_gradcam_refusals(predicted, image, who, code, why):

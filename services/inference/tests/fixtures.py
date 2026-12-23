@@ -25,7 +25,7 @@ def tiny_onnx(path, bias=0.0):
     onnx.save(h.make_model(g, opset_imports=[h.make_opsetid("", 17)], ir_version=8), path)
 
 
-def pooled_onnx(path, bias=0.0, square=False, pool=True, skip=False):
+def pooled_onnx(path, bias=0.0, square=False, pool=True, skip=False, extra_pool=False):
     """logit = trung bình (đỏ − lam) / 255, qua GlobalAveragePool như các CNN thật. `skip`: đầu ra dùng thêm ảnh, không hợp lệ."""
     import onnx
     from onnx import TensorProto as T, helper as h
@@ -33,13 +33,17 @@ def pooled_onnx(path, bias=0.0, square=False, pool=True, skip=False):
              h.make_node("GlobalAveragePool", ["a"], ["p"]) if pool else h.make_node("ReduceMean", ["a"], ["p"], axes=[2, 3]),
              h.make_node("Flatten", ["p"], ["q"]), h.make_node("Gemm", ["q", "w", "b"], ["d"]), h.make_node("Squeeze", ["d", "axis"], ["e"]),
              h.make_node("Mul", ["e", "e"], ["y"]) if square else h.make_node("Identity", ["e"], ["y"])]
+    if extra_pool:                                                 # nhân với 1 lấy từ một GlobalAveragePool khác
+        nodes[2:2] = [h.make_node("GlobalAveragePool", ["f"], ["g0"]), h.make_node("Mul", ["g0", "zero"], ["g1"]),
+                      h.make_node("Exp", ["g1"], ["g2"]), h.make_node("Mul", ["a", "g2"], ["a2"])]
+        nodes[6].input[0] = "a2"
     if skip:
         nodes += [h.make_node("ReduceMean", ["f"], ["s"], axes=[1, 2, 3], keepdims=0), h.make_node("Add", ["y", "s"], ["logit"])]
     else:
         nodes += [h.make_node("Identity", ["y"], ["logit"])]
     g = h.make_graph(nodes, "pooled", [h.make_tensor_value_info("image", T.UINT8, ["n", 3, 512, 512])],
                      [h.make_tensor_value_info("logit", T.FLOAT, ["n"])],
-                     [h.make_tensor("c", T.FLOAT, [], [255.0]), h.make_tensor("w", T.FLOAT, [3, 1], [1.0, 0.0, -1.0]),
+                     [h.make_tensor("c", T.FLOAT, [], [255.0]), h.make_tensor("zero", T.FLOAT, [], [0.0]), h.make_tensor("w", T.FLOAT, [3, 1], [1.0, 0.0, -1.0]),
                       h.make_tensor("b", T.FLOAT, [1], [bias]), h.make_tensor("axis", T.INT64, [1], [1])])
     onnx.save(h.make_model(g, opset_imports=[h.make_opsetid("", 17)], ir_version=8), path)
 

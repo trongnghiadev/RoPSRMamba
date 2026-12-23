@@ -25,14 +25,14 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 
 So với autograd của PyTorch trên 16 ảnh val (`compare_gradcam`, cần torch và timm), bản đồ đã chuẩn hóa về 0–1:
 
-| Mô hình | Lệch tối đa | `share` khi xác suất < 0,5 | `share` khi ≥ 0,5 | Nhiệt ngoài đáy mắt, trung vị (tối đa) |
+| Mô hình | Lệch tối đa | `share` khi xác suất < 0,5, trung vị (khoảng) | `share` khi ≥ 0,5 | Nhiệt ngoài đáy mắt, trung vị (tối đa) |
 |---|---|---|---|---|
-| DenseNet-121 | 3,0e-5 | 0,13 | 0,93 | 7 % (33 %) |
-| EfficientNet-B0 | 9,6e-5 | 0,09 | 0,85 | 2 % (23 %) |
-| Xception | 1,0e-4 | 0,07 | 0,99 | 5 % (88 %) |
-| MobileNetV3-Large | 3,8e-3 | 0,17 | 0,80 | 6 % (22 %) |
+| DenseNet-121 | 3,0e-5 | 0,13 (0,02–0,24) | 0,93 (0,64–0,99) | 7 % (33 %) |
+| EfficientNet-B0 | 9,6e-5 | 0,09 (0,01–0,32) | 0,85 (0,77–0,93) | 2 % (23 %) |
+| Xception | 1,0e-4 | 0,07 (0,00–0,48) | 0,99 (0,88–1,00) | 5 % (88 %) |
+| MobileNetV3-Large | 3,8e-3 | 0,17 (0,10–0,28) | 0,80 (0,56–0,87) | 6 % (22 %) |
 
-MobileNetV3 lệch nhiều hơn vì đầu ra không tuyến tính, sai phân chỉ là xấp xỉ.
+MobileNetV3 lệch nhiều hơn vì đầu ra không tuyến tính, sai phân chỉ là xấp xỉ. Bản đồ gần rỗng thì lệch tương đối lớn hơn: thử rộng ra 60 ảnh val, Xception lệch tới 6,1e-3 ở một ảnh có `share` gần 0, không nhìn thấy trên ảnh phủ màu.
 
 ## Gọi trực tiếp
 
