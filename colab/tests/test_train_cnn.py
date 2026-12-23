@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tarfile
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -80,9 +81,12 @@ def test_learns_and_evaluate_uses_best():
     assert t.auc([r["rop_binary"] for r in p], [r["prob"] for r in p]) == pytest.approx(m["auc"])
 
 
-def test_early_stop():
-    st = fit(Store(), {**CFG, "epochs": 9, "patience": 1, "lr": 0.0})      # lr 0: chỉ BatchNorm đổi, AUC không tăng mãi
-    assert st["epoch"] < 9 and st["epoch"] - st["best_epoch"] == 1
+def test_early_stop(monkeypatch):
+    y = np.array([m["rop_binary"] for _, m in VAL], dtype=np.float32)
+    logits = iter([1 - y, y, *[1 - y] * 20])                               # AUC val: 0, 1, rồi 0 mãi
+    monkeypatch.setattr(t, "predict", lambda *a: next(logits))
+    st = fit(Store(), {**CFG, "epochs": 9, "patience": 3})
+    assert (st["best_epoch"], st["epoch"], st["best_auc"]) == (2, 5, 1.0)
 
 
 def test_nan_keeps_last_checkpoint():
@@ -184,6 +188,65 @@ def test_schedule_steps_continue_after_resume(monkeypatch):
     fit(s, {**CFG, "epochs": 3, "patience": 9}, stop_after=1)
     fit(s, {**CFG, "epochs": 3, "patience": 9})
     assert steps == list(range(3 * (len(TRAIN) // CFG["batch"])))
+
+
+def patients():
+    """Nguồn a: bệnh nhân p0 có 90 ảnh dương, p1 có 10; 100 ảnh âm chia đều 10 bệnh nhân. Nguồn b: 20 ảnh dương, 4 bệnh nhân.
+    p0 có thêm 40 ảnh âm: số ảnh phải đếm trong từng ô, không đếm cả nhóm."""
+    spec = [("a", 1, "p0")] * 90 + [("a", 1, "p1")] * 10 + [("a", 0, f"n{i % 10}") for i in range(100)] + [("b", 1, f"q{i % 4}") for i in range(20)] + [("a", 0, "p0")] * 40
+    return [(b"", {"source": s, "rop_binary": y, "split_group": g}) for s, y, g in spec]
+
+
+@pytest.mark.parametrize("balance", [0.0, 0.5, 1.0])
+def test_balance_keeps_source_and_label_mix(balance):
+    r = patients()
+    w = t.sample_weights(r, balance)
+    cell = [(m["source"], m["rop_binary"]) for _, m in r]
+    for c, n in Counter(cell).items():
+        assert sum(v for v, k in zip(w, cell) if k == c) == pytest.approx(n)
+    share = sum(w[:90]) / sum(w[:100])                                      # phần của p0 trong ảnh dương nguồn a
+    assert share == pytest.approx({0.0: 0.9, 0.5: 0.75, 1.0: 0.5}[balance])
+
+
+def test_epoch_order_follows_weights():
+    r = patients()
+    gen = torch.Generator().manual_seed(0)
+    w, total = t.sample_weights(r, 0.5), np.zeros(len(r))
+    for _ in range(400):
+        c = np.bincount(t.epoch_order(r, 0.5, gen), minlength=len(r))
+        assert c.sum() == len(r) and (c >= np.floor(w - 1e-9)).all() and (c <= np.ceil(w + 1e-9)).all()
+        total += c
+    assert abs(total / 400 - w).max() < 0.12
+
+
+def test_epoch_order_without_balance_is_permutation():
+    r = patients()
+    a, b = (t.epoch_order(r, 0.0, torch.Generator().manual_seed(1)) for _ in range(2))
+    assert sorted(a) == list(range(len(r))) and (a == b).all()
+    x, y = (t.epoch_order(r, 0.5, torch.Generator().manual_seed(k)) for k in (1, 2))
+    assert not (x == y).all()                                              # đổi theo seed
+    z = t.epoch_order(r, 1.0, torch.Generator().manual_seed(1))             # ảnh của p1 lặp 5 lần
+    assert (z[1:] == z[:-1]).sum() < 10                                     # các bản lặp phải nằm rải rác
+
+
+def test_fit_trains_on_epoch_order(monkeypatch):
+    made, used, order, batches = [], [], t.epoch_order, t.batches
+
+    def spy_order(rows, balance, gen):
+        assert balance == 0.7
+        made.append(order(rows, balance, gen))
+        return made[-1]
+
+    def spy_batches(rows, cfg, workers, order=None, drop_last=False):
+        if drop_last:
+            used.append(order)
+        return batches(rows, cfg, workers, order, drop_last)
+
+    monkeypatch.setattr(t, "epoch_order", spy_order)
+    monkeypatch.setattr(t, "batches", spy_batches)
+    fit(Store(), {**CFG, "balance": 0.7}, stop_after=2)
+    assert len(used) == 2 and all(u is m for u, m in zip(used, made))
+    assert not (used[0] == used[1]).all()                                   # mỗi epoch một thứ tự khác
 
 
 def test_fit_refuses_leak():
