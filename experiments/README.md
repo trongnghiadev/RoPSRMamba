@@ -274,7 +274,8 @@ trung bình + nhiệt độ** (T = 1,71 khi khớp trên cả val).
 ## ONNX và INT8 trên CPU (val, 23/12/2026)
 
 Mã: `colab/export_onnx.py` (cách chạy ở `colab/README.md`). ONNX opset 17, ONNX Runtime 1.32, Intel i5-10300H. Độ trễ là trung vị 9 lần
-chạy một ảnh 512 px, không gồm giải mã ảnh; chỉ để so các tệp với nhau, số chính thức đo trên Lambda.
+chạy một ảnh 512 px, không gồm giải mã ảnh; mỗi tệp lấy mức nhanh hơn trong hai mức tối ưu đồ thị `all` và `extended`
+(cách đo này chốt sau khi đã bắt đầu chấm val, và chỉ có lợi cho FP32). Chỉ để so các tệp với nhau, số chính thức đo trên Lambda.
 
 | Mô hình | Lệch PyTorch tối đa (xác suất) | FP32 1 / 4 luồng | INT8 động, 1 luồng | INT8 tĩnh, 1 luồng | AUC FP32 | AUC INT8 động | AUC INT8 tĩnh |
 |---|---|---|---|---|---|---|---|
@@ -293,5 +294,5 @@ nhất 1,5 lần. **Không tệp INT8 nào đạt, cả bốn mô hình phục v
 - Ba mô hình còn lại mất AUC từ 0,19 đến 0,43. Bản tĩnh của DenseNet-121 trả cùng một logit cho mọi ảnh, tức là hỏng hẳn. Chưa tìm ra nguyên nhân;
   kết quả này chỉ nói về hai cấu hình đã thử (động; tĩnh QDQ theo kênh, MinMax, 128 ảnh train), không phải INT8 nói chung.
 - INT8 động chậm hơn FP32 ở cả bốn mô hình trên CPU này (không có VNNI).
-- **Trọng số cực nhỏ làm DenseNet-121 chậm 3,6 lần.** Bản xuất đầu mất 1 968 ms mỗi ảnh (1 luồng) vì khoảng 78 nghìn trọng số denormal;
+- **Trọng số cực nhỏ làm DenseNet-121 chậm khoảng 3,5 lần** (hai lần đo khác nhau, tải nền không giống hệt). Bản xuất đầu mất 1 968 ms mỗi ảnh (1 luồng) vì khoảng 78 nghìn trọng số denormal;
   đưa |w| < 1e-20 về 0 thì còn 554 ms, AUC không đổi. INT8 của DenseNet-121 vẫn cho AUC như cũ, nên đây không phải lý do INT8 hỏng.
