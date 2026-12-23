@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from pymongo import MongoClient
 
-from services.api.app import auth
+from services.api.app import auth, registry
 from services.api.app.cache import Cache
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -35,6 +35,10 @@ class User:
 class PermChange(BaseModel):
     grant_mask: int | None = None
     deny_mask: int | None = None
+
+
+class Activation(BaseModel):
+    registry_version: int           # số thấy ở GET /admin/models
 
 
 def jsonable(doc):
@@ -100,7 +104,10 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None):
     def active_model():
         m = cache.get_json("model:active")
         if m is None:
-            m = db.models.find_one({"status": "active"}, {"_id": 1})["_id"]
+            m = registry.current(db)[0]
+            if m is None:
+                raise HTTPException(503, "no_active_model")
+            m = m["_id"]
             cache.set_json("model:active", m, MODEL_TTL)
         return m
 
@@ -182,6 +189,26 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None):
                                   "after": {"grant_mask": "0x%X" % grant, "deny_mask": "0x%X" % deny, "effective_mask": "0x%X" % eff}})
         cache.delete(f"perm:{uid}")   # ghi MongoDB trước, rồi xóa key (không cập nhật key)
         return {"user_id": uid, "effective_mask_hex": "0x%X" % eff, "perm_version": t["perm_version"] + 1}
+
+    @app.get("/admin/models")
+    def list_models(u: User = Depends(current_user)):
+        guard(u, "models", "MODEL_MANAGE")
+        active, version = registry.current(db)
+        return {"registry_version": version, "active": active and active["_id"],
+                "models": jsonable(list(db.models.find().sort([("created_at", -1), ("_id", 1)])))}
+
+    @app.post("/admin/models/{model_id}/activate")
+    def activate_model(model_id: str, body: Activation, u: User = Depends(current_user)):
+        guard(u, "activate", "MODEL_ACTIVATE")
+        with cache.lock("model:activate", 30000) as free:
+            if not free:
+                raise HTTPException(409, "activation_in_progress")
+            try:
+                version = registry.activate(db, model_id, u.id, body.registry_version, datetime.now(timezone.utc))
+            except registry.Refused as e:
+                raise HTTPException(e.code, e.reason)
+            cache.delete("model:active")
+        return {"active": model_id, "registry_version": version}
 
     return app
 

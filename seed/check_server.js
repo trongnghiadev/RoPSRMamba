@@ -64,6 +64,8 @@ const ttlGrant = idx("support_grants", { expires_at: 1 });
 check("TTL support_grants.expires_at", !!ttlGrant && ttlGrant.expireAfterSeconds === 0);
 const uq = idx("predictions", { image_id: 1, model_version: 1 });
 check("unique predictions(image_id, model_version)", !!uq && uq.unique === true);
+const oneActive = d.models.getIndexes().find(i => i.name === "one_active");
+check("models chỉ một active (unique một phần)", !!oneActive && oneActive.unique === true && oneActive.partialFilterExpression.status === "active");
 
 // 5. Truy vấn $bitsAllSet khớp kết quả tính lại từ tệp dump
 const users = lines("users").map(l => EJSON.parse(l));
