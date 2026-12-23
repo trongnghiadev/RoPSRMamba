@@ -132,6 +132,67 @@ def test_augment():
     assert white[:, :, 12:20, 12:20].min() > 0.99
 
 
+def test_flip_rotate_keeps_shape():
+    a = torch.tensor([0.0, 0.26, -0.26, 0.1] * 4)
+    fx, fy = torch.tensor([1.0, 1, -1, -1]).repeat_interleave(4), torch.tensor([1.0, -1, 1, -1]).repeat_interleave(4)
+    m = t.flip_rotate(a, fx, fy)[:, :, :2]
+    assert torch.allclose(m @ m.transpose(1, 2), torch.eye(2).expand(16, 2, 2), atol=1e-6)      # trực giao: không co giãn, không xiên
+    assert torch.allclose(torch.det(m), fx * fy, atol=1e-6)
+
+
+def test_augment_keeps_disc_round():
+    g = torch.arange(65) - 32.0
+    disc = ((g[:, None] ** 2 + g[None] ** 2) < 20 ** 2).float().expand(32, 3, 65, 65)
+    out = t.augment(disc, torch.Generator().manual_seed(3), {**CFG, "jitter": 0})
+    assert (out - disc).abs().mean() < 0.02                                 # đĩa tròn ở tâm: xoay, lật kiểu gì cũng như cũ
+
+
+def test_predict_is_eval_mode():
+    model = net().train()
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    a, b = (t.predict(model.train(), VAL, CFG, NORM, 0, "cpu") for _ in range(2))
+    assert (a == b).all() and all(torch.equal(v, before[k]) for k, v in model.state_dict().items())
+
+
+def test_fit_augments_then_normalizes(monkeypatch):
+    seen = []
+    monkeypatch.setattr(t, "augment", lambda x, gen, cfg: torch.full_like(x, 0.75))
+    model = net()
+    model.register_forward_pre_hook(lambda m, a: seen.append(a[0].clone()) if m.training else None)
+    s = Store()
+    t.fit(model, TRAIN, VAL, CFG, NORM, s.load, s.save, workers=0, log=lambda m: None, stop_after=1)
+    assert len(seen) == len(TRAIN) // CFG["batch"] and all((x == 1).all() for x in seen)         # (0,75 − 0,5) / 0,25
+
+
+@pytest.mark.parametrize("how", ["lr", "clip"])
+def test_fit_uses_schedule_and_clip(monkeypatch, how):
+    """LR lịch trả 0, hoặc ngưỡng cắt gradient 0, thì trọng số phải đứng yên."""
+    cfg = {**CFG, "weight_decay": 0.0}
+    if how == "lr":
+        monkeypatch.setattr(t, "lr_at", lambda *a: 0.0)
+    else:
+        cfg["clip"] = 0.0
+    model, start = net(), net()
+    s = Store()
+    t.fit(model, TRAIN, VAL, cfg, NORM, s.load, s.save, workers=0, log=lambda m: None, stop_after=1)
+    assert all(torch.equal(a, b) for a, b in zip(model.parameters(), start.parameters()))
+
+
+def test_fit_refuses_leak():
+    s = Store()
+    leak = TRAIN + [(d, {**m, "split": "train"}) for d, m in VAL[:1]]
+    with pytest.raises(ValueError, match="cả train và val"):
+        t.fit(net(), leak, VAL, CFG, NORM, s.load, s.save, workers=0, log=lambda m: None)
+
+
+def test_broken_checkpoint_message():
+    s = Store()
+    fit(s, stop_after=1)
+    s.data = s.data[:len(s.data) // 2]
+    with pytest.raises(RuntimeError, match="last.pt hỏng"):
+        fit(s)
+
+
 def test_lr_schedule():
     lr = [t.lr_at(s, 10, CFG) for s in range(40)]
     assert lr[0] == pytest.approx(CFG["lr"] / 10) and max(lr) == pytest.approx(CFG["lr"]) and lr[10:] == sorted(lr[10:], reverse=True)

@@ -78,7 +78,7 @@ python -m pytest colab/tests
    cuối đã lưu, mô hình đã xong thì bỏ qua.
 3. Chép `MyDrive/rop_lake/landing/_colab/kind=checkpoint/` về `work/lake/landing/_colab/`.
 
-Mỗi lần chạy nằm ở `kind=checkpoint/dv=…/model=…/run=…/`; `run` là băm của mô hình, cấu hình và checksum dữ liệu, nên đổi cấu
+Mỗi lần chạy nằm ở `kind=checkpoint/dv=…/model=…/run=…/`; `run` là băm của mô hình, cấu hình, checksum dữ liệu và phiên bản mã, nên đổi cấu
 hình là một lần chạy mới, không ghi đè lần cũ.
 
 | Tệp | Nội dung |
@@ -90,6 +90,7 @@ hình là một lần chạy mới, không ghi đè lần cũ.
 
 Mặc định: 512 px, batch 32, tối đa 15 epoch, dừng sớm sau 5 epoch, AdamW 3e-4 với khởi động 1 epoch rồi cosine; augment lật, xoay
 ±15°, sáng và tương phản ±20 %. Không đặt trọng số lớp (train có 33,5 % ảnh dương) để xác suất không bị lệch trước khi hiệu chỉnh.
+Hết bộ nhớ GPU (dễ gặp nhất ở DenseNet-121) thì đặt `CONFIG = {"batch": 16}`.
 AUC val hơi lạc quan vì val được dùng để chọn epoch. Nhóm có dưới 10 ảnh ở một lớp thì không báo AUC.
 
 `SOURCE = "s3"` chưa dùng được: chạy tiếp cần đọc lại checkpoint, còn `colab-trainer` hiện chỉ được ghi `landing/_colab/`.

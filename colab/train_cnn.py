@@ -22,6 +22,7 @@ from torch.utils.data import DataLoader, Dataset
 
 DEFAULTS = {"size": 512, "batch": 32, "epochs": 15, "patience": 5, "lr": 3e-4, "weight_decay": 1e-2, "warmup_epochs": 1,
             "drop_rate": 0.2, "clip": 1.0, "rotate": 15, "jitter": 0.2, "seed": 42}
+CODE_VERSION = 1                        # tăng khi đổi cách huấn luyện, để không nối tiếp checkpoint của mã cũ
 MIN_CLASS = 10                          # ít hơn 10 ảnh mỗi lớp thì không báo AUC của nhóm đó
 
 
@@ -92,15 +93,19 @@ def normalize(x, norm):
     return (x - mean) / std
 
 
+def flip_rotate(a, fx, fy):
+    """Ma trận affine 2×3 = xoay góc `a` nhân lật (fx, fy = ±1): luôn trực giao nên không làm méo ảnh."""
+    zero = torch.zeros_like(a)
+    return torch.stack([torch.stack([fx * a.cos(), -fy * a.sin(), zero], 1), torch.stack([fx * a.sin(), fy * a.cos(), zero], 1)], 1)
+
+
 def augment(x, gen, cfg):
     """Lật ngang/dọc, xoay ±`rotate` độ, đổi độ sáng và tương phản ±`jitter`, mỗi ảnh một tham số; viền trống là 0 (đen)."""
     n = len(x)
     u = torch.rand(n, 5, generator=gen).to(x.device)
     a = (u[:, 0] * 2 - 1) * math.radians(cfg["rotate"])
     fx, fy = (torch.where(u[:, k] < 0.5, -1.0, 1.0) for k in (1, 2))
-    zero = torch.zeros_like(a)
-    theta = torch.stack([torch.stack([fx * a.cos(), -a.sin(), zero], 1), torch.stack([a.sin(), fy * a.cos(), zero], 1)], 1)
-    x = F.grid_sample(x, F.affine_grid(theta, x.shape, align_corners=False), align_corners=False)
+    x = F.grid_sample(x, F.affine_grid(flip_rotate(a, fx, fy), x.shape, align_corners=False), align_corners=False)
     b, c = (1 + (u[:, k] * 2 - 1).view(-1, 1, 1, 1) * cfg["jitter"] for k in (3, 4))
     mean = x.mean((1, 2, 3), keepdim=True)
     return (((x - mean) * c + mean) * b).clamp(0, 1)
@@ -165,8 +170,8 @@ def predict(model, rows, cfg, norm, workers, dev):
 
 
 def run_id(name, cfg, checksum):
-    """Cùng mô hình + cấu hình + dữ liệu → cùng thư mục, nên chạy lại là chạy tiếp; đổi một thứ là một lần chạy mới."""
-    return hashlib.sha256(json.dumps([name, cfg, checksum], sort_keys=True).encode()).hexdigest()[:12]
+    """Cùng mô hình + cấu hình + dữ liệu + phiên bản mã → cùng thư mục, nên chạy lại là chạy tiếp; đổi một thứ là một lần chạy mới."""
+    return hashlib.sha256(json.dumps([CODE_VERSION, name, cfg, checksum], sort_keys=True).encode()).hexdigest()[:12]
 
 
 def fit(model, train, val, cfg, norm, load, save, workers=2, log=print, stop_after=None):
@@ -184,7 +189,10 @@ def fit(model, train, val, cfg, norm, load, save, workers=2, log=print, stop_aft
     st = {"epoch": 0, "best_epoch": 0, "best_auc": -1.0, "best": None, "history": []}
     blob = load()
     if blob:
-        ck = torch.load(io.BytesIO(blob), map_location="cpu", weights_only=True)
+        try:
+            ck = torch.load(io.BytesIO(blob), map_location="cpu", weights_only=True)
+        except Exception as err:
+            raise RuntimeError("last.pt hỏng (chép dở?): khôi phục bản trước từ lịch sử phiên bản của Drive, hoặc xóa để huấn luyện lại") from err
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
         scaler.load_state_dict(ck["scaler"])
@@ -216,7 +224,8 @@ def fit(model, train, val, cfg, norm, load, save, workers=2, log=print, stop_aft
         train_loss = float(total) / per_epoch
         z = predict(model, val, cfg, norm, workers, dev)
         if not (math.isfinite(train_loss) and np.isfinite(z).all()):
-            raise FloatingPointError(f"epoch {e}: loss hoặc logit không hữu hạn; checkpoint epoch trước còn nguyên")
+            raise FloatingPointError(f"epoch {e}: loss hoặc logit không hữu hạn; checkpoint epoch trước còn nguyên. "
+                                     "Chạy lại dễ gặp đúng chỗ này; giảm lr hoặc đổi seed trong CONFIG")
         row = {"epoch": e, "train_loss": train_loss, "val_auc": auc(y_val, z), "seconds": round(time.time() - t0, 1),
                "val_loss": float(F.binary_cross_entropy_with_logits(torch.from_numpy(z), torch.from_numpy(y_val).float()))}
         st["history"].append(row)

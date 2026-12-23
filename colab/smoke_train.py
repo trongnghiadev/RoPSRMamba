@@ -1,5 +1,5 @@
 """Chạy thử colab/train_cnn.ipynb trên CPU: mô hình nhẹ, trọng số ngẫu nhiên, 64 ảnh mỗi split, ảnh 128 px, 2 epoch, rồi chạy lại
-để kiểm nhánh "đã xong". Chỉ kiểm mã chạy hết; AUC không có ý nghĩa. Ghi vào kind=checkpoint_smoke.
+để kiểm nhánh "đã xong" và nhánh thiếu best.pt. Chỉ kiểm mã chạy hết; AUC không có ý nghĩa. Ghi vào kind=checkpoint_smoke.
     python colab/smoke_train.py [LAKE_DIR]
 """
 import json
@@ -29,6 +29,11 @@ def main():
         first = ns["results"][name]
         exec(cells[3], ns)                                  # ô huấn luyện lần hai: đọc metrics.json, không huấn luyện lại
         assert ns["results"][name] == first and first["epochs_run"] == 2 and first["kind"] == "checkpoint_smoke"
+        best = f"{lake}/{ns['out']}best.pt"
+        os.remove(best)                                     # như khi Drive chưa kịp nhận best.pt: đánh giá lại, không huấn luyện lại
+        exec(cells[3], ns)
+        again = ns["results"][name]
+        assert os.path.exists(best) and again["history"] == first["history"] and again["val"] == first["val"]
         files = sorted(os.listdir(f"{lake}/{ns['out']}"))
         assert files == ["best.pt", "last.pt", "metrics.json", "val_probs.csv"], files
     print("OK")

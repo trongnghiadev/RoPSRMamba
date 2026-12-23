@@ -119,9 +119,10 @@ results = {}
 for name in MODELS:
     run = tcnn.run_id(name, cfg, manifest["checksum"])
     out = f"landing/_colab/kind={KIND}/dv={DV}/model={name}/run={run}/"
-    done = get_bytes(out + "metrics.json")
-    if done:
-        results[name] = json.loads(done)
+    done = json.loads(get_bytes(out + "metrics.json") or "null")
+    # Drive tải lên không theo thứ tự: có metrics.json chưa chắc đã có best.pt nguyên vẹn. Thiếu thì chỉ đánh giá lại từ last.pt
+    if done and exists(out + "val_probs.csv") and hashlib.sha256(get_bytes(out + "best.pt") or b"").hexdigest() == done["best_pt_sha256"]:
+        results[name] = done
         print(name, run, "đã xong, bỏ qua")
         continue
     print(name, run)
@@ -147,7 +148,7 @@ for name in MODELS:
         "best_pt_sha256": hashlib.sha256(best).hexdigest(), "train_code_sha256": sha256(tcnn.__file__),
         "torch": torch.__version__, "timm": timm.__version__, "gpu": GPU,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    put_bytes(json.dumps(results[name], indent=2, ensure_ascii=False).encode(), out + "metrics.json")     # ghi cuối: có tệp này = đã xong
+    put_bytes(json.dumps(results[name], indent=2, ensure_ascii=False).encode(), out + "metrics.json")     # ghi sau cùng
     del model, st, best
     gc.collect()
     torch.cuda.empty_cache()
