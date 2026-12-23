@@ -209,7 +209,8 @@ Tiêu chí đặt trước khi chạy: dùng cân mẫu nếu, tính trung bình
 ## Bốn CNN trên val (Colab T4, 23/12/2026)
 
 `colab/train_cnn.ipynb`, cùng cấu hình (ảnh 512 × 512, batch 32, AdamW, tối đa 15 epoch, dừng sớm sau 5 epoch, một seed,
-`balance` = 0), cùng 1 090 ảnh val của `dv-20261222-3` (335 ảnh dương). Epoch tốt nhất chọn theo AUC val.
+`balance` = 0), cùng 1 090 ảnh val của `dv-20261222-3` (335 ảnh dương). Chỉ chuẩn hóa đầu vào theo trọng số pretrained của
+từng mô hình: Xception dùng mean/std 0,5, ba mô hình kia dùng mean/std ImageNet. Epoch tốt nhất chọn theo AUC val.
 
 | Mô hình | Run | Epoch tốt nhất / đã chạy | Giây/epoch | AUC val (CI 95 %) | Ostrava (CI 95 %) | ROP-VL |
 |---|---|---|---|---|---|---|
@@ -220,8 +221,10 @@ Tiêu chí đặt trước khi chạy: dùng cân mẫu nếu, tính trung bình
 
 CI từ bootstrap theo nhóm bệnh nhân (2 000 lần). Giây/epoch là trung vị, gồm cả lượt đánh giá val.
 
-- **DenseNet-121 và Xception ngang nhau** (hiệu 0,005; CI −0,024 đến 0,027). Cả hai cao hơn MobileNetV3-Large: DenseNet-121
-  hơn 0,048 (0,018 đến 0,077), Xception hơn 0,042 (0,009 đến 0,081). Các CI này chưa hiệu chỉnh cho sáu cặp so sánh.
+- **Chưa thấy khác biệt rõ giữa DenseNet-121 và Xception** (hiệu 0,005; CI −0,024 đến 0,027). DenseNet-121 hơn
+  EfficientNet-B0 0,031 (0,003 đến 0,067) và hơn MobileNetV3-Large 0,048 (0,018 đến 0,077); Xception hơn MobileNetV3-Large
+  0,042 (0,009 đến 0,081). Hai cặp còn lại có CI chứa 0.
+- Hiệu chỉnh Bonferroni cho sáu cặp thì chỉ còn DenseNet-121 so với MobileNetV3-Large có CI không chứa 0 (0,007 đến 0,090).
 - **Khác biệt nằm ở Ostrava.** Trên ROP-VL bốn mô hình gần như bằng nhau (0,981–0,985). Ostrava val chỉ có 7 nhóm bệnh nhân
   dương nên CI rất rộng.
 - Ở ngưỡng 0,5, độ nhạy trên Ostrava từ 0,36 (MobileNetV3-Large) đến 0,66 (DenseNet-121), độ đặc hiệu 0,94–0,98. Ngưỡng này
