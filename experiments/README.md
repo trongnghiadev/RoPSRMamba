@@ -205,3 +205,25 @@ Tiêu chí đặt trước khi chạy: dùng cân mẫu nếu, tính trung bình
 - Ở ngưỡng 0,5, độ nhạy trên Ostrava giảm từ 0,66 xuống 0,32 (DenseNet-121) và từ 0,51 xuống 0,33 (EfficientNet-B0),
   còn độ đặc hiệu tăng từ 0,96 lên 0,99 và 0,98. Một phần là do điểm hoạt động dịch đi, vì ngưỡng 0,5 chưa hiệu chỉnh.
 - Giới hạn: một seed, val Ostrava có 7 nhóm bệnh nhân dương, và epoch được chọn trên chính val.
+
+## Bốn CNN trên val (Colab T4, 23/12/2026)
+
+`colab/train_cnn.ipynb`, cùng cấu hình (ảnh 512 × 512, batch 32, AdamW, tối đa 15 epoch, dừng sớm sau 5 epoch, một seed,
+`balance` = 0), cùng 1 090 ảnh val của `dv-20261222-3` (335 ảnh dương). Epoch tốt nhất chọn theo AUC val.
+
+| Mô hình | Run | Epoch tốt nhất / đã chạy | Giây/epoch | AUC val (CI 95 %) | Ostrava (CI 95 %) | ROP-VL |
+|---|---|---|---|---|---|---|
+| DenseNet-121 | `d057bbc6ed34` | 2 / 7 | 139 | 0,926 (0,862–0,975) | 0,879 (0,621–0,963) | 0,981 |
+| Xception | `27291fa33133` | 6 / 11 | 233 | 0,921 (0,866–0,967) | 0,868 (0,649–0,941) | 0,983 |
+| EfficientNet-B0 | `7d1266c7188f` | 5 / 10 | 85 | 0,895 (0,813–0,960) | 0,830 (0,533–0,934) | 0,984 |
+| MobileNetV3-Large | `6298aa7a96ef` | 6 / 11 | 65 | 0,878 (0,799–0,947) | 0,791 (0,479–0,902) | 0,985 |
+
+CI từ bootstrap theo nhóm bệnh nhân (2 000 lần). Giây/epoch là trung vị, gồm cả lượt đánh giá val.
+
+- **DenseNet-121 và Xception ngang nhau** (hiệu 0,005; CI −0,024 đến 0,027). Cả hai cao hơn MobileNetV3-Large: DenseNet-121
+  hơn 0,048 (0,018 đến 0,077), Xception hơn 0,042 (0,009 đến 0,081). Các CI này chưa hiệu chỉnh cho sáu cặp so sánh.
+- **Khác biệt nằm ở Ostrava.** Trên ROP-VL bốn mô hình gần như bằng nhau (0,981–0,985). Ostrava val chỉ có 7 nhóm bệnh nhân
+  dương nên CI rất rộng.
+- Ở ngưỡng 0,5, độ nhạy trên Ostrava từ 0,36 (MobileNetV3-Large) đến 0,66 (DenseNet-121), độ đặc hiệu 0,94–0,98. Ngưỡng này
+  chưa hiệu chỉnh, chưa dùng để sàng lọc được.
+- Giới hạn: một seed; epoch được chọn trên chính val nên AUC hơi lạc quan; chưa đánh giá trên test và test_external.
