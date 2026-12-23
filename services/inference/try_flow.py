@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 
 os.environ.setdefault("ROP_API_AUTOSTART", "0")
@@ -41,6 +42,33 @@ class Queue:
         return failed
 
 
+class Folder:
+    def url(self, key, seconds):
+        return key
+
+
+def gradcam(db, api, head, q, c, image, made):
+    path, q.messages = f"/images/{image}/gradcam", []
+    api.get(f"/images/{image}/prediction", headers=head)               # để bản cũ nằm trong cache
+    r = api.post(path, headers=head)
+    ok(r.status_code == 202 and [m["task"] for m in q.messages] == ["gradcam"], "nhận yêu cầu Grad-CAM")
+    t = time.perf_counter()
+    failed = q.deliver(c)
+    t = time.perf_counter() - t
+    j = db.jobs.find_one({"_id": r.json()["job_id"]})
+    if failed or j["status"] != "succeeded":
+        print(failed, j, c.logs())
+    ok(not failed and j["status"] == "succeeded", f"Grad-CAM xong, lần đầu {t:.1f} s")
+    got = api.get(path, headers=head).json()
+    with open(os.path.join(made, got["url"].removeprefix("outputs/")), "rb") as f:
+        data = f.read()
+    ok(data[8:12] == b"WEBP" and not got["empty"], f"ảnh {len(data) / 1024:.0f} KB, tỉ phần {got['share']:.2f}")
+    ok(api.get(f"/images/{image}/prediction", headers=head).json()["gradcam_key"] == got["url"], "dự đoán trong cache đã được thay")
+    before = db.predictions.find_one({"image_id": image}), db.jobs.find_one({"_id": j["_id"]})
+    ok(not q.deliver(c) and before == (db.predictions.find_one({"image_id": image}), db.jobs.find_one({"_id": j["_id"]})), "giao lại tin: không đổi gì")
+    ok(api.post(path, headers=head).status_code == 200, "đã có thì không tính lại")
+
+
 def main(lake):
     models, want, images = load_real(lake)
     model = next(m for m in models if m["id"].startswith(MODEL + ":"))
@@ -65,11 +93,14 @@ def main(lake):
                 d = images[i]
                 db.images.insert_one({"_id": i, "org_id": "org_flow", "case_id": d["case_id"], "status": d["status"], "qc": {"flags": []},
                                       "source": d["source"], "source_path": d["source_path"], "s3": {"bronze": f"s3://lake/{bronze(d, tmp)}"}})
+            made = os.path.join(tmp, "made")
+            os.mkdir(made)
+            os.chmod(made, 0o777)                                  # container chạy bằng người dùng khác
             q = Queue()
-            api = TestClient(create_app(MONGO, DB, REDIS, queue=q))
+            api = TestClient(create_app(MONGO, DB, REDIS, queue=q, storage=Folder()))
             head = {"Authorization": "Bearer " + auth.mint("u", 1)}
             env = {"MONGO_URI": "mongodb://mongo:27017/?directConnection=true", "MONGO_DB": DB, "REDIS_URL": "redis://redis:6379/15"}
-            with Container([(tmp, "objects/bronze"), (f"{lake}/models", "models")], env, os.environ.get("ROP_NETWORK", "rop_default")) as c:
+            with Container([(tmp, "objects/bronze"), (f"{lake}/models", "models"), (made, "outputs")], env, os.environ.get("ROP_NETWORK", "rop_default")) as c:
                 r = api.post("/predict", headers=head, json={"image_ids": ids})
                 ok(r.status_code == 202 and len(q.messages) == N, f"nhận yêu cầu, {len(q.messages)} tin")
                 job = f"/jobs/{r.json()['job_id']}"
@@ -82,6 +113,7 @@ def main(lake):
                 before = list(db.predictions.find().sort("_id")), db.jobs.find_one()
                 ok(not q.deliver(c) and before == (list(db.predictions.find().sort("_id")), db.jobs.find_one()), "giao lại toàn bộ tin: dự đoán và job không đổi")
                 ok({x["image_id"]: x["error"] for x in db.jobs.find_one()["results"]} == dict.fromkeys(ids), "job vẫn đủ kết quả, không lỗi")
+                gradcam(db, api, head, q, c, max(ids, key=want.get), made)
         got = {i: api.get(f"/images/{i}/prediction", headers=head).json() for i in ids}
         d = max(abs(got[i]["probs"]["ensemble"] - prob(want[i])) for i in ids)
         ok(d < TOL and len({p["probs"]["ensemble"] for p in got.values()}) > 1, f"{N} dự đoán đọc qua API, lệch xác suất tối đa {d:.1e}")

@@ -13,6 +13,27 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 - **Truy ngược:** mỗi dự đoán giữ `onnx_sha256`, `data_version`, `preprocess_version`, `silver_sha256`.
 - `low_confidence` hiện chỉ dựa trên cờ chất lượng ảnh (`too_dark`, `fov_not_found`), chưa có drift.
 
+## Grad-CAM
+
+`POST /images/{id}/gradcam` gửi tin có thêm `task: "gradcam"`; kết quả là ảnh WebP ở `outputs/{job_id}/{image_id}/gradcam.webp`, xem qua `GET /images/{id}/gradcam`.
+
+- Tính từ đúng tệp ONNX đã tạo ra dự đoán, không xuất lại: lấy bản đồ đặc trưng ngay trước bước gộp cuối, trọng số kênh là đạo hàm của phần đầu ra tính bằng sai phân (`gradcam.py`).
+- Bản đồ luôn là vùng đẩy điểm về phía **có ROP**, kể cả khi dự đoán là không.
+- **Khác Grad-CAM thường dùng:** độ đậm nhân với `share`, phần đẩy lên trong tổng các đóng góp lên và xuống. Cách thường dùng chia mỗi bản đồ cho giá trị lớn nhất của chính nó, nên ảnh chắc chắn không ROP vẫn hiện vùng đỏ đậm.
+- Xác suất và ảnh tiền xử lý phải khớp dự đoán đã lưu, nếu không job báo `prediction_mismatch`.
+- Độ phân giải gốc chỉ 16×16 ô, vùng màu là gần đúng. Có lúc bản đồ lan ra ngoài đáy mắt. Chỉ để tham khảo, **không phải vị trí tổn thương**.
+
+So với autograd của PyTorch trên 16 ảnh val (`compare_gradcam`, cần torch và timm), bản đồ đã chuẩn hóa về 0–1:
+
+| Mô hình | Lệch tối đa | `share` khi xác suất < 0,5, trung vị (khoảng) | `share` khi ≥ 0,5 | Nhiệt ngoài đáy mắt, trung vị (tối đa) |
+|---|---|---|---|---|
+| DenseNet-121 | 3,0e-5 | 0,13 (0,02–0,24) | 0,93 (0,64–0,99) | 7 % (33 %) |
+| EfficientNet-B0 | 9,6e-5 | 0,09 (0,01–0,32) | 0,85 (0,77–0,93) | 2 % (23 %) |
+| Xception | 1,0e-4 | 0,07 (0,00–0,48) | 0,99 (0,88–1,00) | 5 % (88 %) |
+| MobileNetV3-Large | 3,8e-3 | 0,17 (0,10–0,28) | 0,80 (0,56–0,87) | 6 % (22 %) |
+
+MobileNetV3 lệch nhiều hơn vì đầu ra không tuyến tính, sai phân chỉ là xấp xỉ. Bản đồ gần rỗng thì lệch tương đối lớn hơn: thử rộng ra 60 ảnh val, Xception lệch tới 6,1e-3 ở một ảnh có `share` gần 0, không nhìn thấy trên ảnh phủ màu.
+
 ## Gọi trực tiếp
 
 Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất của từng mô hình:
@@ -28,13 +49,13 @@ Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất
 - ONNX Runtime mặc định gửi telemetry về Microsoft; image tắt bằng `ORT_DISABLE_TELEMETRY=1`.
 - Ảnh hỏng trả về `error`. Yêu cầu sai, lỗi S3 hoặc mô hình không khớp thì ném lỗi.
 
-Chưa có: SNS, Grad-CAM, đẩy image lên ECR, stack CDK (hàng đợi với `maxReceiveCount` 3 và `ReportBatchItemFailures`). Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`, role API cần `sqs:SendMessage`.
+Chưa có: SNS, đẩy image lên ECR, stack CDK (hàng đợi với `maxReceiveCount` 3 và `ReportBatchItemFailures`). Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`, role API cần `sqs:SendMessage`.
 
 Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
 
 ## Chạy thử
 
-Từ gốc repo. Môi trường Python cần các gói trong `requirements.txt` và `services/api/requirements.txt`, thêm `onnx`, `pillow`. Test của `worker.py` cần MongoDB, không có thì tự bỏ qua.
+Từ gốc repo. Môi trường Python cần các gói trong `requirements.txt` và `services/api/requirements.txt`, thêm `pillow`. Test của `worker.py` cần MongoDB, không có thì tự bỏ qua.
 
 ```powershell
 docker build -f services/inference/Dockerfile -t rop-inference:0.1 .
@@ -42,6 +63,7 @@ python -m pytest -q services/inference/tests
 python -m services.inference.try_container tiny
 python -m services.inference.try_container real work/lake
 python -m services.inference.try_flow work/lake
+python -m services.inference.compare_gradcam work/lake work/gradcam_check
 ```
 
 `try_container` giới hạn container gần giống Lambda: 3 GB RAM, 2 CPU, chỉ `/tmp` (512 MB) ghi được, không phải root. `tiny` dùng ảnh tổng hợp và mô hình tí hon. `real` cần dữ liệu và bốn mô hình đã đăng ký trên máy. `try_flow` chạy cả luồng với MongoDB, Redis của prototype, trên database riêng; hàng đợi là bản giả trong bộ nhớ, giao tin theo dạng sự kiện của SQS.

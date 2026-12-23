@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 
 from services.inference import worker
+from services.inference.gradcam import overlay
 from services.inference.models import DirStore, Models, S3Store
 from spark.preprocess.transform import PREPROCESS_VERSION, preprocess
 
@@ -49,10 +50,38 @@ def tensor(png):
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[None]
 
 
-def infer(event, models):
-    key, wanted = event["image_key"], [(m["id"], m["onnx_sha256"]) for m in event["models"]]
+def check_key(key):
     if not IMAGE_KEY.fullmatch(key):
         raise ValueError(f"image_key không hợp lệ: {key}")
+
+
+def silver(data):
+    """Tiền xử lý như J5; ảnh không xử lý được thì `png` là None và cờ đầu tiên là lý do."""
+    try:
+        return preprocess(data)
+    except cv2.error as e:
+        if getattr(e, "code", None) == cv2.Error.StsNoMem:         # thiếu bộ nhớ là lỗi tạm thời, không phải lỗi của ảnh
+            raise
+        return {"png": None, "crop": None, "flags": ["preprocess_failed"]}
+
+
+def explain(event, models):
+    """Grad-CAM của một mô hình trên một ảnh: xác suất, ảnh phủ bản đồ nhiệt, giá trị lớn nhất và tỉ phần của bản đồ."""
+    check_key(event["image_key"])
+    cam = models.cam(event["model"]["id"], event["model"]["onnx_sha256"])
+    pre = silver(models.store.read(event["image_key"]))
+    if pre["png"] is None:
+        return {"error": pre["flags"][0]}
+    z, heat, share = cam(tensor(pre["png"]))
+    if not (math.isfinite(z) and np.isfinite(heat).all()):
+        raise ValueError(f"{event['model']['id']}: logit {z} hoặc bản đồ không hữu hạn")
+    return {"prob": sigmoid(z), "silver_sha256": hashlib.sha256(pre["png"]).hexdigest(), "layer": cam.layer, "peak": float(heat.max()), "share": share,
+            "webp": overlay(pre["png"], heat, share)}
+
+
+def infer(event, models):
+    key, wanted = event["image_key"], [(m["id"], m["onnx_sha256"]) for m in event["models"]]
+    check_key(key)
     if not wanted or len({i for i, _ in wanted}) != len(wanted):
         raise ValueError("danh sách mô hình trống hoặc trùng")
     ms, t = {}, time.perf_counter()
@@ -66,12 +95,7 @@ def infer(event, models):
     lap("load_models")
     data = models.store.read(key)
     lap("read_image")
-    try:
-        pre = preprocess(data)
-    except cv2.error as e:
-        if getattr(e, "code", None) == cv2.Error.StsNoMem:         # thiếu bộ nhớ là lỗi tạm thời, không phải lỗi của ảnh
-            raise
-        pre = {"png": None, "crop": None, "flags": ["preprocess_failed"]}
+    pre = silver(data)
     out = {"image_key": key, "preprocess_version": PREPROCESS_VERSION, "flags": pre["flags"], "crop": pre["crop"], "ms": ms}
     if pre["png"] is None:
         return {**out, "error": pre["flags"][0], "silver_sha256": None, "models": []}
@@ -93,7 +117,8 @@ def lambda_handler(event, context):
     if "Records" in event:
         if _db is None:
             _db, _cache = worker.connect(), worker.connect_cache()
-        return worker.handle(event, _db, _cache, lambda e: infer(e, runtime()))
+        return worker.handle(event, _db, _cache, lambda e: infer(e, runtime()), lambda e: explain(e, runtime()),
+                             lambda *a: runtime().store.write(*a))
     cold, _cold = _cold, False
     m = runtime()
     before = m.downloads

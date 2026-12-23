@@ -133,7 +133,7 @@ jobs:
 
       - name: Hàm suy luận
         run: |
-          pip install --quiet -r services/inference/requirements.txt onnx==1.24.0 pytest==8.3.4
+          pip install --quiet -r services/inference/requirements.txt pytest==8.3.4
           python -m pytest -q -rs -p no:cacheprovider services/inference/tests | tee inference.log
           ! grep -q skipped inference.log
 
