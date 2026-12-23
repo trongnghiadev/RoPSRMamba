@@ -8,6 +8,8 @@ import re
 import shutil
 import uuid
 
+from services.inference.gradcam import GradCam
+
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")     # cùng luật với j1_models.py: không có "/", không bắt đầu bằng "."
 SHA = re.compile(r"[0-9a-f]{64}")
 LEVELS = {"all": "ORT_ENABLE_ALL", "extended": "ORT_ENABLE_EXTENDED"}
@@ -24,6 +26,9 @@ class S3Store:
     def download(self, key, path):
         self.s3.download_file(self.bucket, key, path)
 
+    def write(self, key, data, content_type):
+        self.s3.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
+
 
 class DirStore:
     """Thư mục cục bộ có cùng bố cục với bucket, chỉ để chạy thử trên máy."""
@@ -36,6 +41,12 @@ class DirStore:
 
     def download(self, key, path):
         shutil.copyfile(os.path.join(self.root, key), path)
+
+    def write(self, key, data, content_type):
+        path = os.path.join(self.root, key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
 
 
 def sha256_file(path):
@@ -52,6 +63,7 @@ def cpus():
 
 
 def open_session(path, level, threads):
+    """`path`: đường dẫn hoặc nội dung tệp ONNX."""
     import onnxruntime as ort
     o = ort.SessionOptions()
     o.intra_op_num_threads = threads
@@ -63,7 +75,7 @@ class Models:
     def __init__(self, store, preprocess_version, cache_dir="/tmp/models", threads=None):
         self.store, self.pv, self.dir = store, preprocess_version, cache_dir
         self.threads = threads or cpus()
-        self.sessions, self.downloads = {}, 0
+        self.sessions, self.cams, self.downloads = {}, {}, 0
 
     def check(self, model_id, sha):
         """Manifest của `<tên>:<phiên bản>`, ném lỗi nếu gói không đúng mô hình đã đăng ký."""
@@ -89,6 +101,15 @@ class Models:
             self.sessions[model_id, sha] = open_session(self.fetch(key, sha), level, self.threads)
         return [self.sessions[k] for k in wanted]
 
+    def cam(self, model_id, sha):
+        """Grad-CAM của một mô hình, dựng từ đúng tệp đã đăng ký. Chỉ nạp khi có yêu cầu."""
+        k = model_id, sha
+        if k not in self.cams:
+            key, level = self.check(*k)
+            self.keep([k])
+            self.cams[k] = GradCam(self.fetch(key, sha), lambda data: open_session(data, level, self.threads))
+        return self.cams[k]
+
     def fetch(self, key, sha):
         path = os.path.join(self.dir, f"{sha}.onnx")
         if os.path.exists(path) and sha256_file(path) == sha:
@@ -108,8 +129,9 @@ class Models:
 
     def keep(self, wanted):
         """Bỏ session và tệp không thuộc `wanted`, kể cả tệp tải dở còn lại khi lần gọi trước bị giết giữa chừng."""
-        for key in [k for k in self.sessions if k not in wanted]:
-            del self.sessions[key]
+        for kept in (self.sessions, self.cams):
+            for key in [k for k in kept if k not in wanted]:
+                del kept[key]
         files = {f"{sha}.onnx" for _, sha in wanted}
         for f in os.listdir(self.dir) if os.path.isdir(self.dir) else []:
             if f not in files:

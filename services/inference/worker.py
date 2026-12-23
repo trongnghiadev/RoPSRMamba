@@ -1,4 +1,5 @@
-"""Xử lý tin SQS {job_id, image_id, model_version}: suy luận, ghi `predictions`, cập nhật `jobs` (đề tài §6.8).
+"""Xử lý tin SQS {job_id, image_id, model_version}: suy luận, ghi `predictions`, cập nhật `jobs` (đề tài §6.8). Tin có thêm
+`task: "gradcam"` thì tính Grad-CAM cho dự đoán đã có.
 
 SQS có thể giao một tin nhiều lần, nên mọi bước lặp lại được:
 - `predictions` upsert theo (image_id, model_version); đã có dự đoán của đúng tệp mô hình thì dùng lại, không suy luận nữa;
@@ -15,6 +16,7 @@ log = logging.getLogger("inference")
 THRESHOLD = 0.5              # tạm: ngưỡng và hiệu chỉnh chốt sau khi đo test
 # chỉ cờ về chất lượng ảnh: `images.qc.flags` còn chứa cờ về nhãn, metadata, định dạng tệp
 QUALITY_FLAGS = {"too_dark", "fov_not_found"}
+PROB_TOL = 1e-4              # xác suất tính lại khi làm Grad-CAM phải khớp dự đoán đã lưu
 MAX_RECEIVE = 3              # bằng maxReceiveCount của hàng đợi
 
 
@@ -61,7 +63,8 @@ def mark(db, job_id, image_id, error):
     ]).matched_count == 1
 
 
-def predict(db, msg, infer):
+def load(db, msg):
+    """(ảnh, mô hình) của tin, ném Rejected nếu không dùng được."""
     image_id, mv = msg["image_id"], msg["model_version"]
     img = db.images.find_one({"_id": image_id}, {"s3.bronze": 1, "org_id": 1, "case_id": 1, "status": 1, "qc.flags": 1})
     if img is None or img["status"] != "ingested":
@@ -69,11 +72,20 @@ def predict(db, msg, infer):
     model = db.models.find_one({"_id": mv})
     if model is None or model.get("simulated", True) or not model.get("onnx_file"):
         raise Rejected("model_not_servable")
+    return img, model
+
+
+def bronze_key(img):
+    return img["s3"]["bronze"].split("/", 3)[3]                   # s3://<bucket>/<key>
+
+
+def predict(db, msg, infer):
+    image_id, mv = msg["image_id"], msg["model_version"]
+    img, model = load(db, msg)
     key = {"image_id": image_id, "model_version": mv}
     if db.predictions.find_one({**key, "onnx_sha256": model["onnx_sha256"]}, {"_id": 1}):
         return
-    bronze = img["s3"]["bronze"].split("/", 3)[3]                 # s3://<bucket>/<key>
-    out = infer({"image_key": bronze, "models": [{"id": mv, "onnx_sha256": model["onnx_sha256"]}]})
+    out = infer({"image_key": bronze_key(img), "models": [{"id": mv, "onnx_sha256": model["onnx_sha256"]}]})
     if out.get("error"):
         raise Rejected(out["error"])
     p = out["models"][0]["prob"]
@@ -87,17 +99,44 @@ def predict(db, msg, infer):
         "drift_score": None, "gradcam_key": None, "simulated": False, "updated_at": at}, "$setOnInsert": {"created_at": at}}, upsert=True)
 
 
-def process(db, cache, msg, infer):
-    job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"]}, {"status": 1, "error": 1})
+def gradcam(db, msg, explain, write):
+    """Bản đồ nhiệt cho dự đoán đã có, tính bằng đúng tệp mô hình đã tạo ra nó. Luôn là vùng đẩy điểm về phía có ROP."""
+    img, model = load(db, msg)
+    key = {"image_id": msg["image_id"], "model_version": msg["model_version"], "onnx_sha256": model["onnx_sha256"]}
+    pred = db.predictions.find_one(key)
+    if pred is None:
+        raise Rejected("no_prediction")
+    if pred.get("gradcam_key"):
+        return
+    out = explain({"image_key": bronze_key(img), "model": {"id": msg["model_version"], "onnx_sha256": model["onnx_sha256"]}})
+    if out.get("error"):
+        raise Rejected(out["error"])
+    if out["silver_sha256"] != pred["silver_sha256"] or abs(out["prob"] - pred["probs"]["ensemble"]) > PROB_TOL:
+        raise Rejected("prediction_mismatch")
+    path = f"outputs/{msg['job_id']}/{msg['image_id']}/gradcam.webp"
+    write(path, out["webp"], "image/webp")
+    db.predictions.update_one({**key, "silver_sha256": out["silver_sha256"]}, {"$set": {
+        "gradcam_key": path, "gradcam": {"target": "rop", "layer": out["layer"], "peak": out["peak"], "share": out["share"],
+                                              "empty": out["peak"] <= 0},
+        "updated_at": now()}})
+
+
+def process(db, cache, msg, infer, explain, write):
+    job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"],
+                            "task": msg["task"]}, {"status": 1, "error": 1, "org_id": 1})
     if job is None or job["status"] == "cancelled" or job.get("error") == "enqueue_failed":
         return "dropped"
     error = None
     try:
-        predict(db, msg, infer)
+        if msg["task"] == "gradcam":
+            gradcam(db, msg, explain, write)
+        else:
+            predict(db, msg, infer)
     except Rejected as e:
         error = str(e)
     mark(db, msg["job_id"], msg["image_id"], error)
-    cache.delete(f"job:{msg['job_id']}:v1")                       # ghi MongoDB trước, rồi xóa key
+    # ghi MongoDB trước, rồi xóa key
+    cache.delete(f"job:{msg['job_id']}:v1", f"pred:{job.get('org_id')}:{msg['image_id']}:{msg['model_version']}")
     return error or "ok"
 
 
@@ -107,16 +146,19 @@ def parse(body):
     msg = {k: m[k] for k in ("job_id", "image_id", "model_version")}
     if not all(isinstance(v, str) for v in msg.values()):
         raise ValueError("tin sai định dạng")
+    msg["task"] = m.get("task")
+    if msg["task"] not in (None, "gradcam"):
+        raise ValueError("tin sai loại việc")
     return msg
 
 
-def handle(event, db, cache, infer):
+def handle(event, db, cache, infer, explain=None, write=None):
     failures, counts = [], {}
     for r in event["Records"]:
         msg = None
         try:
             msg = parse(r["body"])
-            res = process(db, cache, msg, infer)
+            res = process(db, cache, msg, infer, explain, write)
         except Exception:
             log.exception("tin %s lỗi, trả lại hàng đợi", r["messageId"])
             res = "retry"
