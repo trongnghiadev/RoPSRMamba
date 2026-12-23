@@ -23,11 +23,12 @@ N, TOL = 32, 1e-4
 
 
 class Container:
-    def __init__(self, mounts):
+    def __init__(self, mounts, env=None, network=None):
         vols = [a for src, dst in mounts for a in ("-v", f"{os.path.abspath(src)}:/lake/{dst}:ro")]
+        more = [a for k, v in (env or {}).items() for a in ("-e", f"{k}={v}")] + (["--network", network] if network else [])
         self.id = subprocess.run(
             ["docker", "run", "-d", "--rm", "--read-only", "--tmpfs", "/tmp:size=512m,mode=1777", "--memory", "3g", "--cpuset-cpus", "0,1",
-             "--user", "1000:1000", "--cap-drop", "ALL", "-e", "LAKE_DIR=/lake", "-p", "127.0.0.1::8080", *vols, IMAGE],
+             "--user", "1000:1000", "--cap-drop", "ALL", "-e", "LAKE_DIR=/lake", "-p", "127.0.0.1::8080", *vols, *more, IMAGE],
             check=True, capture_output=True, text=True).stdout.strip()
 
     def __enter__(self):
@@ -99,9 +100,25 @@ def sample(images, ids, n):
     return out[:n]
 
 
-def real(lake, raw="data/raw", seed="seed/rop_ops/images.ndjson"):
+def prob(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def bronze(doc, folder, raw="data/raw"):
+    """Ghi ảnh gốc đã xóa metadata (như Lambda ingest) vào `folder`, trả key ở objects/bronze/."""
     from services.ingest import imaging
     from spark.qc.paths import local_path
+    with open(local_path(raw, doc["source"], doc["source_path"]), "rb") as f:
+        data = f.read()
+    fmt, *_ = imaging.inspect(data)
+    name = f"{doc['_id']}.{imaging.EXT[fmt]}"
+    with open(os.path.join(folder, name), "wb") as f:
+        f.write(imaging.strip_metadata(data, fmt))
+    return f"objects/bronze/{name}"
+
+
+def load_real(lake, seed="seed/rop_ops/images.ndjson"):
+    """(mô hình đã đăng ký, logit val đã đo theo mô hình, metadata ảnh)."""
     models, want = [], {}
     for p in sorted(glob.glob(f"{lake}/models/*/*/_manifest.json")):
         m = json.load(open(p, encoding="utf-8"))
@@ -112,17 +129,14 @@ def real(lake, raw="data/raw", seed="seed/rop_ops/images.ndjson"):
             want[model_id] = {i: float(z) for sha, i, z in csv.reader(f) if sha == m["onnx_sha256"]}
     with open(seed, encoding="utf-8") as f:
         images = {d["_id"]: d for d in map(json.loads, f)}
+    return models, want, images
+
+
+def real(lake):
+    models, want, images = load_real(lake)
     ids = sample(images, set.intersection(*(set(v) for v in want.values())), N)
-    prob = lambda z: 1 / (1 + math.exp(-z))                        # noqa: E731
     with tempfile.TemporaryDirectory() as tmp:
-        keys = {}
-        for i in ids:
-            with open(local_path(raw, images[i]["source"], images[i]["source_path"]), "rb") as f:
-                data = f.read()
-            fmt, *_ = imaging.inspect(data)
-            keys[i] = f"objects/bronze/{i}.{imaging.EXT[fmt]}"
-            with open(os.path.join(tmp, os.path.basename(keys[i])), "wb") as f:
-                f.write(imaging.strip_metadata(data, fmt))
+        keys = {i: bronze(images[i], tmp) for i in ids}
         with Container([(tmp, "objects/bronze"), (f"{lake}/models", "models")]) as c:
             res, wall = [], []
             for i in ids:
