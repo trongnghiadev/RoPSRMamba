@@ -155,17 +155,19 @@ trung vị; khâu nạp đo 5 lần × 2 000 ảnh, huấn luyện đo 3 lần �
 | PNG | tệp rời | 1 528 | 10 164 | 106 | 85 | 37 % | 41 % |
 | PNG | tar | 1 537 | 190 | 119 | 95 | 31 % | 34 % |
 | PNG | Parquet | 1 528 | 190 | 116 | 91 | 33 % | 37 % |
-| JPEG q95 | tệp rời | 449 | 10 164 | 223 | 132 | < 1 % | 9 % |
-| JPEG q95 | tar | 458 | 61 | 253 | 140 | < 1 % | 3 % |
-| JPEG q95 | Parquet | 450 | 60 | 278 | 132 | < 1 % | 9 % |
+| JPEG q95 | tệp rời | 449 | 10 164 | 222 | 132 | < 1 % | 9 % |
+| JPEG q95 | tar | 458 | 61 | 254 | 140 | < 1 % | 3 % |
+| JPEG q95 | Parquet | 450 | 60 | 277 | 132 | < 1 % | 9 % |
 | – | không đọc dữ liệu | – | – | – | 142 | 0 % | 1 % |
 
 DenseNet-121 đạt khoảng 45 ảnh/s ở mọi cấu hình, bằng lúc không đọc dữ liệu, GPU rảnh 1–2 %.
 
 - **Cách mã hóa quyết định nhiều hơn cách đóng gói.** Đổi PNG sang JPEG tăng tốc độ nạp 2,1–2,4 lần; đổi tệp rời sang tar hoặc
-  Parquet tăng 9–12 % với PNG, 14–25 % với JPEG. Nút thắt là giải mã trên 2 vCPU, không phải đọc đĩa.
-- **Chỉ ảnh hưởng mô hình nhẹ.** DenseNet-121 chậm hơn mọi cách nạp nên định dạng nào cũng như nhau. MobileNetV3-Large với PNG
-  để GPU rảnh khoảng một phần ba thời gian.
+  Parquet tăng 9–12 % với PNG, 14–25 % với JPEG (theo trung vị; khoảng đo chồng lên tệp rời, trừ JPEG Parquet). Nút thắt nhiều
+  khả năng là giải mã trên 2 vCPU; E4 không đo riêng thời gian đọc và giải mã.
+- **Trong hai mô hình đã đo, chỉ MobileNetV3-Large bị ảnh hưởng.** DenseNet-121 chậm hơn mọi cách nạp nên định dạng nào cũng như
+  nhau. MobileNetV3-Large với PNG để GPU rảnh 34–41 % thời gian. JPEG tệp rời và Parquet vẫn để GPU rảnh 9 % dù hầu như không
+  phải chờ dữ liệu, chưa rõ nguyên nhân.
 - **Tar và Parquet không khác nhau rõ:** các lần đo chồng lên nhau ở cả hai cách mã hóa.
 - Đóng gói giảm số request S3 từ khoảng 10 000 xuống dưới 200. Đây là số tính từ kích thước tệp.
 
