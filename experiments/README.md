@@ -175,3 +175,33 @@ Giữ tar + PNG cho `data_version` hiện tại: PNG giữ đúng ảnh silver. 
 
 Giới hạn: một phiên Colab, đọc từ đĩa máy ảo, chưa đo thời gian đồng bộ từ S3. Cache tên tệp không bỏ được nên số của tệp rời hơi
 lạc quan.
+
+## Lấy mẫu cân theo bệnh nhân (Colab T4, 23/12/2026)
+
+Ảnh dương Ostrava trong train có 956 ảnh nhưng chỉ của 6 bệnh nhân (5 nhóm), nhóm lớn nhất chiếm 58 %. Thử `balance` = 0,5 trong
+`colab/train_cnn.py` (nhóm này còn khoảng 37 %), các cấu hình khác giữ nguyên, một seed. Đo trên cùng 1 090 ảnh val của
+`dv-20261222-3`.
+
+| AUC val | DenseNet-121: không cân | cân | EfficientNet-B0: không cân | cân | Hiệu trung bình (CI 95 %) |
+|---|---|---|---|---|---|
+| Toàn bộ | 0,926 | 0,919 | 0,895 | 0,864 | −0,019 (−0,046 đến 0,016) |
+| Ostrava | 0,879 | 0,884 | 0,830 | 0,774 | −0,025 (−0,057 đến 0,053) |
+| ROP-VL | 0,981 | 0,981 | 0,984 | 0,984 | 0,000 |
+
+CI từ bootstrap cặp theo nhóm bệnh nhân (2 000 lần). Hiệu của từng mô hình (cân trừ không cân):
+
+| Mô hình | Toàn bộ | Ostrava |
+|---|---|---|
+| DenseNet-121 | −0,007 (−0,050 đến 0,047) | +0,005 (−0,057 đến 0,177) |
+| EfficientNet-B0 | −0,031 (−0,056 đến 0,002) | −0,056 (−0,102 đến −0,010) |
+
+HVDROPDB chỉ có 25 ảnh val nên không tách thành dòng riêng (AUC 1,000 và 0,993 ở cả hai mô hình).
+
+Tiêu chí đặt trước khi chạy: dùng cân mẫu nếu, tính trung bình hai mô hình, AUC Ostrava tăng và AUC toàn val không giảm quá
+0,01. Cả hai điều kiện đều không đạt nên **giữ `balance` = 0**.
+
+- Không thấy lợi ích ở mô hình nào. CI của trung bình chứa 0; riêng EfficientNet-B0 trên Ostrava giảm và CI không chứa 0,
+  DenseNet-121 không rõ thay đổi. Với 7 nhóm dương và một seed, các CI này kém chắc chắn.
+- Ở ngưỡng 0,5, độ nhạy trên Ostrava giảm từ 0,66 xuống 0,32 (DenseNet-121) và từ 0,51 xuống 0,33 (EfficientNet-B0),
+  còn độ đặc hiệu tăng từ 0,96 lên 0,99 và 0,98. Một phần là do điểm hoạt động dịch đi, vì ngưỡng 0,5 chưa hiệu chỉnh.
+- Giới hạn: một seed, val Ostrava có 7 nhóm bệnh nhân dương, và epoch được chọn trên chính val.

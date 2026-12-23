@@ -295,6 +295,14 @@ def test_run_id(monkeypatch):
     assert t.run_id("m", CFG, "c") != base
 
 
+def test_run_id_without_balance_reuses_old_runs():
+    # mã của các lần chạy thật trên T4; tăng CODE_VERSION thì chúng hết dùng lại được, khi đó cập nhật các mã này
+    checksum = "cf09ad7f90c43fee8309a40522ede2fdb31602a0f41bb4fc648a2dd5eb7f1011"
+    assert t.run_id("densenet121.ra_in1k", t.DEFAULTS, checksum) == "d057bbc6ed34"
+    assert t.run_id("efficientnet_b0.ra_in1k", t.DEFAULTS, checksum) == "7d1266c7188f"
+    assert t.run_id("densenet121.ra_in1k", {**t.DEFAULTS, "balance": 0.5}, checksum) == "59c3d308ae1a"
+
+
 def test_notebook_up_to_date():
     here = os.path.dirname(t.__file__)
     with open(os.path.join(here, "train_cnn.ipynb"), encoding="utf-8") as f:

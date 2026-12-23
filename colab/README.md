@@ -91,9 +91,10 @@ hình là một lần chạy mới, không ghi đè lần cũ.
 Mặc định: 512 px, batch 32, tối đa 15 epoch, dừng sớm sau 5 epoch, AdamW 3e-4 với khởi động 1 epoch rồi cosine; augment lật, xoay
 ±15°, sáng và tương phản ±20 %.
 
-Lấy mẫu cân theo bệnh nhân (`balance` = 0,5): trong từng ô nguồn × nhãn, ảnh của nhóm bệnh nhân (`split_group`) có n ảnh trong
+Mỗi ảnh được dùng một lần mỗi epoch (`balance` = 0). `CONFIG = {"balance": 0.5}` bật lấy mẫu cân theo bệnh nhân:
+trong từng ô nguồn × nhãn, ảnh của nhóm bệnh nhân (`split_group`) có n ảnh trong
 ô nhận trọng số 1/√n, để một nhóm nhiều ảnh không lấn át. Tỉ lệ nhãn và nguồn giữ nguyên tính trung bình qua các epoch.
-`CONFIG = {"balance": 0}` là mỗi ảnh một lần mỗi epoch.
+Tùy chọn này không cải thiện AUC val nên không bật mặc định, xem `experiments/README.md`.
 
 Không đặt trọng số lớp (train có 33,5 % ảnh dương) để xác suất không bị lệch trước khi hiệu chỉnh.
 Hết bộ nhớ GPU (dễ gặp nhất ở DenseNet-121) thì đặt `CONFIG = {"batch": 16}`.
