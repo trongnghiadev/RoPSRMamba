@@ -79,8 +79,8 @@ def main(lake):
                     print(failed, c.logs())
                 j = api.get(job, headers=head).json()
                 ok(not failed and (j["status"], j["progress"]) == ("succeeded", 1), "job xong, cache cũ đã bị xóa")
-                before = list(db.predictions.find().sort("_id")), db.jobs.find_one()["results"]
-                ok(not q.deliver(c) and before[0] == list(db.predictions.find().sort("_id")), "giao lại toàn bộ tin: dự đoán không đổi")
+                before = list(db.predictions.find().sort("_id")), db.jobs.find_one()
+                ok(not q.deliver(c) and before == (list(db.predictions.find().sort("_id")), db.jobs.find_one()), "giao lại toàn bộ tin: dự đoán và job không đổi")
                 ok({x["image_id"]: x["error"] for x in db.jobs.find_one()["results"]} == dict.fromkeys(ids), "job vẫn đủ kết quả, không lỗi")
         got = {i: api.get(f"/images/{i}/prediction", headers=head).json() for i in ids}
         d = max(abs(got[i]["probs"]["ensemble"] - prob(want[i])) for i in ids)

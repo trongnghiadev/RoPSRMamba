@@ -128,7 +128,8 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         if queue is None:
             raise HTTPException(503, "queue_unavailable")
         ids = list(dict.fromkeys(body.image_ids))
-        imgs = {d["_id"]: d["status"] for d in db.images.find({"_id": {"$in": ids}, "org_id": u.org_id}, {"status": 1})}
+        imgs = {d["_id"]: d["status"] for d in db.images.find({"_id": {"$in": ids}, "org_id": u.org_id,
+                                                               "status": {"$in": ["ingested", "excluded"]}}, {"status": 1})}
         if len(imgs) != len(ids):
             raise HTTPException(404, "not_found")        # không nói ảnh nào: có thể là ảnh của đơn vị khác
         if "excluded" in imgs.values():
@@ -146,10 +147,11 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             queue.send([{"job_id": job_id, "image_id": i, "model_version": m["_id"]} for i in ids])
         except Exception:
             log.exception("không gửi được job %s", job_id)
-            # tin đã lọt vào hàng đợi (nếu có) sẽ bị bên nhận bỏ qua nhờ `enqueue_failed`
-            db.jobs.update_one({"_id": job_id}, {"$set": {"status": "failed", "error": "enqueue_failed", "finished_at": now,
-                                                         "updated_at": now}})
-            raise HTTPException(503, "queue_unavailable")
+            # một phần tin có thể đã lọt vào hàng đợi: `enqueue_failed` làm bên nhận bỏ qua chúng; job đã xong hết thì giữ nguyên
+            r = db.jobs.update_one({"_id": job_id, "status": {"$ne": "succeeded"}},
+                                   {"$set": {"status": "failed", "error": "enqueue_failed", "finished_at": now, "updated_at": now}})
+            if r.matched_count:
+                raise HTTPException(503, "queue_unavailable")
         return {"job_id": job_id, "model_version": m["_id"], "images": len(ids)}
 
     @app.get("/images/{image_id}/prediction")

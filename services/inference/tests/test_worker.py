@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -46,11 +47,15 @@ def base():
 def db(base):
     for c in ("jobs", "predictions", "models", "images"):
         base[c].delete_many({})
-    base.images.insert_many([{"_id": i, "org_id": "o", "case_id": "c", "status": "excluded" if i == "x" else "ingested",
-                              "qc": {"flags": ["blurry"] if i == "b" else []}, "s3": {"bronze": f"s3://lake/objects/bronze/{i}.png"}} for i in "abx"])
+    base.images.insert_many([{"_id": i, "org_id": "o", "case_id": "c", "status": {"x": "excluded", "d": "deleted"}.get(i, "ingested"),
+                              "qc": {"flags": {"a": ["has_exif_device_xml"], "b": ["too_dark", "no_patient_id"]}.get(i, [])}, "s3": {"bronze": f"s3://lake/objects/bronze/{i}.png"}} for i in "abxd"])
     base.models.insert_many([
         {"_id": MV, "model_name": "densenet121.ra_in1k", "onnx_file": "model.onnx", "onnx_sha256": SHA, "data_version": "dv", "metrics": {},
          "status": "active", "uploaded_by": "u", "activated_by": "v", "simulated": False},
+        {"_id": "sim:2", "model_name": "sim", "onnx_file": "model.onnx", "onnx_sha256": SHA, "data_version": "dv", "metrics": {}, "status": "retired",
+         "uploaded_by": "u", "activated_by": "v", "simulated": True},
+        {"_id": "ens:1", "model_name": "ens", "onnx_sha256": SHA, "data_version": "dv", "metrics": {}, "status": "retired", "uploaded_by": "u",
+         "activated_by": "v", "simulated": False},
         {"_id": "sim:1", "model_name": "sim", "onnx_sha256": SHA, "data_version": "dv", "metrics": {}, "status": "retired", "uploaded_by": "u",
          "activated_by": "v", "simulated": True}])
     return base
@@ -95,7 +100,54 @@ def test_job_runs_to_the_end(db):
     a, b = (db.predictions.find_one({"image_id": i}) for i in "ab")
     assert a["probs"] == {"densenet121": 0.8, "ensemble": 0.8} and (a["pred"], a["confidence"]) == ("rop", 0.8)
     assert (a["data_version"], a["onnx_sha256"], a["preprocess_version"], a["silver_sha256"], a["org_id"], a["job_id"]) == ("dv", SHA, "pv", "s", "o", "j")
-    assert (a["low_confidence"], b["low_confidence"], b["flags"]) == (False, True, ["blurry"])
+    assert (a["low_confidence"], b["low_confidence"], b["flags"]) == (False, True, ["too_dark"])
+    assert a["flags"] == [] and (a["case_id"], a["calibrated"], a["threshold"]) == ("c", False, 0.5)
+
+
+def test_flags_from_preprocessing(db):
+    job(db, "a")
+    run(db, Infer(flags=["fov_not_found"]), msg("a"))
+    assert db.predictions.find_one()["low_confidence"] is True
+
+
+@pytest.mark.parametrize("p, pred", [(0.5, "rop"), (0.4999, "no_rop"), (0.6, "rop")])
+def test_threshold(db, p, pred):
+    job(db, "a")
+    run(db, Infer(p), msg("a"))
+    assert db.predictions.find_one()["pred"] == pred
+
+
+def test_times_are_taken_after_inference(db):
+    job(db, "a")
+    done = []
+
+    def slow(e):
+        time.sleep(0.2)
+        done.append(datetime.now(timezone.utc).replace(microsecond=0))
+        return Infer()(e)
+    run(db, slow, msg("a"))
+    for t in (db.predictions.find_one()["updated_at"], db.jobs.find_one()["finished_at"]):
+        assert t.replace(tzinfo=timezone.utc) >= done[0]
+
+
+@pytest.mark.parametrize("n, infer", [(1, Infer()), (3, None)])
+def test_cache_is_cleared_after_the_write(db, n, infer):
+    """Xóa trước khi ghi thì API có thể cache lại trạng thái cũ."""
+    job(db, "a")
+    seen = []
+
+    class Cache:
+        def delete(self, key):
+            seen.append((key, len(db.jobs.find_one()["results"])))
+    worker.handle({"Records": [msg("a", n)]}, db, Cache(), infer or boom)
+    assert seen == [("job:j:v1", 1)]
+
+
+@pytest.mark.parametrize("body", [{"job_id": {"$ne": None}, "image_id": "a", "model_version": MV}, {"job_id": "j"}, []])
+def test_forged_message(db, body):
+    job(db, "a")
+    r = {"messageId": "m", "body": json.dumps(body), "attributes": {"ApproximateReceiveCount": "3"}}
+    assert run(db, Infer(), r)[0] == ["m"] and state(db) == ("queued", 0, None)
 
 
 def test_negative_confidence(db):
@@ -109,9 +161,9 @@ def test_redelivery_changes_nothing(db):
     job(db, "ab")
     inf = Infer()
     run(db, inf, msg("a"), msg("a"), msg("b"))
-    before = list(db.predictions.find())
+    before = list(db.predictions.find()), db.jobs.find_one()
     run(db, inf, msg("a", 2), msg("b", 2))
-    assert len(inf.calls) == 2 and list(db.predictions.find()) == before
+    assert len(inf.calls) == 2 and (list(db.predictions.find()), db.jobs.find_one()) == before
     assert state(db) == ("succeeded", 1, None) and len(db.jobs.find_one()["results"]) == 2
 
 
@@ -127,7 +179,8 @@ def test_parallel_messages(db):
 
 @pytest.mark.parametrize("image, mv, over, why", [
     ("a", MV, {"error": "decode_failed", "models": []}, "decode_failed"), ("x", MV, {}, "image_not_available"),
-    ("khong_co", MV, {}, "image_not_available"), ("a", "sim:1", {}, "model_not_servable"), ("a", "mat:1", {}, "model_not_servable")])
+    ("khong_co", MV, {}, "image_not_available"), ("d", MV, {}, "image_not_available"), ("a", "sim:1", {}, "model_not_servable"),
+    ("a", "sim:2", {}, "model_not_servable"), ("a", "ens:1", {}, "model_not_servable"), ("a", "mat:1", {}, "model_not_servable")])
 def test_data_errors_are_final(db, image, mv, over, why):
     job(db, [image], mv)
     assert run(db, Infer(**over), msg(image, mv=mv))[0] == []
@@ -141,7 +194,7 @@ def boom(_):
 
 def test_system_error_goes_back_to_the_queue(db):
     job(db, "ab")
-    assert run(db, boom, msg("a"))[0] == ["a1"]
+    assert run(db, boom, msg("a"))[0] == ["a1"] and run(db, boom, msg("a", 2))[0] == ["a2"]
     assert state(db) == ("queued", 0, None)
     assert run(db, boom, msg("a", 3))[0] == ["a3"]                       # lần cuối: vẫn trả lại để vào DLQ
     assert db.jobs.find_one()["results"] == [{"image_id": "a", "error": "internal_error"}]
@@ -160,7 +213,7 @@ def test_one_bad_message_does_not_stop_the_batch(db):
 def test_late_error_does_not_overwrite_success(db):
     job(db, "a")
     run(db, Infer(), msg("a"))
-    assert worker.mark(db, "j", "a", "internal_error", NOW) is False
+    assert worker.mark(db, "j", "a", "internal_error") is False
     assert state(db) == ("succeeded", 1, None)
 
 
@@ -169,7 +222,7 @@ def test_stopped_job_is_left_alone(db, kw):
     job(db, "a", **kw)
     inf = Infer()
     assert run(db, inf, msg("a"))[0] == [] and inf.calls == []
-    assert worker.mark(db, "j", "a", None, NOW) is False and state(db)[0] == kw["status"]
+    assert worker.mark(db, "j", "a", None) is False and state(db)[0] == kw["status"]
 
 
 def test_message_not_belonging_to_the_job(db):

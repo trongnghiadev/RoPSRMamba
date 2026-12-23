@@ -10,7 +10,7 @@ from pymongo import MongoClient
 
 from services.api.app.main import create_app
 from services.api.app.queue import SqsQueue
-from services.api.tests.conftest import MONGO_URI, token
+from services.api.tests.conftest import MONGO_URI, REDIS_URL, needs_redis, token
 
 DB = "rop_predict_test"
 SEED = os.path.join(os.path.dirname(__file__), "..", "..", "..", "seed")
@@ -37,7 +37,7 @@ def db():
     d.users.insert_many([{"_id": u, "org_id": o, "effective_mask": Int64(m), "perm_version": 1, "status": "active"}
                          for u, o, m in (("doctor", "o1", 0x1FF7), ("tech", "o1", 0xB7), ("other", "o2", 0x1FF7))])
     d.images.insert_many([{"_id": i, "org_id": o, "status": s} for i, o, s in
-                          (("a", "o1", "ingested"), ("b", "o1", "ingested"), ("x", "o1", "excluded"), ("z", "o2", "ingested"))])
+                          (("a", "o1", "ingested"), ("b", "o1", "ingested"), ("x", "o1", "excluded"), ("d", "o1", "deleted"), ("z", "o2", "ingested"))])
     d.models.insert_one({"_id": "m:1", "status": "active", "simulated": False, "onnx_file": "model.onnx"})
     yield d
     cl.drop_database(DB)
@@ -57,7 +57,7 @@ def test_job_and_messages(db):
 
 
 @pytest.mark.parametrize("ids, who, code, why", [
-    (["a", "z"], "doctor", 404, "not_found"), (["khong_co"], "doctor", 404, "not_found"), (["a", "x"], "doctor", 409, "image_excluded"),
+    (["a", "z"], "doctor", 404, "not_found"), (["khong_co"], "doctor", 404, "not_found"), (["d"], "doctor", 404, "not_found"), (["a", "x"], "doctor", 409, "image_excluded"),
     (["a"], "tech", 403, "missing_permission"), (["a"], "other", 404, "not_found")])
 def test_refusals_leave_no_job(db, ids, who, code, why):
     r, q = call(db, ids, who)
@@ -81,6 +81,30 @@ def test_queue_failure_is_visible(db):
     r, _ = call(db, ["a"], queue=Queue(fail=True))
     j = db.jobs.find_one()
     assert r.status_code == 503 and (j["status"], j["error"]) == ("failed", "enqueue_failed") and j["finished_at"] is not None
+
+
+def test_partial_failure_stops_the_job(db):
+    class Partial(Queue):
+        def send(self, messages):
+            db.jobs.update_one({}, {"$set": {"status": "running", "progress": 0.5}})
+            raise RuntimeError
+    assert call(db, ["a", "b"], queue=Partial())[0].status_code == 503
+    assert db.jobs.find_one()["error"] == "enqueue_failed"
+
+
+def test_error_after_everything_was_done(db):
+    class Late(Queue):
+        def send(self, messages):
+            db.jobs.update_one({}, {"$set": {"status": "succeeded", "progress": 1.0}})
+            raise TimeoutError
+    assert call(db, ["a"], queue=Late())[0].status_code == 202 and db.jobs.find_one()["status"] == "succeeded"
+
+
+@needs_redis
+def test_model_is_not_read_from_cache(db, rds):
+    rds.set("model:active", '"m:old"')
+    r = TestClient(create_app(MONGO_URI, DB, REDIS_URL, queue=Queue())).post("/predict", headers=token(db, "doctor"), json={"image_ids": ["a"]})
+    assert r.json()["model_version"] == "m:1"
 
 
 def test_without_queue(db, monkeypatch):

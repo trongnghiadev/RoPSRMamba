@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 
 log = logging.getLogger("inference")
 THRESHOLD = 0.5              # tạm: ngưỡng và hiệu chỉnh chốt sau khi đo test
+# chỉ cờ về chất lượng ảnh: `images.qc.flags` còn chứa cờ về nhãn, metadata, định dạng tệp
+QUALITY_FLAGS = {"too_dark", "fov_not_found"}
 MAX_RECEIVE = 3              # bằng maxReceiveCount của hàng đợi
 
 
@@ -38,27 +40,31 @@ def _ssm(name):
     return boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
 
 
-def mark(db, job_id, image_id, error, now):
-    """Ghi kết quả một ảnh vào job. Ảnh đã xong thì lỗi đến muộn không ghi đè được. Trả False nếu không có gì để ghi."""
-    q = {"_id": job_id, "status": {"$ne": "cancelled"}, "error": {"$ne": "enqueue_failed"}, "image_ids": image_id}
-    if error:
-        q["results"] = {"$not": {"$elemMatch": {"image_id": image_id, "error": None}}}
+def now():
+    return datetime.now(timezone.utc)
+
+
+def mark(db, job_id, image_id, error):
+    """Ghi kết quả một ảnh vào job. Ảnh đã xong thì không ghi lại nữa, kể cả lỗi đến muộn. Trả False nếu không có gì để ghi."""
+    at = now()
+    q = {"_id": job_id, "status": {"$ne": "cancelled"}, "error": {"$ne": "enqueue_failed"}, "image_ids": image_id,
+         "results": {"$not": {"$elemMatch": {"image_id": image_id, "error": None}}}}
     done = {"$gte": [{"$size": "$results"}, {"$size": "$image_ids"}]}
     failed = {"$size": {"$filter": {"input": "$results", "cond": {"$ne": ["$$this.error", None]}}}}
     others = {"$filter": {"input": {"$ifNull": ["$results", []]}, "cond": {"$ne": ["$$this.image_id", {"$literal": image_id}]}}}
     return db.jobs.update_one(q, [
         {"$set": {"results": {"$concatArrays": [others, [{"image_id": {"$literal": image_id}, "error": {"$literal": error}}]]}}},
-        {"$set": {"progress": {"$divide": [{"$size": "$results"}, {"$size": "$image_ids"}]}, "updated_at": now,
-                  "finished_at": {"$cond": [done, now, None]},
+        {"$set": {"progress": {"$divide": [{"$size": "$results"}, {"$size": "$image_ids"}]}, "updated_at": at,
+                  "finished_at": {"$cond": [done, at, None]},
                   "error": {"$cond": [{"$gt": [failed, 0]}, {"$concat": [{"$toString": failed}, " ảnh lỗi"]}, None]},
                   "status": {"$cond": [done, {"$cond": [{"$gt": [failed, 0]}, "failed", "succeeded"]}, "running"]}}},
     ]).matched_count == 1
 
 
-def predict(db, msg, infer, now):
+def predict(db, msg, infer):
     image_id, mv = msg["image_id"], msg["model_version"]
     img = db.images.find_one({"_id": image_id}, {"s3.bronze": 1, "org_id": 1, "case_id": 1, "status": 1, "qc.flags": 1})
-    if img is None or img["status"] == "excluded":
+    if img is None or img["status"] != "ingested":
         raise Rejected("image_not_available")
     model = db.models.find_one({"_id": mv})
     if model is None or model.get("simulated", True) or not model.get("onnx_file"):
@@ -71,43 +77,53 @@ def predict(db, msg, infer, now):
     if out.get("error"):
         raise Rejected(out["error"])
     p = out["models"][0]["prob"]
-    flags = sorted({*out["flags"], *(img.get("qc") or {}).get("flags", [])})
+    flags = sorted({*out["flags"], *(img.get("qc") or {}).get("flags", [])} & QUALITY_FLAGS)
+    at = now()
     db.predictions.update_one(key, {"$set": {
         "job_id": msg["job_id"], "case_id": img.get("case_id"), "org_id": img["org_id"], "data_version": model["data_version"],
         "onnx_sha256": model["onnx_sha256"], "preprocess_version": out["preprocess_version"], "silver_sha256": out["silver_sha256"],
         "probs": {model["model_name"].split(".")[0]: p, "ensemble": p}, "pred": "rop" if p >= THRESHOLD else "no_rop",
         "threshold": THRESHOLD, "calibrated": False, "confidence": max(p, 1 - p), "flags": flags, "low_confidence": bool(flags),
-        "drift_score": None, "gradcam_key": None, "simulated": False, "updated_at": now}, "$setOnInsert": {"created_at": now}}, upsert=True)
+        "drift_score": None, "gradcam_key": None, "simulated": False, "updated_at": at}, "$setOnInsert": {"created_at": at}}, upsert=True)
 
 
-def process(db, cache, msg, infer, now):
+def process(db, cache, msg, infer):
     job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"]}, {"status": 1, "error": 1})
     if job is None or job["status"] == "cancelled" or job.get("error") == "enqueue_failed":
         return "dropped"
     error = None
     try:
-        predict(db, msg, infer, now)
+        predict(db, msg, infer)
     except Rejected as e:
         error = str(e)
-    mark(db, msg["job_id"], msg["image_id"], error, now)
+    mark(db, msg["job_id"], msg["image_id"], error)
     cache.delete(f"job:{msg['job_id']}:v1")                       # ghi MongoDB trước, rồi xóa key
     return error or "ok"
+
+
+def parse(body):
+    """Chỉ nhận chuỗi: một dict lọt vào truy vấn sẽ thành toán tử của MongoDB."""
+    m = json.loads(body)
+    msg = {k: m[k] for k in ("job_id", "image_id", "model_version")}
+    if not all(isinstance(v, str) for v in msg.values()):
+        raise ValueError("tin sai định dạng")
+    return msg
 
 
 def handle(event, db, cache, infer):
     failures, counts = [], {}
     for r in event["Records"]:
-        now, msg = datetime.now(timezone.utc), None
+        msg = None
         try:
-            msg = json.loads(r["body"])
-            res = process(db, cache, msg, infer, now)
+            msg = parse(r["body"])
+            res = process(db, cache, msg, infer)
         except Exception:
             log.exception("tin %s lỗi, trả lại hàng đợi", r["messageId"])
             res = "retry"
             failures.append({"itemIdentifier": r["messageId"]})
             if msg and int(r.get("attributes", {}).get("ApproximateReceiveCount", 1)) >= MAX_RECEIVE:
                 try:
-                    mark(db, msg["job_id"], msg["image_id"], "internal_error", now)
+                    mark(db, msg["job_id"], msg["image_id"], "internal_error")
                     cache.delete(f"job:{msg['job_id']}:v1")
                 except Exception:
                     log.exception("không ghi được lỗi vào job")

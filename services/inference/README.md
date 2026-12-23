@@ -8,10 +8,10 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 
 - **Giao trùng không sao:** `predictions` upsert theo (`image_id`, `model_version`), đã có dự đoán của đúng tệp mô hình thì dùng lại. `jobs.results` có mỗi ảnh một phần tử; tiến độ và trạng thái tính lại từ đó trong cùng một lệnh. Lỗi đến muộn không ghi đè kết quả đã có.
 - **Lỗi dữ liệu** (ảnh hỏng, ảnh cách ly, mô hình không phục vụ được) ghi vào job, không thử lại. Job có ảnh lỗi thì `failed`, dự đoán của các ảnh khác vẫn dùng được.
-- **Lỗi hệ thống** trả tin lại cho hàng đợi. Lần giao thứ ba ghi thêm `internal_error` vào job, tin vẫn vào DLQ; chạy lại từ DLQ thì job được sửa. Nếu lần cuối hàm bị giết vì hết giờ thì không kịp ghi, job đứng ở `running`.
+- **Lỗi hệ thống** trả tin lại cho hàng đợi. Lần giao thứ ba ghi thêm `internal_error` vào job, tin vẫn vào DLQ; chạy lại từ DLQ thì job được sửa. Nếu lần cuối hàm bị giết vì hết giờ thì không kịp ghi, job đứng ở `running` hoặc `queued`. API chết giữa lúc tạo job và gửi hàng đợi cũng để lại job `queued`; chưa có bước quét các job này.
 - **Chỉ mô hình đơn đã đăng ký.** `probs.ensemble` là xác suất đem phục vụ, với mô hình đơn thì bằng xác suất của nó. Ngưỡng 0,5 và `calibrated: false` là tạm, chốt sau khi đo test.
 - **Truy ngược:** mỗi dự đoán giữ `onnx_sha256`, `data_version`, `preprocess_version`, `silver_sha256`.
-- `low_confidence` hiện chỉ dựa trên cờ chất lượng ảnh (tiền xử lý và `images.qc.flags`), chưa có drift.
+- `low_confidence` hiện chỉ dựa trên cờ chất lượng ảnh (`too_dark`, `fov_not_found`), chưa có drift.
 
 ## Gọi trực tiếp
 
