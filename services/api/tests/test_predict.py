@@ -10,6 +10,7 @@ from pymongo import MongoClient
 
 from services.api.app.main import create_app
 from services.api.app.queue import SqsQueue
+from services.api.app.storage import S3Storage
 from services.api.tests.conftest import MONGO_URI, REDIS_URL, needs_redis, token
 
 DB = "rop_predict_test"
@@ -128,3 +129,64 @@ def test_sqs_batches_and_reports_failure():
     assert q.sqs.sizes == [10, 2]
     with pytest.raises(RuntimeError):
         q.send([{}])
+
+
+class Storage:
+    def url(self, key, seconds):
+        return f"https://s3/{key}?{seconds}"
+
+
+def api(db, queue=None, storage=None):
+    return TestClient(create_app(MONGO_URI, DB, "", queue=queue, storage=storage))
+
+
+@pytest.fixture()
+def predicted(db):
+    db.predictions.insert_one({"image_id": "a", "model_version": "m:1", "gradcam_key": None})
+    return db
+
+
+def test_gradcam_request_then_link(predicted):
+    db, q = predicted, Queue()
+    c, head = api(db, q, Storage()), token(predicted, "tech")
+    r = c.post("/images/a/gradcam", headers=head)
+    j = db.jobs.find_one()
+    assert r.status_code == 202 and r.json() == {"ready": False, "job_id": j["_id"], "model_version": "m:1"}
+    assert (j["type"], j["task"], j["image_ids"]) == ("infer", "gradcam", ["a"])
+    assert q.sent == [{"job_id": j["_id"], "image_id": "a", "model_version": "m:1", "task": "gradcam"}]
+    assert c.get("/images/a/gradcam", headers=head).json()["detail"] == "no_gradcam"
+    assert c.post("/images/a/gradcam", headers=head).json()["job_id"] == j["_id"] and len(q.sent) == 1      # đang chạy: dùng lại
+    db.jobs.update_one({}, {"$set": {"status": "failed"}})
+    assert c.post("/images/a/gradcam", headers=head).json()["job_id"] != j["_id"]                            # lỗi: làm lại được
+    db.predictions.update_one({}, {"$set": {"gradcam_key": "outputs/j/a/gradcam.webp", "gradcam": {"target": "rop", "empty": False}}})
+    r = c.post("/images/a/gradcam", headers=head)
+    assert r.status_code == 200 and r.json()["ready"] and len(q.sent) == 2
+    r = c.get("/images/a/gradcam", headers=head).json()
+    assert r == {"url": "https://s3/outputs/j/a/gradcam.webp?300", "expires_in": 300, "model_version": "m:1", "target": "rop", "empty": False}
+
+
+@pytest.mark.parametrize("image, who, code, why", [("b", "doctor", 404, "no_prediction"), ("z", "doctor", 404, "not_found"), ("a", "other", 404, "not_found"),
+                                                   ("d", "doctor", 404, "not_found"), ("a", "admin", 403, "missing_permission")])
+def test_gradcam_refusals(predicted, image, who, code, why):
+    predicted.users.insert_one({"_id": "admin", "org_id": "o1", "effective_mask": Int64(0xE009), "perm_version": 1, "status": "active"})
+    c, q = api(predicted, Queue(), Storage()), predicted
+    r = c.post(f"/images/{image}/gradcam", headers=token(q, who))
+    assert (r.status_code, r.json()["detail"]) == (code, why) and q.jobs.count_documents({}) == 0
+    assert c.get(f"/images/{image}/gradcam", headers=token(q, who)).status_code == code
+
+
+def test_gradcam_without_queue_or_storage(predicted, monkeypatch):
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.delenv("BUCKET", raising=False)
+    c, head = api(predicted), token(predicted, "doctor")
+    assert c.post("/images/a/gradcam", headers=head).json()["detail"] == "queue_unavailable"
+    predicted.predictions.update_one({}, {"$set": {"gradcam_key": "k", "gradcam": {}}})
+    assert c.get("/images/a/gradcam", headers=head).json()["detail"] == "storage_unavailable"
+
+
+def test_presigned_url(monkeypatch):
+    for k, v in (("AWS_ACCESS_KEY_ID", "test"), ("AWS_SECRET_ACCESS_KEY", "test"), ("AWS_DEFAULT_REGION", "ap-south-1")):
+        monkeypatch.setenv(k, v)
+    url = S3Storage("lake").url("outputs/j/a/gradcam.webp", 300)
+    assert url.startswith("https://lake.s3.") and "/outputs/j/a/gradcam.webp?" in url
+    assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in url and "X-Amz-Expires=300" in url

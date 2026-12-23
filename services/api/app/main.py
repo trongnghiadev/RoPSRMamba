@@ -3,23 +3,25 @@
     uvicorn services.api.app.main:app --host 0.0.0.0 --port 8000
 
 Biến môi trường: MONGO_URI, MONGO_DB (mặc định rop_ops), REDIS_URL (bỏ trống = không cache),
-RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET, QUEUE_URL (bỏ trống = không nhận yêu cầu suy luận).
+RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET, QUEUE_URL (bỏ trống = không nhận yêu cầu suy luận),
+BUCKET (bỏ trống = không trả đường dẫn Grad-CAM).
 """
 import json
 import logging
 import os
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from bson.int64 import Int64
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
 from services.api.app import auth, registry
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
+from services.api.app.storage import S3Storage
 
 log = logging.getLogger("api")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -27,6 +29,7 @@ REG = json.load(open(os.path.join(ROOT, "seed", "permissions.json"), encoding="u
 BIT = {p["name"]: 1 << p["bit"] for p in REG["permissions"]}
 ORG_GRANTABLE = int(REG["org_grantable"], 16)
 PERM_TTL, JOB_TTL_RUNNING, JOB_TTL_DONE, PRED_TTL, CASES_TTL, MODEL_TTL, DASH_TTL = 900, 10, 3600, 3600, 300, 300, 300
+URL_TTL = 300
 
 
 @dataclass
@@ -53,13 +56,15 @@ def jsonable(doc):
     return json.loads(json.dumps(doc, default=lambda o: o.isoformat() if isinstance(o, datetime) else str(o)))
 
 
-def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, queue=None):
+def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, queue=None, storage=None):
     mongo_uri = mongo_uri or os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")
     db = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)[mongo_db or os.environ.get("MONGO_DB", "rop_ops")]
     cache = Cache(redis_url if redis_url is not None else os.environ.get("REDIS_URL", ""))
     limit = rate_limit or int(os.environ.get("RATE_LIMIT_PER_MIN", "120"))
     if queue is None and os.environ.get("QUEUE_URL"):
         queue = SqsQueue(os.environ["QUEUE_URL"])
+    if storage is None and os.environ.get("BUCKET"):
+        storage = S3Storage(os.environ["BUCKET"])
     app = FastAPI(title="ROP API (prototype)")
     app.state.db, app.state.cache, app.state.fills = db, cache, 0
 
@@ -121,9 +126,35 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             cache.set_json("model:active", m, MODEL_TTL)
         return m
 
+    def servable_model():
+        """Mô hình active, đọc thẳng MongoDB; bản giả lập không suy luận được."""
+        m = registry.current(db)[0]
+        if m is None:
+            raise HTTPException(503, "no_active_model")
+        if m.get("simulated", True) or not m.get("onnx_file"):
+            raise HTTPException(503, "model_not_servable")
+        return m["_id"]
+
+    def submit(u, ids, mv, **task):
+        """Tạo job rồi gửi mỗi ảnh một tin."""
+        now, job_id = datetime.now(timezone.utc), f"job_{uuid.uuid4().hex[:16]}"
+        db.jobs.insert_one({"_id": job_id, "type": "infer", **task, "org_id": u.org_id, "user_id": u.id, "image_ids": ids, "model_version": mv,
+                            "status": "queued", "progress": 0.0, "results": [], "error": None, "simulated": False,
+                            "created_at": now, "updated_at": now, "finished_at": None})
+        try:
+            queue.send([{"job_id": job_id, "image_id": i, "model_version": mv, **task} for i in ids])
+        except Exception:
+            log.exception("không gửi được job %s", job_id)
+            # một phần tin có thể đã lọt vào hàng đợi: `enqueue_failed` làm bên nhận bỏ qua chúng; job đã xong hết thì giữ nguyên
+            r = db.jobs.update_one({"_id": job_id, "status": {"$ne": "succeeded"}},
+                                   {"$set": {"status": "failed", "error": "enqueue_failed", "finished_at": now, "updated_at": now}})
+            if r.matched_count:
+                raise HTTPException(503, "queue_unavailable")
+        return job_id
+
     @app.post("/predict", status_code=202)
     def predict(body: PredictRequest, u: User = Depends(current_user)):
-        """Tạo job rồi gửi mỗi ảnh một tin. Mô hình chốt ngay lúc này, đọc thẳng MongoDB."""
+        """Mô hình chốt ngay lúc này."""
         guard(u, "predict", "RESULT_RERUN")
         if queue is None:
             raise HTTPException(503, "queue_unavailable")
@@ -134,25 +165,41 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             raise HTTPException(404, "not_found")        # không nói ảnh nào: có thể là ảnh của đơn vị khác
         if "excluded" in imgs.values():
             raise HTTPException(409, "image_excluded")
-        m = registry.current(db)[0]
-        if m is None:
-            raise HTTPException(503, "no_active_model")
-        if m.get("simulated", True) or not m.get("onnx_file"):
-            raise HTTPException(503, "model_not_servable")
-        now, job_id = datetime.now(timezone.utc), f"job_{uuid.uuid4().hex[:16]}"
-        db.jobs.insert_one({"_id": job_id, "type": "infer", "org_id": u.org_id, "user_id": u.id, "image_ids": ids, "model_version": m["_id"],
-                            "status": "queued", "progress": 0.0, "results": [], "error": None, "simulated": False,
-                            "created_at": now, "updated_at": now, "finished_at": None})
-        try:
-            queue.send([{"job_id": job_id, "image_id": i, "model_version": m["_id"]} for i in ids])
-        except Exception:
-            log.exception("không gửi được job %s", job_id)
-            # một phần tin có thể đã lọt vào hàng đợi: `enqueue_failed` làm bên nhận bỏ qua chúng; job đã xong hết thì giữ nguyên
-            r = db.jobs.update_one({"_id": job_id, "status": {"$ne": "succeeded"}},
-                                   {"$set": {"status": "failed", "error": "enqueue_failed", "finished_at": now, "updated_at": now}})
-            if r.matched_count:
-                raise HTTPException(503, "queue_unavailable")
-        return {"job_id": job_id, "model_version": m["_id"], "images": len(ids)}
+        mv = servable_model()
+        return {"job_id": submit(u, ids, mv), "model_version": mv, "images": len(ids)}
+
+    @app.post("/images/{image_id}/gradcam", status_code=202)
+    def request_gradcam(image_id: str, response: Response, u: User = Depends(current_user)):
+        """Mỗi dự đoán chỉ tính một lần: đã có thì trả 200, đang chạy thì trả lại job đó."""
+        guard(u, "gradcam", "RESULT_VIEW")
+        if db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": "ingested"}, {"_id": 1}) is None:
+            raise HTTPException(404, "not_found")
+        mv = servable_model()
+        pred = db.predictions.find_one({"image_id": image_id, "model_version": mv}, {"gradcam_key": 1})
+        if pred is None:
+            raise HTTPException(404, "no_prediction")
+        if pred.get("gradcam_key"):
+            response.status_code = 200
+            return {"ready": True, "job_id": None, "model_version": mv}
+        if queue is None:
+            raise HTTPException(503, "queue_unavailable")
+        running = db.jobs.find_one({"task": "gradcam", "image_ids": image_id, "model_version": mv, "status": {"$in": ["queued", "running"]},
+                                    "created_at": {"$gt": datetime.now(timezone.utc) - timedelta(minutes=10)}}, {"_id": 1})
+        return {"ready": False, "job_id": running["_id"] if running else submit(u, [image_id], mv, task="gradcam"), "model_version": mv}
+
+    @app.get("/images/{image_id}/gradcam")
+    def get_gradcam(image_id: str, u: User = Depends(current_user)):
+        """Đường dẫn tạm tới ảnh phủ bản đồ nhiệt. Đọc thẳng MongoDB, không cache."""
+        guard(u, "gradcam", "RESULT_VIEW")
+        if db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": "ingested"}, {"_id": 1}) is None:
+            raise HTTPException(404, "not_found")
+        mv = servable_model()
+        pred = db.predictions.find_one({"image_id": image_id, "model_version": mv}, {"gradcam_key": 1, "gradcam": 1})
+        if pred is None or not pred.get("gradcam_key"):
+            raise HTTPException(404, "no_gradcam")
+        if storage is None:
+            raise HTTPException(503, "storage_unavailable")
+        return {"url": storage.url(pred["gradcam_key"], URL_TTL), "expires_in": URL_TTL, "model_version": mv, **pred["gradcam"]}
 
     @app.get("/images/{image_id}/prediction")
     def get_prediction(image_id: str, u: User = Depends(current_user)):
