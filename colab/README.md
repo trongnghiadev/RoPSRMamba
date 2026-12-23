@@ -41,7 +41,7 @@ Kết quả chạy thử dùng trọng số ngẫu nhiên, chỉ để kiểm đ
 
 ## E4: định dạng dữ liệu huấn luyện
 
-So tệp rời, tar (quy ước WebDataset, như J8) và Parquet chứa bytes, mỗi loại với PNG (ảnh silver) và JPEG q95, trên 5 082 ảnh
+So tệp rời, tar (quy ước WebDataset, như J8) và Parquet chứa bytes, mỗi loại với PNG (ảnh silver) và JPEG q95 4:4:4, trên 5 082 ảnh
 train của một `data_version`. Tar đọc bằng `tarfile`, không qua thư viện `webdataset`, để ba cách dùng chung một `DataLoader`,
 chung cách giải mã và cách xáo.
 
@@ -51,8 +51,10 @@ chung cách giải mã và cách xáo.
 3. Chép `MyDrive/rop_lake/landing/_colab/kind=bench_e4/` về `work/lake/landing/_colab/`: `loader.csv`, `train.csv` (từng
    lần đo), `sizes.csv` và `_manifest.json` (trung vị, min, max, GPU, số CPU, phiên bản).
 
-Khâu nạp đo khi page cache của các tệp đã bị bỏ (`posix_fadvise`), không tính batch đầu. Huấn luyện dùng trọng số ngẫu nhiên,
-chỉ đo tốc độ. Số GET S3 tính từ kích thước tệp (boto3 chia phần 8 MB); thời gian đồng bộ từng định dạng từ S3 đo sau, khi
+Khâu nạp đo khi page cache của các tệp đã bị bỏ (`posix_fadvise`), không tính batch đầu (cột
+`first_batch_s`, gồm thời gian đầy bộ đệm xáo của tar và Parquet). Cache tên tệp của hệ điều hành không bỏ được, nên số của
+tệp rời hơi lạc quan. Huấn luyện dùng trọng số ngẫu nhiên,
+chỉ đo tốc độ. Số request S3 tính từ kích thước tệp (1 HEAD mỗi tệp, GET chia phần 8 MB); thời gian đồng bộ từng định dạng từ S3 đo sau, khi
 có bucket.
 
 Chạy thử (Linux, cần torch, timm, pyarrow, pillow) và test:

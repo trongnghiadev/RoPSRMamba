@@ -89,7 +89,7 @@ def prepare(tars, out):
         for layout in LAYOUTS:
             sizes = [os.path.getsize(p) for p in data_files(root, layout)]
             rows.append({"codec": codec, "layout": layout, "n": len(index), "objects": len(sizes), "bytes": sum(sizes),
-                         "s3_get": s3_get(sizes)})
+                         "s3_requests": s3_requests(sizes)})
     return rows
 
 
@@ -98,9 +98,9 @@ def data_files(root, layout):
     return sorted(os.path.join(d, f) for f in os.listdir(d) if f != "index.json")
 
 
-def s3_get(sizes):
-    """Số GET khi đồng bộ cả bộ về đĩa bằng boto3 mặc định (tính từ kích thước tệp, không phải đo)."""
-    return sum(math.ceil(s / PART) if s >= PART else 1 for s in sizes)
+def s3_requests(sizes):
+    """Số request khi đồng bộ cả bộ về đĩa bằng `download_file` mặc định: 1 HEAD + các GET mỗi tệp (tính, không phải đo)."""
+    return sum(1 + (math.ceil(s / PART) if s >= PART else 1) for s in sizes)
 
 
 def shuffled(it, rng, size=BUFFER):
@@ -165,7 +165,8 @@ def loader(root, layout, seed, batch, workers):
 
 
 def drop_cache(paths):
-    """Bỏ các tệp khỏi page cache (Linux, không cần root) để mỗi lần đo đọc từ đĩa. Trả False nếu hệ không hỗ trợ."""
+    """Bỏ các tệp khỏi page cache (Linux, không cần root) để mỗi lần đo đọc từ đĩa. Trả False nếu hệ không hỗ trợ.
+    Không bỏ được cache tên tệp/inode, nên số đo của tệp rời hơi lạc quan."""
     if not hasattr(os, "posix_fadvise"):
         return False
     for p in paths:

@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 INTRO = """# E4: định dạng dữ liệu huấn luyện (Colab T4)
 
-So ba cách đóng gói (tệp rời, tar kiểu WebDataset, Parquet chứa bytes) × hai cách mã hóa (PNG như ảnh silver, JPEG q95),
+So ba cách đóng gói (tệp rời, tar kiểu WebDataset, Parquet chứa bytes) × hai cách mã hóa (PNG như ảnh silver, JPEG q95 4:4:4),
 trên cùng ảnh của split train.
 
 1. Chép shard train của `data_version` về đĩa Colab, kiểm SHA256.
@@ -19,7 +19,7 @@ trên cùng ảnh của split train.
    là trần của GPU khi không phải đọc dữ liệu.
 
 Trọng số ngẫu nhiên, không lưu mô hình: chỉ đo tốc độ. Kết quả ghi vào `landing/_colab/kind=bench_e4/dv={DV}/`.
-Số GET S3 tính từ kích thước tệp; thời gian đồng bộ từng định dạng từ S3 chưa đo ở đây.
+Số request S3 tính từ kích thước tệp; thời gian đồng bộ từng định dạng từ S3 chưa đo ở đây.
 """
 
 CFG = '''# ---- cấu hình ----
@@ -30,7 +30,8 @@ DV = "dv-20261222-3"
 WORK = "/content/e4"
 WORKERS = 2                           # Colab T4 có 2 vCPU
 BATCH = 32
-RUNS = 5                              # số lần lặp mỗi cấu hình
+RUNS = 5                              # số lần lặp mỗi cấu hình, khâu nạp
+TRAIN_RUNS = 3                        # như trên, khâu huấn luyện
 LOADER_IMAGES = 2000
 MODELS = ["densenet121", "mobilenetv3_large_100"]
 STEPS = 40
@@ -64,6 +65,14 @@ else:
     def put(src, key):
         os.makedirs(os.path.dirname(f"{ROOT}/{key}"), exist_ok=True)
         shutil.copyfile(src, f"{ROOT}/{key}")
+def write_csv(name, rows):
+    if rows:
+        with open(f"{WORK}/{name}", "w", newline="") as f:
+            w = csv.DictWriter(f, rows[0].keys())
+            w.writeheader()
+            w.writerows(rows)
+        put(f"{WORK}/{name}", OUT + name)
+
 os.makedirs(WORK, exist_ok=True)
 print(torch.__version__, timm.__version__, GPU, os.cpu_count(), "CPU")
 '''
@@ -94,7 +103,10 @@ shutil.rmtree(f"{WORK}/data", ignore_errors=True)
 sizes = e4.prepare(tars, f"{WORK}/data")
 assert all(r["n"] == sum(s["n"] for s in train) for r in sizes)
 for r in sizes:
-    print(f"{r['codec']:5} {r['layout']:8} {r['objects']:6} tệp {r['bytes'] / 1e6:8.0f} MB  {r['s3_get']:6} GET")
+    print(f"{r['codec']:5} {r['layout']:8} {r['objects']:6} tệp {r['bytes'] / 1e6:8.0f} MB  {r['s3_requests']:6} request S3")
+write_csv("sizes.csv", sizes)
+if hasattr(os, "sync"):
+    os.sync()                         # ghi xong xuống đĩa trước khi đo
 print(f"{time.time() - t0:.0f} s")
 '''
 
@@ -104,6 +116,7 @@ for run in range(RUNS):
     for codec, layout in random.Random(run).sample(configs, len(configs)):       # đổi thứ tự mỗi vòng
         r = e4.measure_loader(f"{WORK}/data/{codec}", layout, run, BATCH, WORKERS, LOADER_IMAGES)
         loader_rows.append({"codec": codec, "layout": layout, "run": run, **r})
+write_csv("loader.csv", loader_rows)          # ghi ngay sau từng khâu, Colab ngắt giữa chừng không mất
 loader_sum = e4.summary(sorted(loader_rows, key=lambda r: configs.index((r["codec"], r["layout"]))),
                         ["codec", "layout"], ["img_s", "first_batch_s"])
 for r in loader_sum:
@@ -115,7 +128,7 @@ torch.backends.cudnn.benchmark = True
 plan = [("-", "synthetic")] + configs
 for name in MODELS:
     model = timm.create_model(name, pretrained=False, num_classes=1).to("cuda" if GPU else "cpu").train()
-    for run in range(RUNS):
+    for run in range(TRAIN_RUNS):
         for codec, layout in random.Random(run).sample(plan, len(plan)):
             if layout == "synthetic":
                 batches = e4.synthetic(BATCH, 512)
@@ -125,6 +138,7 @@ for name in MODELS:
             r = e4.measure_train(model, batches, STEPS, WARMUP)
             train_rows.append({"model": name, "codec": codec, "layout": layout, "run": run, **r})
     del model
+    write_csv("train.csv", train_rows)
 train_rows.sort(key=lambda r: (MODELS.index(r["model"]), plan.index((r["codec"], r["layout"]))))
 train_sum = e4.summary(train_rows, ["model", "codec", "layout"], ["img_s", "wait_pct", "gpu_idle_pct"])
 for r in train_sum:
@@ -132,24 +146,15 @@ for r in train_sum:
     print(f"{r['model']:22} {r['codec']:5} {r['layout']:9} {r['img_s']:6.1f} ảnh/s; chờ dữ liệu {r['wait_pct']:.0f} %; GPU rảnh {idle}")
 '''
 
-SAVE = '''def write_csv(name, rows):
-    if rows:
-        with open(f"{WORK}/{name}", "w", newline="") as f:
-            w = csv.DictWriter(f, rows[0].keys())
-            w.writeheader()
-            w.writerows(rows)
-        put(f"{WORK}/{name}", OUT + name)
-
-write_csv("sizes.csv", sizes)
-write_csv("loader.csv", loader_rows)
-write_csv("train.csv", train_rows)
-info = {"kind": OUT.split("/")[2][5:], "data_version": DV, "checksum": manifest["checksum"], "images": sizes[0]["n"],
+SAVE = '''info = {"kind": OUT.split("/")[2][5:], "data_version": DV, "checksum": manifest["checksum"], "images": sizes[0]["n"],
         "gpu": GPU, "cpu_count": os.cpu_count(), "machine": platform.platform(), "torch": torch.__version__, "timm": timm.__version__,
-        "workers": WORKERS, "batch": BATCH, "runs": RUNS, "steps": STEPS, "warmup": WARMUP, "loader_images": LOADER_IMAGES,
+        "workers": WORKERS, "batch": BATCH, "runs": RUNS, "train_runs": TRAIN_RUNS, "jpeg": f"q{e4.JPEG_QUALITY} 4:4:4", "steps": STEPS, "warmup": WARMUP, "loader_images": LOADER_IMAGES,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "loader": loader_sum, "train": train_sum}
 with open(f"{WORK}/_manifest.json", "w") as f:
     json.dump(info, f, indent=2)
 put(f"{WORK}/_manifest.json", OUT + "_manifest.json")
+if SOURCE == "drive":
+    drive.flush_and_unmount()         # đợi Drive nhận đủ tệp trước khi tắt máy ảo
 print("đã ghi", OUT)
 '''
 

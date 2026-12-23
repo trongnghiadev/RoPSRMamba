@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import random
 import sys
 import tarfile
 
@@ -58,12 +59,34 @@ def test_shuffle_by_seed(data, layout):
     assert ids[0] == ids[1] != ids[2]
 
 
+def test_jpeg_close_to_png():
+    x = np.stack(np.broadcast_arrays(np.arange(64)[:, None] * 3, np.arange(64)[None] * 2, 90), -1).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(x).save(buf, "PNG")
+    a, b = (e4.decode(e4.encode(buf.getvalue(), c)).astype(int) for c in e4.CODECS)
+    assert (a == x.transpose(2, 0, 1)).all() and abs(a - b).mean() < 3
+
+
+def test_shuffle_buffer_full():
+    got = list(e4.shuffled(range(1000), random.Random(0), 50))
+    assert sorted(got) == list(range(1000)) != got
+
+
+def test_notebook_up_to_date():
+    here = os.path.dirname(e4.__file__)
+    with open(os.path.join(here, "e4_formats.ipynb"), encoding="utf-8") as f:
+        cells = ["".join(c["source"]) for c in json.load(f)["cells"]]
+    with open(e4.__file__, encoding="utf-8") as f:
+        assert "%%writefile e4_formats.py\n" + f.read().rstrip("\n") in [c.rstrip("\n") for c in cells]
+
+
 def test_sizes_and_requests(data):
     _, sizes, _ = data
     n = {(r["codec"], r["layout"]): r for r in sizes}
-    assert n["png", "files"]["objects"] == N == n["png", "files"]["s3_get"]
+    assert n["png", "files"]["objects"] == N
+    assert n["png", "files"]["s3_requests"] == 2 * N
     assert n["png", "tar"]["objects"] == n["png", "parquet"]["objects"] == 3
-    assert e4.s3_get([1, e4.PART - 1, e4.PART, e4.PART + 1]) == 1 + 1 + 1 + 2
+    assert e4.s3_requests([1, e4.PART - 1, e4.PART, e4.PART + 1]) == 2 + 2 + 2 + 3
 
 
 def test_incomplete_sample(tmp_path):

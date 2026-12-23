@@ -23,7 +23,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         ns = {}
         exec(cells[0], ns)
-        ns.update(SOURCE="local", LAKE_DIR=lake, WORK=tmp, LIMIT_SHARDS=1, RUNS=1, LOADER_IMAGES=200, BATCH=4,
+        ns.update(SOURCE="local", LAKE_DIR=lake, WORK=tmp, LIMIT_SHARDS=1, RUNS=1, TRAIN_RUNS=1, LOADER_IMAGES=200, BATCH=4,
                   MODELS=["mobilenetv3_small_050"], STEPS=1, WARMUP=1)
         for c in cells[1:]:
             exec(c, ns)
