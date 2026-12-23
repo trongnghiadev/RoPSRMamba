@@ -120,3 +120,13 @@ def test_flush_tiny_only_touches_negligible_weights():
     assert ex.flush_tiny(m) == before[0].numel()
     assert (m.model[0].weight[0] == 0).all() and torch.equal(m.model[0].weight[1:], before[1:])
     assert ex.flush_tiny(m) == 0
+
+
+def test_exported_rejects_a_replaced_file(tmp_path):
+    p = tmp_path / "model.onnx"
+    p.write_bytes(b"a")
+    ex.write_json(str(tmp_path / "export.json"), {"files": {"fp32": {"name": "model.onnx", "sha256": ex.sha256(str(p))}}})
+    assert list(ex.exported(str(tmp_path))) == ["fp32"]
+    p.write_bytes(b"b")
+    with pytest.raises(ValueError):
+        ex.exported(str(tmp_path))

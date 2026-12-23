@@ -167,6 +167,15 @@ def find(lake, run):
     return m, src, out
 
 
+def exported(out):
+    """Các tệp trong export.json, dừng nếu tệp trên đĩa không còn đúng SHA256 (xuất lại dở dang)."""
+    files = json.load(open(f"{out}/export.json", encoding="utf-8"))["files"]
+    for i in files.values():
+        if sha256(f"{out}/{i['name']}") != i["sha256"]:
+            raise ValueError(f"{out}/{i['name']}: khác export.json, chạy lại export")
+    return files
+
+
 def write_json(path, obj):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
@@ -202,7 +211,7 @@ def cmd_export(lake, run):
 def cmd_measure(lake, run, threads=2):
     """Logit của mọi ảnh val cho từng tệp; dòng đã có thì bỏ qua, nên ngắt giữa chừng chạy lại được."""
     m, _, out = find(lake, run)
-    files = json.load(open(f"{out}/export.json", encoding="utf-8"))["files"]
+    files = exported(out)
     rows, path = load_split(lake, m["data_version"], "val"), f"{out}/val_onnx.csv"
     done = read_logits(path)
     with open(path, "a", newline="", encoding="utf-8") as f:
@@ -232,7 +241,7 @@ def read_logits(path):
 def cmd_speed(lake, run, n=9, threads=(1, 4), levels=("all", "extended")):
     """Độ trễ một ảnh. Mỗi tệp lấy mức tối ưu nhanh nhất của chính nó. Các tệp chạy xen kẽ để tải nền ảnh hưởng đều."""
     m, _, out = find(lake, run)
-    files = json.load(open(f"{out}/export.json", encoding="utf-8"))["files"]
+    files = exported(out)
     x = pixels(spread(load_split(lake, m["data_version"], "val"), 1))
     res = {}
     for t in threads:
