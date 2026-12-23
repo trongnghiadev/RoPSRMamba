@@ -191,8 +191,9 @@ def test_schedule_steps_continue_after_resume(monkeypatch):
 
 
 def patients():
-    """Nguồn a: bệnh nhân p0 có 90 ảnh dương, p1 có 10; 100 ảnh âm chia đều 10 bệnh nhân. Nguồn b: 20 ảnh dương, 4 bệnh nhân."""
-    spec = [("a", 1, "p0")] * 90 + [("a", 1, "p1")] * 10 + [("a", 0, f"n{i % 10}") for i in range(100)] + [("b", 1, f"q{i % 4}") for i in range(20)]
+    """Nguồn a: bệnh nhân p0 có 90 ảnh dương, p1 có 10; 100 ảnh âm chia đều 10 bệnh nhân. Nguồn b: 20 ảnh dương, 4 bệnh nhân.
+    p0 có thêm 40 ảnh âm: số ảnh phải đếm trong từng ô, không đếm cả nhóm."""
+    spec = [("a", 1, "p0")] * 90 + [("a", 1, "p1")] * 10 + [("a", 0, f"n{i % 10}") for i in range(100)] + [("b", 1, f"q{i % 4}") for i in range(20)] + [("a", 0, "p0")] * 40
     return [(b"", {"source": s, "rop_binary": y, "split_group": g}) for s, y, g in spec]
 
 
@@ -223,14 +224,29 @@ def test_epoch_order_without_balance_is_permutation():
     a, b = (t.epoch_order(r, 0.0, torch.Generator().manual_seed(1)) for _ in range(2))
     assert sorted(a) == list(range(len(r))) and (a == b).all()
     x, y = (t.epoch_order(r, 0.5, torch.Generator().manual_seed(k)) for k in (1, 2))
-    assert not (x == y).all() and not (np.diff(x) >= 0).all()               # đổi theo seed, và đã xáo
+    assert not (x == y).all()                                              # đổi theo seed
+    z = t.epoch_order(r, 1.0, torch.Generator().manual_seed(1))             # ảnh của p1 lặp 5 lần
+    assert (z[1:] == z[:-1]).sum() < 10                                     # các bản lặp phải nằm rải rác
 
 
-def test_fit_uses_balance(monkeypatch):
-    seen, real = [], t.epoch_order
-    monkeypatch.setattr(t, "epoch_order", lambda rows, balance, gen: seen.append(balance) or real(rows, balance, gen))
-    fit(Store(), {**CFG, "balance": 0.7}, stop_after=1)
-    assert seen == [0.7]
+def test_fit_trains_on_epoch_order(monkeypatch):
+    made, used, order, batches = [], [], t.epoch_order, t.batches
+
+    def spy_order(rows, balance, gen):
+        assert balance == 0.7
+        made.append(order(rows, balance, gen))
+        return made[-1]
+
+    def spy_batches(rows, cfg, workers, order=None, drop_last=False):
+        if drop_last:
+            used.append(order)
+        return batches(rows, cfg, workers, order, drop_last)
+
+    monkeypatch.setattr(t, "epoch_order", spy_order)
+    monkeypatch.setattr(t, "batches", spy_batches)
+    fit(Store(), {**CFG, "balance": 0.7}, stop_after=2)
+    assert len(used) == 2 and all(u is m for u, m in zip(used, made))
+    assert not (used[0] == used[1]).all()                                   # mỗi epoch một thứ tự khác
 
 
 def test_fit_refuses_leak():

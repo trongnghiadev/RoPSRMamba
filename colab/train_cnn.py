@@ -23,7 +23,7 @@ from torch.utils.data import DataLoader, Dataset
 
 DEFAULTS = {"size": 512, "batch": 32, "epochs": 15, "patience": 5, "lr": 3e-4, "weight_decay": 1e-2, "warmup_epochs": 1,
             "drop_rate": 0.2, "clip": 1.0, "rotate": 15, "jitter": 0.2, "seed": 42,
-            "balance": 0.5}             # 0: mỗi ảnh một lần mỗi epoch; 1: mỗi bệnh nhân bằng nhau; 0,5: ở giữa
+            "balance": 0.5}             # 0: mỗi ảnh một lần mỗi epoch; 1: mỗi nhóm bệnh nhân bằng nhau trong ô nguồn × nhãn; 0,5: ở giữa
 CODE_VERSION = 1                        # tăng khi đổi cách huấn luyện, để không nối tiếp checkpoint của mã cũ
 MIN_CLASS = 10                          # ít hơn 10 ảnh mỗi lớp thì không báo AUC của nhóm đó
 
