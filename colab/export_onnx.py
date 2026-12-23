@@ -74,10 +74,12 @@ def spread(rows, n, seed=0):
     return [rows[i] for i in out[:n]]
 
 
-def session(path, threads=0):
+def session(path, threads=0, level="all"):
+    """`level`: mức tối ưu đồ thị. "all" đổi BatchNorm đứng riêng của DenseNet thành Conv nên có thể chậm hơn "extended"."""
     import onnxruntime as ort
     o = ort.SessionOptions()
     o.intra_op_num_threads = threads
+    o.graph_optimization_level = getattr(ort.GraphOptimizationLevel, f"ORT_ENABLE_{level.upper()}")
     return ort.InferenceSession(path, o, providers=["CPUExecutionProvider"])
 
 
@@ -210,23 +212,25 @@ def read_logits(path):
     return {(a, b): float(c) for a, b, c in csv.reader(io.StringIO(text))}
 
 
-def cmd_speed(lake, run, n=15, threads=(1, 4)):
-    """Độ trễ một ảnh, xen kẽ các tệp trong cùng vòng để tải nền ảnh hưởng đều."""
+def cmd_speed(lake, run, n=9, threads=(1, 4), levels=("all", "extended")):
+    """Độ trễ một ảnh. Mỗi tệp lấy mức tối ưu nhanh nhất của chính nó. Các tệp chạy xen kẽ để tải nền ảnh hưởng đều."""
     m, _, out = find(lake, run)
     files = json.load(open(f"{out}/export.json", encoding="utf-8"))["files"]
     x = pixels(spread(load_split(lake, m["data_version"], "val"), 1))
     res = {}
     for t in threads:
-        ss = {k: session(f"{out}/{i['name']}", t) for k, i in files.items()}
+        ss = {(k, v): session(f"{out}/{i['name']}", t, v) for k, i in files.items() for v in levels}
         ms = {k: [] for k in ss}
-        for r in range(n + 2):
+        for r in range(n + 1):
             for k, s in ss.items():
                 t0 = time.perf_counter()
                 s.run(None, {"image": x})
-                if r >= 2:
+                if r:                                        # vòng đầu để làm nóng
                     ms[k].append((time.perf_counter() - t0) * 1000)
-        res[str(t)] = {k: {"p50_ms": float(np.median(v)), "min_ms": min(v), "max_ms": max(v)} for k, v in ms.items()}
-        print(m["model"], f"{t} luồng:", {k: f"{v['p50_ms']:.0f} ms" for k, v in res[str(t)].items()})
+        p50 = {k: float(np.median(v)) for k, v in ms.items()}
+        res[str(t)] = {k: {"p50_ms": p50[k, best], "level": best, "p50_by_level": {v: p50[k, v] for v in levels}}
+                       for k in files for best in [min(levels, key=lambda v: p50[k, v])]}
+        print(m["model"], f"{t} luồng:", {k: f"{v['p50_ms']:.0f} ms ({v['level']})" for k, v in res[str(t)].items()}, flush=True)
     write_json(f"{out}/speed.json", {"n": n, "threads": res, "files": {k: i["sha256"] for k, i in files.items()}})
 
 
@@ -258,6 +262,7 @@ y tế và không thay bác sĩ**.
 ## Dùng thế nào
 
 - Tệp phục vụ: `{served}`. Đầu vào `image`: uint8 N×3×{size}×{size}, RGB, đã tiền xử lý `{pv}`; chuẩn hóa nằm sẵn trong tệp.
+- ONNX Runtime CPU: đặt mức tối ưu đồ thị `{level}`, nhanh nhất cho tệp này khi đo.
 - Đầu ra `logit`: xác suất = 1 / (1 + e^(−logit)), **chưa hiệu chỉnh**.
 - Không dùng cho: trẻ đủ tháng, bệnh khác ROP, phân độ hay quyết định điều trị, ảnh chưa qua kiểm tra chất lượng.
 
@@ -321,7 +326,8 @@ def cmd_card(lake, run):
     served = choose({k: v for k, v in val.items() if k != "fp32"}, speedup)
     d = np.abs(prob(z["fp32"]) - prob(t4))
     metrics = {"model_name": m["model"], "model_version": run, "task": m["task"], "served": served, "val": val, "n": len(y), "pos": sum(y),
-               "groups": len(set(groups)), "speedup_1_thread": speedup, "speed": sp["threads"], "parity": ex["parity"],
+               "groups": len(set(groups)), "speedup_1_thread": speedup, "speed": sp["threads"], "graph_optimization": one[served]["level"],
+               "parity": ex["parity"],
                "vs_t4_fp16": {"max_prob": float(d.max()), "auc_t4": tcnn.auc(y, t4)}, "config": m["config"], "best_epoch": m["best_epoch"]}
     write_json(f"{out}/metrics.json", metrics)
     v = val[served]
@@ -331,7 +337,7 @@ def cmd_card(lake, run):
         + ("- | - |" if k == "fp32" else f"{vn(val[k]['vs_fp32']['diff'])} ({' đến '.join(vn(c) for c in val[k]['vs_fp32']['ci95'])}) | {vn(speedup[k], 1)} lần |")
         for k, i in files.items())
     with open(f"{out}/model_card.md", "w", encoding="utf-8", newline="\n") as f:
-        f.write(CARD.format(model=m["model"], run=run, served=files[served]["name"], size=m["config"]["size"], pv=m["preprocess_version"],
+        f.write(CARD.format(model=m["model"], run=run, served=files[served]["name"], level=one[served]["level"], size=m["config"]["size"], pv=m["preprocess_version"],
                             dv=m["data_version"], ck=m["data_checksum"][:12], n_train=m["n_train"], n=len(y), pos=sum(y), groups=len(set(groups)),
                             auc=vn(v["auc"]), ci=" đến ".join(vn(c) for c in v["auc_ci95"]), table=table, min_class=tcnn.MIN_CLASS,
                             parity=ex["parity"]["max_prob"], n_parity=ex["parity"]["n"], files=ftab))
@@ -340,7 +346,7 @@ def cmd_card(lake, run):
     write_json(f"{out}/_manifest.json", {                       # ghi sau cùng: có tệp này là đủ bộ
         "kind": "model", "complete": True, "model_name": m["model"], "model_version": run, "data_version": m["data_version"],
         "data_checksum": m["data_checksum"], "preprocess_version": m["preprocess_version"], "onnx_file": files[served]["name"],
-        "onnx_sha256": files[served]["sha256"], "best_pt_sha256": m["best_pt_sha256"], "train_code_sha256": m["train_code_sha256"],
+        "onnx_sha256": files[served]["sha256"], "graph_optimization": one[served]["level"], "best_pt_sha256": m["best_pt_sha256"], "train_code_sha256": m["train_code_sha256"],
         "files": {n: sha256(f"{out}/{n}") for n in names}, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
     print(f"{m['model']}: phục vụ {served};", {k: (vn(v["auc"]), f"{speedup[k]:.2f}x") for k, v in val.items()}, f"lệch T4 {d.max():.1e}")
 
