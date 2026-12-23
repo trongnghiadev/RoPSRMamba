@@ -206,7 +206,7 @@ def main(lake, *runs):
                **{f"thiết bị {d or 'không rõ'}": device == d for d in sorted(set(device))}}
     table, sample = [], {m: [] for m in ways}
     for b, i in enumerate(boot):
-        r = b % REPEATS                 # mỗi lần lấy mẫu lại dùng một cách chia, nên CI có cả dao động do khớp
+        r = b % REPEATS                 # mỗi lần lấy mẫu lại dùng một cách chia, nên CI có cả dao động do cách chia (tham số không khớp lại)
         for m in ways:
             s = scores(y[i], out[m][r, i], cut[m][r, i])
             o = source[i] == "ostrava"
