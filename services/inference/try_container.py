@@ -24,7 +24,7 @@ N, TOL = 32, 1e-4
 
 class Container:
     def __init__(self, mounts, env=None, network=None):
-        vols = [a for src, dst in mounts for a in ("-v", f"{os.path.abspath(src)}:/lake/{dst}:ro")]
+        vols = [a for src, dst in mounts for a in ("-v", f"{os.path.abspath(src)}:/lake/{dst}:{'rw' if dst == 'outputs' else 'ro'}")]
         more = [a for k, v in (env or {}).items() for a in ("-e", f"{k}={v}")] + (["--network", network] if network else [])
         self.id = subprocess.run(
             ["docker", "run", "-d", "--rm", "--read-only", "--tmpfs", "/tmp:size=512m,mode=1777", "--memory", "3g", "--cpuset-cpus", "0,1",
