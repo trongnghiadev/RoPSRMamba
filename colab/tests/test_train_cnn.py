@@ -178,6 +178,14 @@ def test_fit_uses_schedule_and_clip(monkeypatch, how):
     assert all(torch.equal(a, b) for a, b in zip(model.parameters(), start.parameters()))
 
 
+def test_schedule_steps_continue_after_resume(monkeypatch):
+    steps, s = [], Store()
+    monkeypatch.setattr(t, "lr_at", lambda step, n, cfg: steps.append(step) or 1e-3)
+    fit(s, {**CFG, "epochs": 3, "patience": 9}, stop_after=1)
+    fit(s, {**CFG, "epochs": 3, "patience": 9})
+    assert steps == list(range(3 * (len(TRAIN) // CFG["batch"])))
+
+
 def test_fit_refuses_leak():
     s = Store()
     leak = TRAIN + [(d, {**m, "split": "train"}) for d, m in VAL[:1]]
@@ -216,10 +224,12 @@ def test_read_tar(tmp_path):
             t.read_tar(write(bad))
 
 
-def test_run_id():
+def test_run_id(monkeypatch):
     base = t.run_id("m", CFG, "c")
     assert base == t.run_id("m", dict(reversed(CFG.items())), "c")
     assert len({base, t.run_id("m2", CFG, "c"), t.run_id("m", {**CFG, "lr": 1}, "c"), t.run_id("m", CFG, "d")}) == 4
+    monkeypatch.setattr(t, "CODE_VERSION", t.CODE_VERSION + 1)
+    assert t.run_id("m", CFG, "c") != base
 
 
 def test_notebook_up_to_date():

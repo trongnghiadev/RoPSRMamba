@@ -30,6 +30,8 @@ def main():
         exec(cells[3], ns)                                  # ô huấn luyện lần hai: đọc metrics.json, không huấn luyện lại
         assert ns["results"][name] == first and first["epochs_run"] == 2 and first["kind"] == "checkpoint_smoke"
         best = f"{lake}/{ns['out']}best.pt"
+        with open(f"{lake}/{ns['out']}metrics.json", "w") as f:
+            f.write("{")                                    # chép dở
         os.remove(best)                                     # như khi Drive chưa kịp nhận best.pt: đánh giá lại, không huấn luyện lại
         exec(cells[3], ns)
         again = ns["results"][name]

@@ -119,7 +119,10 @@ results = {}
 for name in MODELS:
     run = tcnn.run_id(name, cfg, manifest["checksum"])
     out = f"landing/_colab/kind={KIND}/dv={DV}/model={name}/run={run}/"
-    done = json.loads(get_bytes(out + "metrics.json") or "null")
+    try:
+        done = json.loads(get_bytes(out + "metrics.json") or "null")
+    except ValueError:                # chép dở: coi như chưa xong
+        done = None
     # Drive tải lên không theo thứ tự: có metrics.json chưa chắc đã có best.pt nguyên vẹn. Thiếu thì chỉ đánh giá lại từ last.pt
     if done and exists(out + "val_probs.csv") and hashlib.sha256(get_bytes(out + "best.pt") or b"").hexdigest() == done["best_pt_sha256"]:
         results[name] = done

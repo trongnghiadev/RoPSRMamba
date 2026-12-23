@@ -191,6 +191,8 @@ def fit(model, train, val, cfg, norm, load, save, workers=2, log=print, stop_aft
     if blob:
         try:
             ck = torch.load(io.BytesIO(blob), map_location="cpu", weights_only=True)
+        except MemoryError:
+            raise
         except Exception as err:
             raise RuntimeError("last.pt hỏng (chép dở?): khôi phục bản trước từ lịch sử phiên bản của Drive, hoặc xóa để huấn luyện lại") from err
         model.load_state_dict(ck["model"])
