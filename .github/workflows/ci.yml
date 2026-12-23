@@ -114,3 +114,22 @@ jobs:
             spark/tests/test_j4_write_back.py spark/tests/test_preprocess.py \
             spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py spark/tests/test_j6_write_back.py spark/tests/test_drift.py spark/tests/test_j1_models.py | tee spark.log
           ! grep -qE "SKIPPED.*test_(j4_write_back|j6_write_back|vectors|j1_models)" spark.log
+
+  inference-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Hàm suy luận
+        run: |
+          pip install --quiet -r services/inference/requirements.txt onnx==1.24.0 pytest==8.3.4
+          python -m pytest -q -p no:cacheprovider services/inference/tests
+
+      - name: Build image Lambda và gọi thử
+        run: |
+          docker build -q -f services/inference/Dockerfile -t rop-inference:0.1 .
+          python -m services.inference.try_container tiny
