@@ -109,3 +109,30 @@ python colab/smoke_train.py work/lake                              # mô hình n
 python colab/smoke_train.py work/lake legacy_xception.tf_in1k      # đúng mô hình trong notebook, chậm hơn
 python -m pytest colab/tests/test_train_cnn.py
 ```
+
+## Xác suất out-of-fold
+
+`train_oof.ipynb` chia ảnh train thành 5 phần theo nhóm bệnh nhân (`split_group`, nhóm có ảnh dương rải đều theo nguồn), huấn luyện
+mỗi mô hình 5 lần trên 4 phần rồi chấm phần còn lại. Mỗi ảnh train có một xác suất từ mô hình chưa từng thấy bệnh nhân đó, dùng
+để tìm nhãn nghi sai. Cấu hình huấn luyện giống `train_cnn.ipynb`; epoch chọn trên val, không chọn trên phần được chấm.
+
+1. Dữ liệu trên Drive giống mục trên, không phải chép thêm. Drive nên còn trống khoảng 8 GB: checkpoint bị ghi đè có thể còn nằm
+   trong thùng rác của Drive.
+2. Mở `colab/train_oof.ipynb` trên Colab, chọn GPU T4, Run all. Cả bốn mô hình ước lượng khoảng 6 giờ (tính từ thời gian mỗi epoch của
+   `train_cnn.ipynb`), tối đa khoảng 9 giờ nếu không phần nào dừng sớm. Mất phiên thì mở lại và Run all: phần đã xong được bỏ qua, phần đang dở chạy tiếp từ checkpoint gần nhất.
+3. Chép `MyDrive/rop_lake/landing/_colab/kind=oof/` về `work/lake/landing/_colab/`.
+
+| Tệp trong `kind=oof/dv=…/model=…/run=…/` | Nội dung |
+|---|---|
+| `fold=0..4.csv` | Logit của từng ảnh trong phần đó |
+| `fold=0..4.json` | Số ảnh, AUC, epoch, cấu hình, SHA256 của csv; ghi sau cùng |
+| `oof_probs.parquet` | Gộp 5 phần, mỗi ảnh train đúng một dòng |
+| `last.pt` | Checkpoint của phần đang chạy, lưu khoảng 10 phút một lần, dùng chung cho 5 phần |
+
+Trọng số của các lần huấn luyện này không được giữ. Ostrava chỉ có 5 nhóm bệnh nhân dương trong train nên mỗi phần có đúng một nhóm;
+phần chứa nhóm lớn nhất (559 ảnh) được chấm bởi mô hình chỉ học 397 ảnh dương Ostrava, nên xác suất ở đó kém tin cậy hơn.
+
+```text
+python colab/smoke_oof.py work/lake        # chạy thử trên CPU, có ngắt giữa chừng
+python -m pytest colab/tests/test_oof.py
+```
