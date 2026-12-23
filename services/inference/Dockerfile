@@ -1,0 +1,11 @@
+# Build từ gốc repo: docker build -f services/inference/Dockerfile -t rop-inference:0.1 .
+FROM public.ecr.aws/lambda/python:3.12@sha256:ac81fb445707cc12a7779355c6665683dbe1b52df528b67d87965cce11726fc1
+COPY services/inference/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+COPY spark/__init__.py ${LAMBDA_TASK_ROOT}/spark/
+COPY spark/preprocess/__init__.py spark/preprocess/transform.py ${LAMBDA_TASK_ROOT}/spark/preprocess/
+COPY services/__init__.py ${LAMBDA_TASK_ROOT}/services/
+COPY services/inference/__init__.py services/inference/models.py services/inference/handler.py ${LAMBDA_TASK_ROOT}/services/inference/
+# ONNX Runtime bản phát hành gửi telemetry về Microsoft khi mở session; tắt bằng biến này, gọi API không đủ.
+ENV ORT_DISABLE_TELEMETRY=1
+CMD ["services.inference.handler.lambda_handler"]

@@ -1,0 +1,7 @@
+*
+!services/__init__.py
+!services/inference/*.py
+!services/inference/requirements.txt
+!spark/__init__.py
+!spark/preprocess/__init__.py
+!spark/preprocess/transform.py
