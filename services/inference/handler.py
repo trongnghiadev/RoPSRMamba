@@ -60,14 +60,15 @@ def infer(event, models):
         now = time.perf_counter()
         ms[name], t = round((now - t) * 1000, 1), now
 
-    models.keep(wanted)
-    sessions = [models.get(*w) for w in wanted]
+    sessions = models.load(wanted)
     lap("load_models")
     data = models.store.read(key)
     lap("read_image")
     try:
         pre = preprocess(data)
-    except cv2.error:
+    except cv2.error as e:
+        if getattr(e, "code", None) == cv2.Error.StsNoMem:         # thiếu bộ nhớ là lỗi tạm thời, không phải lỗi của ảnh
+            raise
         pre = {"png": None, "crop": None, "flags": ["preprocess_failed"]}
     out = {"image_key": key, "preprocess_version": PREPROCESS_VERSION, "flags": pre["flags"], "crop": pre["crop"], "ms": ms}
     if pre["png"] is None:

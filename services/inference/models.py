@@ -65,22 +65,29 @@ class Models:
         self.threads = threads or cpus()
         self.sessions, self.downloads = {}, 0
 
-    def get(self, model_id, sha):
-        """Session của `<tên>:<phiên bản>`. Lỗi nào cũng ném ra: không bao giờ chạy tệp chưa đúng SHA256."""
-        if (model_id, sha) not in self.sessions:
-            name, _, version = model_id.partition(":")
-            if not NAME.fullmatch(name) or not NAME.fullmatch(version) or not SHA.fullmatch(sha):
-                raise ValueError(f"mô hình không hợp lệ: {model_id} {sha}")
-            base = f"models/{name}/{version}/"
-            m = json.loads(self.store.read(base + "_manifest.json"))
-            if m["onnx_sha256"] != sha:
-                raise ValueError(f"{model_id}: onnx_sha256 trong gói khác số đã đăng ký")
-            if m["preprocess_version"] != self.pv:
-                raise ValueError(f"{model_id}: cần tiền xử lý {m['preprocess_version']}, image này có {self.pv}")
-            if not NAME.fullmatch(m["onnx_file"]):
-                raise ValueError(f"{model_id}: tên tệp không hợp lệ: {m['onnx_file']}")
-            self.sessions[model_id, sha] = open_session(self.fetch(base + m["onnx_file"], sha), m["graph_optimization"], self.threads)
-        return self.sessions[model_id, sha]
+    def check(self, model_id, sha):
+        """Manifest của `<tên>:<phiên bản>`, ném lỗi nếu gói không đúng mô hình đã đăng ký."""
+        name, _, version = model_id.partition(":")
+        if not NAME.fullmatch(name) or not NAME.fullmatch(version) or not SHA.fullmatch(sha):
+            raise ValueError(f"mô hình không hợp lệ: {model_id} {sha}")
+        base = f"models/{name}/{version}/"
+        m = json.loads(self.store.read(base + "_manifest.json"))
+        if m["onnx_sha256"] != sha:
+            raise ValueError(f"{model_id}: onnx_sha256 trong gói khác số đã đăng ký")
+        if m["preprocess_version"] != self.pv:
+            raise ValueError(f"{model_id}: cần tiền xử lý {m['preprocess_version']}, image này có {self.pv}")
+        if not NAME.fullmatch(m["onnx_file"]):
+            raise ValueError(f"{model_id}: tên tệp không hợp lệ: {m['onnx_file']}")
+        return base + m["onnx_file"], m["graph_optimization"]
+
+    def load(self, wanted):
+        """Session của từng (`<tên>:<phiên bản>`, SHA256). Kiểm mọi mô hình mới trước, để yêu cầu sai không làm mất bộ đang tốt; bỏ
+        bộ cũ rồi mới nạp, để hai bộ không cùng nằm trong bộ nhớ."""
+        new = {k: self.check(*k) for k in wanted if k not in self.sessions}
+        self.keep(wanted)
+        for (model_id, sha), (key, level) in new.items():
+            self.sessions[model_id, sha] = open_session(self.fetch(key, sha), level, self.threads)
+        return [self.sessions[k] for k in wanted]
 
     def fetch(self, key, sha):
         path = os.path.join(self.dir, f"{sha}.onnx")
@@ -100,10 +107,10 @@ class Models:
         return path
 
     def keep(self, wanted):
-        """Bỏ mô hình không còn dùng: bộ nhớ và /tmp chỉ đủ cho bộ đang phục vụ. Gọi trước khi nạp bộ mới."""
+        """Bỏ session và tệp không thuộc `wanted`, kể cả tệp tải dở còn lại khi lần gọi trước bị giết giữa chừng."""
         for key in [k for k in self.sessions if k not in wanted]:
             del self.sessions[key]
-        shas = {sha for _, sha in wanted}
+        files = {f"{sha}.onnx" for _, sha in wanted}
         for f in os.listdir(self.dir) if os.path.isdir(self.dir) else []:
-            if f.split(".")[0] not in shas:
+            if f not in files:
                 os.remove(os.path.join(self.dir, f))

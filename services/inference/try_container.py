@@ -59,6 +59,11 @@ def ok(cond, what):
         raise SystemExit(1)
 
 
+def telemetry_off():
+    env = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}", IMAGE], check=True, capture_output=True, text=True).stdout
+    ok("ORT_DISABLE_TELEMETRY=1" in json.loads(env), "ONNX Runtime không gửi telemetry")
+
+
 def tiny():
     from services.inference.tests.fixtures import add_image, add_model, fundus
     from spark.preprocess.transform import preprocess
@@ -139,14 +144,16 @@ def real(lake, raw="data/raw", seed="seed/rop_ops/images.ndjson"):
           f"tổng {statistics.median(wall[1:]):.2f} s; bộ nhớ đỉnh {int(mem or 0) / 2**20:.0f} MB (gồm /tmp)")
     ok(same == len(ids), f"PNG trùng J5: {same}/{len(ids)}")
     for k, m in enumerate(models):
-        d = max(abs(prob(r["models"][k]["logit"]) - prob(want[m["id"]][i])) for i, r in zip(ids, res))
-        ok(d < TOL, f"{m['id']}: lệch xác suất tối đa {d:.1e}")
+        pairs = [(r["models"][k]["logit"], want[m["id"]][i]) for i, r in zip(ids, res)]
+        d, dz = max(abs(prob(a) - prob(b)) for a, b in pairs), max(abs(a - b) for a, b in pairs)
+        ok(d < TOL, f"{m['id']}: lệch tối đa {d:.1e} theo xác suất, {dz:.1e} theo logit")
     ok(res[0]["downloads"] == len(models) and not any(r["downloads"] for r in res[1:]), "chỉ tải mô hình ở lần đầu")
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:] == ["tiny"]:
+        telemetry_off()
         tiny()
     elif len(sys.argv) == 3 and sys.argv[1] == "real":
         real(sys.argv[2])

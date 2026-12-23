@@ -1,13 +1,15 @@
 """Hàm suy luận: tiền xử lý, nạp và giữ mô hình, từ chối mô hình không khớp. Không dùng dữ liệu thật."""
 import hashlib
+import io
 import os
+import tempfile
 
 import cv2
 import numpy as np
 import pytest
 
 from services.inference import handler
-from services.inference.models import DirStore, Models
+from services.inference.models import DirStore, Models, S3Store
 from services.inference.tests.fixtures import add_image, add_model, fundus
 from spark.preprocess.transform import PREPROCESS_VERSION, preprocess
 
@@ -54,11 +56,11 @@ def test_model_is_downloaded_once(env):
 def test_corrupt_cache_is_replaced(env):
     lake, models = env
     m = add_model(lake)
-    models.get(m["id"], m["onnx_sha256"])
+    models.load([(m["id"], m["onnx_sha256"])])
     with open(os.path.join(models.dir, cached(models)[0]), "wb") as f:
         f.write(b"x")
     again = Models(models.store, PREPROCESS_VERSION, models.dir, threads=1)
-    again.get(m["id"], m["onnx_sha256"])
+    again.load([(m["id"], m["onnx_sha256"])])
     assert again.downloads == 1
 
 
@@ -71,13 +73,68 @@ def test_old_model_is_dropped(env):
     assert cached(models) == [b["onnx_sha256"] + ".onnx"]
 
 
+def test_old_model_is_dropped_before_loading_new(env, monkeypatch):
+    lake, models = env
+    a, b = add_model(lake), add_model(lake, version="v2", bias=1.0)
+    models.load([(a["id"], a["onnx_sha256"])])
+    seen = []
+    monkeypatch.setattr(models, "fetch", lambda key, sha: seen.append((dict(models.sessions), cached(models))) or f"{lake}/{key}")
+    models.load([(b["id"], b["onnx_sha256"])])
+    assert seen == [({}, [])]
+
+
+def test_partial_download_is_removed(env):
+    """Tiến trình bị giết giữa lúc tải để lại tệp tạm của chính mô hình đang dùng."""
+    lake, models = env
+    m = add_model(lake)
+    os.makedirs(models.dir)
+    with open(os.path.join(models.dir, m["onnx_sha256"] + ".onnx.abc"), "wb") as f:
+        f.write(b"x")
+    models.load([(m["id"], m["onnx_sha256"])])
+    assert cached(models) == [m["onnx_sha256"] + ".onnx"]
+
+
+def test_bad_request_keeps_loaded_model(env):
+    lake, models = env
+    m = add_model(lake)
+    models.load([(m["id"], m["onnx_sha256"])])
+    with pytest.raises(ValueError):
+        models.load([(m["id"], "0" * 64)])
+    models.load([(m["id"], m["onnx_sha256"])])
+    assert models.downloads == 1
+
+
+def test_graph_level_comes_from_manifest(env, monkeypatch):
+    lake, models = env
+    m, levels = add_model(lake, graph_optimization="extended"), []
+    monkeypatch.setattr("services.inference.models.open_session", lambda path, level, threads: levels.append(level))
+    models.load([(m["id"], m["onnx_sha256"])])
+    assert levels == ["extended"]
+
+
+def test_s3_store():
+    class S3:
+        def get_object(self, Bucket, Key):
+            return {"Body": io.BytesIO(f"{Bucket}/{Key}".encode())}
+
+        def download_file(self, bucket, key, path):
+            with open(path, "w") as f:
+                f.write(f"{bucket}/{key}")
+    s = S3Store.__new__(S3Store)
+    s.s3, s.bucket = S3(), "lake"
+    assert s.read("a/b") == b"lake/a/b"
+    with tempfile.TemporaryDirectory() as d:
+        s.download("a/c", f"{d}/x")
+        assert open(f"{d}/x").read() == "lake/a/c"
+
+
 def test_file_not_matching_manifest(env):
     lake, models = env
     m = add_model(lake)
     with open(os.path.join(lake, "models/tiny/v1/model.onnx"), "ab") as f:
         f.write(b"x")
     with pytest.raises(ValueError, match="SHA256"):
-        models.get(m["id"], m["onnx_sha256"])
+        models.load([(m["id"], m["onnx_sha256"])])
     assert cached(models) == [] and models.sessions == {}
 
 
@@ -87,14 +144,14 @@ def test_refuses_package(env, over, sha, match):
     lake, models = env
     m = add_model(lake, **over)
     with pytest.raises(ValueError, match=match):
-        models.get(m["id"], sha or m["onnx_sha256"])
+        models.load([(m["id"], sha or m["onnx_sha256"])])
     assert models.downloads == 0
 
 
 @pytest.mark.parametrize("model_id", ["tiny", "../x:v1", "tiny:..", "a/b:v1", ":v1"])
 def test_refuses_bad_model_id(env, model_id):
     with pytest.raises(ValueError, match="không hợp lệ"):
-        env[1].get(model_id, "0" * 64)
+        env[1].load([(model_id, "0" * 64)])
 
 
 def test_refuses_bad_request(env):
@@ -116,6 +173,21 @@ def test_broken_image_is_a_result(env, monkeypatch):
         raise cv2.error("x")
     monkeypatch.setattr(handler, "preprocess", boom)
     assert handler.infer({"image_key": add_image(lake, fundus()), "models": [m]}, models)["error"] == "preprocess_failed"
+
+    def no_memory(_):
+        e = cv2.error("x")
+        e.code = cv2.Error.StsNoMem
+        raise e
+    monkeypatch.setattr(handler, "preprocess", no_memory)
+    with pytest.raises(cv2.error):
+        handler.infer({"image_key": add_image(lake, fundus()), "models": [m]}, models)
+
+
+def test_logit_must_be_finite(env):
+    lake, models = env
+    m = add_model(lake, bias=float("nan"))
+    with pytest.raises(ValueError, match="logit"):
+        handler.infer({"image_key": add_image(lake, fundus()), "models": [m]}, models)
 
 
 def test_missing_image_raises(env):
