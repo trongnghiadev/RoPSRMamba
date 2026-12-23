@@ -1,6 +1,10 @@
 *
 !services/__init__.py
 !services/inference/*.py
+!services/api/__init__.py
+!services/api/app/__init__.py
+!services/api/app/cache.py
+!services/api/app/locks.py
 !services/inference/requirements.txt
 !spark/__init__.py
 !spark/preprocess/__init__.py

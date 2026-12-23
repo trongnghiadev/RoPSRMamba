@@ -1,6 +1,7 @@
-"""Lambda suy luận: một ảnh bronze + danh sách mô hình → logit và xác suất của từng mô hình (đề tài §6.8).
+"""Lambda suy luận (đề tài §6.8). Tin từ SQS do worker.py xử lý; gọi trực tiếp thì nhận một ảnh bronze + danh sách mô hình và trả
+logit, xác suất của từng mô hình.
 
-Yêu cầu: {"image_key": "objects/bronze/<sha256>.<jpg|png|tif>", "models": [{"id": "<tên>:<phiên bản>", "onnx_sha256": "…"}]}
+Gọi trực tiếp: {"image_key": "objects/bronze/<sha256>.<jpg|png|tif>", "models": [{"id": "<tên>:<phiên bản>", "onnx_sha256": "…"}]}
 
 - Tiền xử lý dùng đúng mã của J5 (spark/preprocess/transform.py), nên ảnh vào mô hình giống ảnh lúc huấn luyện.
 - Xác suất chưa hiệu chỉnh và chưa kết hợp.
@@ -18,6 +19,7 @@ import time
 import cv2
 import numpy as np
 
+from services.inference import worker
 from services.inference.models import DirStore, Models, S3Store
 from spark.preprocess.transform import PREPROCESS_VERSION, preprocess
 
@@ -25,7 +27,7 @@ log = logging.getLogger("inference")
 log.setLevel(logging.INFO)
 
 IMAGE_KEY = re.compile(r"objects/bronze/[0-9a-f]{64}\.(jpg|png|tif)")
-_models = None
+_models = _db = _cache = None
 _cold = True
 
 
@@ -87,7 +89,11 @@ def infer(event, models):
 
 
 def lambda_handler(event, context):
-    global _cold
+    global _cold, _db, _cache
+    if "Records" in event:
+        if _db is None:
+            _db, _cache = worker.connect(), worker.connect_cache()
+        return worker.handle(event, _db, _cache, lambda e: infer(e, runtime()))
     cold, _cold = _cold, False
     m = runtime()
     before = m.downloads

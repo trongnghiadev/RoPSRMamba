@@ -1,0 +1,116 @@
+"""Xử lý tin SQS {job_id, image_id, model_version}: suy luận, ghi `predictions`, cập nhật `jobs` (đề tài §6.8).
+
+SQS có thể giao một tin nhiều lần, nên mọi bước lặp lại được:
+- `predictions` upsert theo (image_id, model_version); đã có dự đoán của đúng tệp mô hình thì dùng lại, không suy luận nữa;
+- `jobs.results` mỗi ảnh một phần tử, tiến độ và trạng thái tính lại từ mảng này trong cùng một lệnh cập nhật.
+Lỗi do dữ liệu (ảnh hỏng, mô hình không phục vụ được) ghi vào job, không thử lại. Lỗi khác trả tin về hàng đợi; ở lần giao
+cuối job ghi thêm `internal_error` để người dùng không chờ mãi, còn tin vẫn vào DLQ.
+"""
+import json
+import logging
+import os
+from datetime import datetime, timezone
+
+log = logging.getLogger("inference")
+THRESHOLD = 0.5              # tạm: ngưỡng và hiệu chỉnh chốt sau khi đo test
+MAX_RECEIVE = 3              # bằng maxReceiveCount của hàng đợi
+
+
+class Rejected(Exception):
+    """Gọi lại cũng vậy."""
+
+
+def connect():
+    """MONGO_URI khi chạy cục bộ; trên Lambda đọc từ SSM (URI Atlas không chứa mật khẩu, xác thực bằng role)."""
+    from pymongo import MongoClient
+    uri = os.environ.get("MONGO_URI") or _ssm(os.environ["MONGO_URI_PARAM"])
+    return MongoClient(uri, serverSelectionTimeoutMS=5000, maxPoolSize=2)[os.environ.get("MONGO_DB", "rop_ops")]
+
+
+def connect_cache():
+    from services.api.app.cache import Cache
+    name = os.environ.get("REDIS_URL_PARAM")
+    return Cache(os.environ.get("REDIS_URL") or (_ssm(name) if name else ""))
+
+
+def _ssm(name):
+    import boto3
+    return boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+
+
+def mark(db, job_id, image_id, error, now):
+    """Ghi kết quả một ảnh vào job. Ảnh đã xong thì lỗi đến muộn không ghi đè được. Trả False nếu không có gì để ghi."""
+    q = {"_id": job_id, "status": {"$ne": "cancelled"}, "error": {"$ne": "enqueue_failed"}, "image_ids": image_id}
+    if error:
+        q["results"] = {"$not": {"$elemMatch": {"image_id": image_id, "error": None}}}
+    done = {"$gte": [{"$size": "$results"}, {"$size": "$image_ids"}]}
+    failed = {"$size": {"$filter": {"input": "$results", "cond": {"$ne": ["$$this.error", None]}}}}
+    others = {"$filter": {"input": {"$ifNull": ["$results", []]}, "cond": {"$ne": ["$$this.image_id", {"$literal": image_id}]}}}
+    return db.jobs.update_one(q, [
+        {"$set": {"results": {"$concatArrays": [others, [{"image_id": {"$literal": image_id}, "error": {"$literal": error}}]]}}},
+        {"$set": {"progress": {"$divide": [{"$size": "$results"}, {"$size": "$image_ids"}]}, "updated_at": now,
+                  "finished_at": {"$cond": [done, now, None]},
+                  "error": {"$cond": [{"$gt": [failed, 0]}, {"$concat": [{"$toString": failed}, " ảnh lỗi"]}, None]},
+                  "status": {"$cond": [done, {"$cond": [{"$gt": [failed, 0]}, "failed", "succeeded"]}, "running"]}}},
+    ]).matched_count == 1
+
+
+def predict(db, msg, infer, now):
+    image_id, mv = msg["image_id"], msg["model_version"]
+    img = db.images.find_one({"_id": image_id}, {"s3.bronze": 1, "org_id": 1, "case_id": 1, "status": 1, "qc.flags": 1})
+    if img is None or img["status"] == "excluded":
+        raise Rejected("image_not_available")
+    model = db.models.find_one({"_id": mv})
+    if model is None or model.get("simulated", True) or not model.get("onnx_file"):
+        raise Rejected("model_not_servable")
+    key = {"image_id": image_id, "model_version": mv}
+    if db.predictions.find_one({**key, "onnx_sha256": model["onnx_sha256"]}, {"_id": 1}):
+        return
+    bronze = img["s3"]["bronze"].split("/", 3)[3]                 # s3://<bucket>/<key>
+    out = infer({"image_key": bronze, "models": [{"id": mv, "onnx_sha256": model["onnx_sha256"]}]})
+    if out.get("error"):
+        raise Rejected(out["error"])
+    p = out["models"][0]["prob"]
+    flags = sorted({*out["flags"], *(img.get("qc") or {}).get("flags", [])})
+    db.predictions.update_one(key, {"$set": {
+        "job_id": msg["job_id"], "case_id": img.get("case_id"), "org_id": img["org_id"], "data_version": model["data_version"],
+        "onnx_sha256": model["onnx_sha256"], "preprocess_version": out["preprocess_version"], "silver_sha256": out["silver_sha256"],
+        "probs": {model["model_name"].split(".")[0]: p, "ensemble": p}, "pred": "rop" if p >= THRESHOLD else "no_rop",
+        "threshold": THRESHOLD, "calibrated": False, "confidence": max(p, 1 - p), "flags": flags, "low_confidence": bool(flags),
+        "drift_score": None, "gradcam_key": None, "simulated": False, "updated_at": now}, "$setOnInsert": {"created_at": now}}, upsert=True)
+
+
+def process(db, cache, msg, infer, now):
+    job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"]}, {"status": 1, "error": 1})
+    if job is None or job["status"] == "cancelled" or job.get("error") == "enqueue_failed":
+        return "dropped"
+    error = None
+    try:
+        predict(db, msg, infer, now)
+    except Rejected as e:
+        error = str(e)
+    mark(db, msg["job_id"], msg["image_id"], error, now)
+    cache.delete(f"job:{msg['job_id']}:v1")                       # ghi MongoDB trước, rồi xóa key
+    return error or "ok"
+
+
+def handle(event, db, cache, infer):
+    failures, counts = [], {}
+    for r in event["Records"]:
+        now, msg = datetime.now(timezone.utc), None
+        try:
+            msg = json.loads(r["body"])
+            res = process(db, cache, msg, infer, now)
+        except Exception:
+            log.exception("tin %s lỗi, trả lại hàng đợi", r["messageId"])
+            res = "retry"
+            failures.append({"itemIdentifier": r["messageId"]})
+            if msg and int(r.get("attributes", {}).get("ApproximateReceiveCount", 1)) >= MAX_RECEIVE:
+                try:
+                    mark(db, msg["job_id"], msg["image_id"], "internal_error", now)
+                    cache.delete(f"job:{msg['job_id']}:v1")
+                except Exception:
+                    log.exception("không ghi được lỗi vào job")
+        counts[res] = counts.get(res, 0) + 1
+    log.info(json.dumps({"counts": counts}))
+    return {"batchItemFailures": failures}
