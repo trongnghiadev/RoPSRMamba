@@ -230,3 +230,43 @@ CI từ bootstrap theo nhóm bệnh nhân (2 000 lần). Giây/epoch là trung v
 - Ở ngưỡng 0,5, độ nhạy trên Ostrava từ 0,36 (MobileNetV3-Large) đến 0,66 (DenseNet-121), độ đặc hiệu 0,94–0,98. Ngưỡng này
   chưa hiệu chỉnh, chưa dùng để sàng lọc được.
 - Giới hạn: một seed; epoch được chọn trên chính val nên AUC hơi lạc quan; chưa đánh giá trên test và test_external.
+
+## Kết hợp bốn CNN và hiệu chỉnh xác suất (val, 23/12/2026)
+
+```powershell
+python -m experiments.ensemble work/lake d057bbc6ed34 27291fa33133 7d1266c7188f 6298aa7a96ef      # chỉ cần numpy, khoảng 1 phút
+```
+
+Trọng số, nhiệt độ và ngưỡng khớp bằng cross-fitting 5 phần theo nhóm bệnh nhân, lặp 20 lần: ảnh được chấm bằng tham số khớp trên
+các nhóm khác. Số trong bảng là trung bình 20 lần; CI 95 % từ bootstrap theo nhóm (2 000 lần, không khớp lại tham số nên hơi hẹp).
+Không dùng DeLong ở đây vì ảnh cùng bệnh nhân không độc lập. Mọi cách đều đã hiệu chỉnh
+(nhiệt độ; stacking dùng hồi quy logistic L2 trên xác suất). Kết quả đầy đủ, theo nguồn và thiết bị: `work/stats/ensemble/ensemble.json`.
+
+| Cách | AUC (CI 95 %) | Độ nhạy | Độ đặc hiệu | F1 | ECE trước → sau | NLL trước → sau | Ảnh không cần đọc | Độ nhạy thật ở ngưỡng đó (CI 95 %) |
+|---|---|---|---|---|---|---|---|---|
+| DenseNet-121 | 0,922 (0,852–0,974) | 0,797 | 0,958 | 0,842 | 0,043 → 0,044 | 0,297 → 0,282 | 34,4 % | 0,936 (0,844–0,996) |
+| Xception | 0,918 (0,861–0,967) | 0,776 | 0,934 | 0,806 | 0,076 → 0,035 | 0,434 → 0,300 | 36,5 % | 0,938 (0,846–0,994) |
+| EfficientNet-B0 | 0,891 (0,803–0,961) | 0,672 | 0,967 | 0,769 | 0,117 → 0,086 | 1,812 → 0,365 | 26,7 % | 0,933 (0,834–0,994) |
+| MobileNetV3-Large | 0,876 (0,793–0,948) | 0,615 | 0,976 | 0,737 | 0,124 → 0,104 | 2,330 → 0,420 | 18,6 % | 0,943 (0,863–0,996) |
+| **Trung bình (chọn)** | 0,923 (0,854–0,975) | 0,713 | 0,977 | 0,809 | 0,056 → 0,053 | 0,326 → 0,289 | 34,7 % | 0,935 (0,842–0,997) |
+| Có trọng số | 0,921 (0,852–0,975) | 0,765 | 0,960 | 0,824 | – → 0,046 | – → 0,288 | 34,7 % | 0,935 (0,838–0,997) |
+| Stacking | 0,911 (0,827–0,973) | 0,767 | 0,961 | 0,828 | – → 0,030 | – → 0,277 | 34,9 % | 0,933 (0,833–0,997) |
+
+Độ nhạy, độ đặc hiệu và F1 ở ngưỡng 0,5. "Ảnh không cần đọc" là tỉ lệ ảnh dưới ngưỡng được đặt để giữ độ nhạy 95 % trên phần
+khớp. AUC của mô hình đơn thấp hơn bảng trước tối đa 0,004 vì mỗi phần dùng một nhiệt độ riêng. ECE dùng 15 khoảng bằng nhau.
+
+Tiêu chí đặt trước khi chạy: mặc định dùng trung bình; chỉ đổi sang có trọng số hoặc stacking nếu AUC hơn với CI của hiệu không
+chứa 0 và NLL không tệ hơn. Không cách nào đạt: có trọng số −0,001 (−0,021 đến 0,004), stacking −0,011 (−0,034 đến 0,003). **Giữ
+trung bình + nhiệt độ** (T = 1,71 khi khớp trên cả val).
+
+- **Chưa thấy ensemble tốt hơn DenseNet-121:** hiệu AUC 0,001 (−0,006 đến 0,008), NLL 0,007 (−0,025 đến 0,039). Trên val, chạy cả
+  bốn mô hình chưa có lợi rõ so với một mô hình. Có dùng cả bốn khi phục vụ hay không quyết sau khi đo trên test.
+- Ở ngưỡng 0,5, trung bình có độ nhạy thấp hơn DenseNet-121 (0,713 so với 0,797) và F1 thấp hơn (0,809 so với 0,842), đổi lại
+  độ đặc hiệu cao hơn (0,977 so với 0,958).
+- **Nhiệt độ giảm NLL ở mọi mô hình**, nhiều nhất ở EfficientNet-B0 và MobileNetV3-Large (hai mô hình rất quá tự tin, T khoảng
+  10 và 13). ECE giảm rõ nhất ở Xception, gần như không đổi ở DenseNet-121 và trung bình.
+- **Ngưỡng "không cần đọc" có thể bỏ sót nhiều trên một số máy.** Với trung bình, độ nhạy thật là 0,52 trên Phoenix ICON (35 ảnh
+  dương, 3 nhóm bệnh nhân), 0,94 trên Clarity RetCam 3 (75 ảnh, 2 nhóm) và 1,00 trên Natus RetCam Envision (64 ảnh, 2 nhóm);
+  trên cả Ostrava là 0,88. Số nhóm quá ít để kết luận máy nào an toàn.
+- Giới hạn: một seed; epoch của từng CNN đã chọn trên val nên AUC vẫn lạc quan; Ostrava val chỉ có 7 nhóm dương; tỉ lệ bệnh ở val
+  (31 %) không phải tỉ lệ khi sàng lọc nên "% ảnh không cần đọc" không chuyển thẳng sang thực tế.
