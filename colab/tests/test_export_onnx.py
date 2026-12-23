@@ -108,3 +108,15 @@ def test_read_logits_drops_a_torn_last_line(tmp_path):
     with open(p, "a", newline="") as f:
         f.write("s,c,3.0\r\n")
     assert ex.read_logits(str(p))["s", "c"] == 3.0
+
+
+def test_flush_tiny_only_touches_negligible_weights():
+    m = ex.Served(net(), MEAN, STD)
+    with torch.no_grad():
+        m.model[0].weight[0] = 1e-39
+        m.model[0].weight[1] = 1e-3
+        m.model[1].weight[0] = 0.0
+    before = m.model[0].weight.clone()
+    assert ex.flush_tiny(m) == before[0].numel()
+    assert (m.model[0].weight[0] == 0).all() and torch.equal(m.model[0].weight[1:], before[1:])
+    assert ex.flush_tiny(m) == 0

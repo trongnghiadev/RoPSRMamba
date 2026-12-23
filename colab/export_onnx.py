@@ -7,6 +7,7 @@ mean/std riêng. Đầu ra là logit. Chỉ đọc train (hiệu chỉnh INT8) v
     python colab/export_onnx.py speed   work/lake d057bbc6ed34   -> speed.json, chạy một mình
     python colab/export_onnx.py card    work/lake d057bbc6ed34   -> metrics.json, model_card.md, _manifest.json
 """
+import copy
 import csv
 import glob
 import hashlib
@@ -42,6 +43,19 @@ class Served(torch.nn.Module):
         return self.model((image.float() - self.mean) / self.std).squeeze(1)
 
 
+@torch.no_grad()
+def flush_tiny(model, eps=1e-20):
+    """Đưa trọng số |w| < eps về 0, trả số trọng số đã đổi. Weight decay kéo kênh chết về cỡ 1e-38 trở xuống (số denormal), CPU tính
+    chậm nhiều lần và hệ số co giãn INT8 của kênh đó cũng gần 0. Không đổi kết quả: `parity` so với trọng số gốc."""
+    n = 0
+    for v in model.state_dict().values():
+        if v.is_floating_point():
+            tiny = (v != 0) & (v.abs() < eps)
+            n += int(tiny.sum())
+            v[tiny] = 0
+    return n
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -75,7 +89,7 @@ def spread(rows, n, seed=0):
 
 
 def session(path, threads=0, level="all"):
-    """`level`: mức tối ưu đồ thị. "all" đổi BatchNorm đứng riêng của DenseNet thành Conv nên có thể chậm hơn "extended"."""
+    """`level`: mức tối ưu đồ thị. Không mức nào nhanh nhất cho mọi mô hình, nên `cmd_speed` đo cả hai."""
     import onnxruntime as ort
     o = ort.SessionOptions()
     o.intra_op_num_threads = threads
@@ -167,16 +181,19 @@ def cmd_export(lake, run):
     net.load_state_dict(torch.load(f"{src}/best.pt", map_location="cpu", weights_only=True))
     net = Served(net, m["mean"], m["std"])
     paths = {k: f"{out}/{f}" for k, f in FILES.items()}
-    export(net, paths["fp32"], m["config"]["size"])
+    clean = copy.deepcopy(net)
+    flushed = flush_tiny(clean)
+    export(clean, paths["fp32"], m["config"]["size"])
     diff = parity(net, session(paths["fp32"]), spread(load_split(lake, m["data_version"], "val"), N_PARITY))
-    print(f"{m['model']}: PyTorch và ONNX lệch tối đa {diff['max_prob']:.2e} (xác suất), {diff['max_logit']:.2e} (logit)")
+    print(f"{m['model']}: PyTorch và ONNX lệch tối đa {diff['max_prob']:.2e} (xác suất), {diff['max_logit']:.2e} (logit); "
+          f"{flushed} trọng số cực nhỏ về 0")
     if diff["max_prob"] >= TOL:
         raise SystemExit(f"lệch từ {TOL} trở lên, không dùng tệp này")
     calib = spread(load_split(lake, m["data_version"], "train"), N_CALIB)
     for kind in ("int8_dynamic", "int8_static"):
         quantize(paths["fp32"], paths[kind], calib, kind)
     write_json(f"{out}/export.json", {
-        "parity": diff, "opset": OPSET, "calibration_image_ids": [r[1]["image_id"] for r in calib],
+        "parity": diff, "flushed_weights": flushed, "opset": OPSET, "calibration_image_ids": [r[1]["image_id"] for r in calib],
         "files": {k: {"name": FILES[k], "sha256": sha256(p), "bytes": os.path.getsize(p)} for k, p in paths.items()},
         "torch": torch.__version__, "timm": timm.__version__, "onnx": onnx.__version__, "onnxruntime": onnxruntime.__version__})
     print({k: f"{os.path.getsize(p) / 1e6:.1f} MB" for k, p in paths.items()})
@@ -282,9 +299,9 @@ AUC {auc} (CI 95 % {ci}, bootstrap theo nhóm bệnh nhân). Epoch được ch�
 
 ## Tệp
 
-PyTorch và ONNX lệch tối đa {parity:.1e} theo xác suất trên {n_parity} ảnh val.
+PyTorch và ONNX lệch tối đa {parity} theo xác suất trên {n_parity} ảnh val.
 
-| Tệp | Dung lượng | AUC val | Chênh so với FP32 (CI 95 %) | Nhanh hơn FP32 |
+| Tệp | Dung lượng | AUC val | Chênh so với FP32 (CI 95 %) | Tốc độ so với FP32 |
 |---|---|---|---|---|
 {files}
 
@@ -340,7 +357,7 @@ def cmd_card(lake, run):
         f.write(CARD.format(model=m["model"], run=run, served=files[served]["name"], level=one[served]["level"], size=m["config"]["size"], pv=m["preprocess_version"],
                             dv=m["data_version"], ck=m["data_checksum"][:12], n_train=m["n_train"], n=len(y), pos=sum(y), groups=len(set(groups)),
                             auc=vn(v["auc"]), ci=" đến ".join(vn(c) for c in v["auc_ci95"]), table=table, min_class=tcnn.MIN_CLASS,
-                            parity=ex["parity"]["max_prob"], n_parity=ex["parity"]["n"], files=ftab))
+                            parity=f"{ex['parity']['max_prob']:.1e}".replace(".", ","), n_parity=ex["parity"]["n"], files=ftab))
     shutil.copyfile(f"{src}/best.pt", f"{out}/model.pt")
     names = [i["name"] for i in files.values()] + ["model.pt", "metrics.json", "model_card.md", "export.json"]
     write_json(f"{out}/_manifest.json", {                       # ghi sau cùng: có tệp này là đủ bộ
