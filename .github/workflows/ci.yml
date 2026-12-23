@@ -79,7 +79,7 @@ jobs:
           python -m pytest -q -rs -p no:cacheprovider services/ingest/tests | tee ingest.log
           ! grep -q skipped ingest.log          # không được bỏ qua phần cần MongoDB
 
-      - name: API - khóa phân tán, kích hoạt mô hình hai người (MongoDB replica set, Redis)
+      - name: API - khóa phân tán, kích hoạt mô hình hai người, yêu cầu suy luận (MongoDB replica set, Redis)
         env:
           MONGO_URI: mongodb://localhost:27018/?directConnection=true
         run: |
@@ -88,7 +88,7 @@ jobs:
           docker exec rs mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]})'
           for i in $(seq 30); do docker exec rs mongosh --quiet --eval 'if (!db.hello().isWritablePrimary) quit(1)' && break; sleep 1; done
           pip install --quiet -r services/api/requirements.txt
-          python -m pytest -q -rs -p no:cacheprovider services/api/tests/test_registry.py services/api/tests/test_locks.py | tee api.log
+          python -m pytest -q -rs -p no:cacheprovider services/api/tests/test_registry.py services/api/tests/test_locks.py services/api/tests/test_predict.py | tee api.log
           ! grep -q skipped api.log
 
       - name: Hạ tầng CDK (synth + cdk-nag, không deploy)
@@ -117,6 +117,13 @@ jobs:
 
   inference-container:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    services:
+      mongo:
+        image: mongo:7.0.15
+        ports: ["27017:27017"]
     steps:
       - uses: actions/checkout@v4
 
@@ -127,7 +134,8 @@ jobs:
       - name: Hàm suy luận
         run: |
           pip install --quiet -r services/inference/requirements.txt onnx==1.24.0 pytest==8.3.4
-          python -m pytest -q -p no:cacheprovider services/inference/tests
+          python -m pytest -q -rs -p no:cacheprovider services/inference/tests | tee inference.log
+          ! grep -q skipped inference.log
 
       - name: Build image Lambda và gọi thử
         run: |

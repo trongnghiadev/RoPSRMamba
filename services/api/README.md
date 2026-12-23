@@ -5,6 +5,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | Route | Quyền cần | Cache Redis |
 |---|---|---|
 | `GET /jobs/{id}` | `RESULT_VIEW` | `job:{id}:v1`, 10 s khi đang chạy, 1 giờ khi xong |
+| `POST /predict` | `RESULT_RERUN` | không cache; 1–20 ảnh, trả 202 và `job_id` |
 | `GET /images/{id}/prediction` | `RESULT_VIEW` | `pred:{org}:{image_id}:{model_version}`, 1 giờ; `model:active` 5 phút |
 | `GET /orgs/{org}/cases` | `CASE_READ` | `cases:{org}:p1:v{n}`, 5 phút; tạo/sửa ca tăng `cases_ver:{org}` |
 | `GET /orgs/{org}/dashboard` | `ORG_STATS_VIEW` | `dash:...`, 5 phút, nạp lại kiểu single-flight (`lock:fill:{key}`) |
@@ -12,6 +13,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `GET /admin/models` | `MODEL_MANAGE` | không cache; trả `registry_version` và mô hình đang dùng |
 | `POST /admin/models/{id}/activate` | `MODEL_ACTIVATE` | xóa `model:active` sau khi MongoDB commit |
 
+- **Yêu cầu suy luận** (`POST /predict`, body `{"image_ids": [...]}`): mô hình chốt lúc nhận yêu cầu, đọc thẳng MongoDB. Có ảnh không thuộc đơn vị → 404 cho cả yêu cầu; có ảnh cách ly → 409; mô hình active là bản giả lập → 503 `model_not_servable`. Không có `QUEUE_URL` hoặc gửi hàng đợi lỗi → 503 `queue_unavailable`; nếu job đã tạo thì chuyển `failed`. Phần xử lý ở `services/inference`.
 - **Kích hoạt mô hình cần hai người** (`app/registry.py`): người kích hoạt phải khác `uploaded_by`. Body `{"registry_version": n}` là số vừa thấy ở `GET /admin/models`; đã có người kích hoạt xen vào thì trả 409. Mô hình cũ chuyển `retired`, mô hình mới `active` và dòng audit nằm trong một transaction (cần replica set); index `one_active` chặn hai mô hình cùng active. Quay lui là kích hoạt lại phiên bản `retired`, cùng quy tắc. `lock:model:activate` chỉ tránh làm trùng: Redis tắt vẫn kích hoạt đúng. API có thể còn trả mô hình cũ tối đa 5 phút, khi một request ghi cache đúng lúc đang chuyển hoặc Redis lỗi nên không xóa được `model:active`. Khóa sót lại do Redis lỗi tự hết sau 30 s.
 - **Quyền:** mỗi request đọc `perm:{user}` (`effective_mask`, `perm_version`; 15 phút) hoặc MongoDB. Token mang `pv`; lệch với `perm_version` → `401 perm_stale`, nên thu hồi quyền có hiệu lực ngay request kế tiếp. Thiếu bit → 403; bản ghi của đơn vị khác → 404.
 - **Rate limit:** `rl:{user}:{route}:{phút}` bằng `INCR` + `EXPIRE`, mặc định 120 request/phút (`RATE_LIMIT_PER_MIN`).
