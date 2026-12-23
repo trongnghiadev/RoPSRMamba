@@ -69,8 +69,8 @@ python -m pytest colab/tests
 
 ## Huấn luyện CNN
 
-`train_cnn.ipynb` huấn luyện DenseNet-121 và EfficientNet-B0 (`timm`, pretrained ImageNet) trên split train của một
-`data_version`, chọn epoch theo AUC val. Test và test ngoài không được đọc ở đây.
+`train_cnn.ipynb` huấn luyện DenseNet-121, EfficientNet-B0, MobileNetV3-Large và Xception (`timm`, pretrained ImageNet) trên
+split train của một `data_version`, chọn epoch theo AUC val. Test và test ngoài không được đọc ở đây.
 
 1. Chép `work/lake/shards/dv-20261222-3/` (`manifest.json`, `split=train/`, `split=val/`, khoảng 1,8 GB) lên Drive thành
    `MyDrive/rop_lake/shards/dv-20261222-3/`.
@@ -97,12 +97,15 @@ trong từng ô nguồn × nhãn, ảnh của nhóm bệnh nhân (`split_group`)
 Tùy chọn này không cải thiện AUC val nên không bật mặc định, xem `experiments/README.md`.
 
 Không đặt trọng số lớp (train có 33,5 % ảnh dương) để xác suất không bị lệch trước khi hiệu chỉnh.
-Hết bộ nhớ GPU (dễ gặp nhất ở DenseNet-121) thì đặt `CONFIG = {"batch": 16}`.
+Hết bộ nhớ GPU (dễ gặp nhất ở Xception và DenseNet-121) thì để riêng mô hình đó trong `MODELS` và đặt `CONFIG = {"batch": 16}`;
+đổi `CONFIG` cho cả bốn mô hình là huấn luyện lại cả bốn. Sau đó Runtime → Restart session rồi Run all, để giải phóng GPU.
+Kết quả của các mô hình đã xong vẫn còn trên Drive.
 AUC val hơi lạc quan vì val được dùng để chọn epoch. Nhóm có dưới 10 ảnh ở một lớp thì không báo AUC.
 
 `SOURCE = "s3"` chưa dùng được: chạy tiếp cần đọc lại checkpoint, còn `colab-trainer` hiện chỉ được ghi `landing/_colab/`.
 
 ```text
-python colab/smoke_train.py work/lake
+python colab/smoke_train.py work/lake                              # mô hình nhẹ
+python colab/smoke_train.py work/lake legacy_xception.tf_in1k      # đúng mô hình trong notebook, chậm hơn
 python -m pytest colab/tests/test_train_cnn.py
 ```

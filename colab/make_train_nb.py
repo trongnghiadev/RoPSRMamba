@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 INTRO = """# Huấn luyện CNN phân loại ROP (Colab T4)
 
-DenseNet-121 và EfficientNet-B0, pretrained ImageNet, ảnh silver 512 px, nhãn `rop_binary`.
+DenseNet-121, EfficientNet-B0, MobileNetV3-Large và Xception, pretrained ImageNet, ảnh silver 512 px, nhãn `rop_binary`.
 
 - Đọc shard train và val của `data_version`, kiểm SHA256. **Không đọc test và test ngoài**: hai tập đó chỉ dùng khi mô hình đã khóa.
 - Checkpoint sau mỗi epoch. Mất phiên thì mở lại và Run all: notebook tự chạy tiếp, mô hình đã xong thì bỏ qua.
@@ -26,7 +26,7 @@ DRIVE_ROOT = "/content/drive/MyDrive/rop_lake"
 LAKE_DIR = "work/lake"                # chỉ dùng khi SOURCE = "local"
 DV = "dv-20261222-3"
 WORK = "/content/train"
-MODELS = ["densenet121.ra_in1k", "efficientnet_b0.ra_in1k"]
+MODELS = ["densenet121.ra_in1k", "efficientnet_b0.ra_in1k", "mobilenetv3_large_100.ra_in1k", "legacy_xception.tf_in1k"]
 CONFIG = {}                           # ghi đè tcnn.DEFAULTS, ví dụ {"size": 384, "epochs": 20}
 WORKERS = 2
 PRETRAINED = True                     # False chỉ để chạy thử

@@ -1,6 +1,6 @@
-"""Chạy thử colab/train_cnn.ipynb trên CPU: mô hình nhẹ, trọng số ngẫu nhiên, 64 ảnh mỗi split, ảnh 128 px, 2 epoch, rồi chạy lại
+"""Chạy thử colab/train_cnn.ipynb trên CPU: mô hình nhẹ (hoặc MODEL), trọng số ngẫu nhiên, 64 ảnh mỗi split, ảnh 128 px, 2 epoch, rồi chạy lại
 để kiểm nhánh "đã xong" và nhánh thiếu best.pt. Chỉ kiểm mã chạy hết; AUC không có ý nghĩa. Ghi vào kind=checkpoint_smoke.
-    python colab/smoke_train.py [LAKE_DIR]
+    python colab/smoke_train.py [LAKE_DIR [MODEL]]
 """
 import json
 import os
@@ -17,10 +17,11 @@ def main():
     with open(os.path.join(HERE, "train_cnn.ipynb"), encoding="utf-8") as f:
         cells = ["".join(c["source"]) for c in json.load(f)["cells"] if c["cell_type"] == "code"]
     cells = [c for c in cells if not c.startswith("%")]
-    name = "mobilenetv3_small_050"
+    name = sys.argv[2] if len(sys.argv) > 2 else "mobilenetv3_small_050"
     with tempfile.TemporaryDirectory() as tmp:
         ns = {}
         exec(cells[0], ns)
+        assert len(sys.argv) < 3 or name in ns["MODELS"], ns["MODELS"]
         ns.update(SOURCE="local", LAKE_DIR=lake, WORK=tmp, MODELS=[name], PRETRAINED=False, LIMIT=64, WORKERS=0,
                   CONFIG={"size": 128, "batch": 16, "epochs": 2})
         shutil.rmtree(f"{lake}/landing/_colab/kind=checkpoint_smoke/dv={ns['DV']}/model={name}", ignore_errors=True)
