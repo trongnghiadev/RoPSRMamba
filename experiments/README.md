@@ -270,3 +270,28 @@ trung bình + nhiệt độ** (T = 1,71 khi khớp trên cả val).
   trên cả Ostrava là 0,88. Số nhóm quá ít để kết luận máy nào an toàn.
 - Giới hạn: một seed; epoch của từng CNN đã chọn trên val nên AUC vẫn lạc quan; Ostrava val chỉ có 7 nhóm dương; tỉ lệ bệnh ở val
   (31 %) không phải tỉ lệ khi sàng lọc nên "% ảnh không cần đọc" không chuyển thẳng sang thực tế.
+
+## ONNX và INT8 trên CPU (val, 23/12/2026)
+
+Mã: `colab/export_onnx.py` (cách chạy ở `colab/README.md`). ONNX opset 17, ONNX Runtime 1.32, Intel i5-10300H. Độ trễ là trung vị 9 lần
+chạy một ảnh 512 px, không gồm giải mã ảnh; chỉ để so các tệp với nhau, số chính thức đo trên Lambda.
+
+| Mô hình | Lệch PyTorch tối đa (xác suất) | FP32 1 / 4 luồng | INT8 động, 1 luồng | INT8 tĩnh, 1 luồng | AUC FP32 | AUC INT8 động | AUC INT8 tĩnh |
+|---|---|---|---|---|---|---|---|
+| DenseNet-121 | 9,4e-07 | 554 / 325 ms | 797 ms | 416 ms | 0,926 | 0,720 | 0,500 |
+| Xception | 2,4e-06 | 864 / 461 ms | 1 012 ms | 424 ms | 0,921 | 0,914 | 0,915 |
+| EfficientNet-B0 | 8,7e-06 | 163 / 136 ms | 330 ms | 145 ms | 0,895 | 0,512 | 0,585 |
+| MobileNetV3-Large | 2,3e-07 | 61 / 56 ms | 182 ms | 64 ms | 0,878 | 0,693 | 0,598 |
+
+Độ lệch đo trên 64 ảnh val rải đều nguồn × nhãn, yêu cầu dưới 1e-4. Trên cả val, xác suất FP32 trên CPU lệch bản T4 (fp16) tối đa
+0,038, AUC lệch không quá 0,0002.
+
+Tiêu chí đặt trước khi đo: chọn INT8 khi cận dưới CI 95 % của hiệu AUC trên −0,01 (bootstrap theo nhóm bệnh nhân) và nhanh hơn FP32 ít
+nhất 1,5 lần. **Không tệp INT8 nào đạt, cả bốn mô hình phục vụ bằng FP32.**
+
+- Xception INT8 tĩnh gần đạt nhất: nhanh hơn 2,0 lần, hiệu AUC −0,005 (−0,011 đến −0,001), 20 trong 1 090 ảnh đổi kết quả ở ngưỡng 0,5.
+- Ba mô hình còn lại mất AUC từ 0,19 đến 0,43. Bản tĩnh của DenseNet-121 trả cùng một logit cho mọi ảnh, tức là hỏng hẳn. Chưa tìm ra nguyên nhân;
+  kết quả này chỉ nói về hai cấu hình đã thử (động; tĩnh QDQ theo kênh, MinMax, 128 ảnh train), không phải INT8 nói chung.
+- INT8 động chậm hơn FP32 ở cả bốn mô hình trên CPU này (không có VNNI).
+- **Trọng số cực nhỏ làm DenseNet-121 chậm 3,6 lần.** Bản xuất đầu mất 1 968 ms mỗi ảnh (1 luồng) vì khoảng 78 nghìn trọng số denormal;
+  đưa |w| < 1e-20 về 0 thì còn 554 ms, AUC không đổi. INT8 của DenseNet-121 vẫn cho AUC như cũ, nên đây không phải lý do INT8 hỏng.
