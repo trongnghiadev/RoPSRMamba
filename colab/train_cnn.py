@@ -13,6 +13,7 @@ import json
 import math
 import tarfile
 import time
+from collections import Counter
 
 import numpy as np
 import torch
@@ -21,7 +22,8 @@ from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 
 DEFAULTS = {"size": 512, "batch": 32, "epochs": 15, "patience": 5, "lr": 3e-4, "weight_decay": 1e-2, "warmup_epochs": 1,
-            "drop_rate": 0.2, "clip": 1.0, "rotate": 15, "jitter": 0.2, "seed": 42}
+            "drop_rate": 0.2, "clip": 1.0, "rotate": 15, "jitter": 0.2, "seed": 42,
+            "balance": 0.5}             # 0: mỗi ảnh một lần mỗi epoch; 1: mỗi bệnh nhân bằng nhau; 0,5: ở giữa
 CODE_VERSION = 1                        # tăng khi đổi cách huấn luyện, để không nối tiếp checkpoint của mã cũ
 MIN_CLASS = 10                          # ít hơn 10 ảnh mỗi lớp thì không báo AUC của nhóm đó
 
@@ -149,6 +151,32 @@ def by(rows, p, key):
     return out
 
 
+def sample_weights(rows, balance):
+    """Số lần kỳ vọng mỗi ảnh được lấy trong một epoch. Trong từng ô nguồn × nhãn, ảnh của nhóm bệnh nhân có n ảnh nhận trọng số
+    n^-balance; tổng mỗi ô giữ bằng số ảnh của ô, nên tỉ lệ nhãn và nguồn không đổi."""
+    cell = [(m["source"], m["rop_binary"]) for _, m in rows]
+    part = [(*c, m["split_group"]) for c, (_, m) in zip(cell, rows)]
+    n_cell, n_part = Counter(cell), Counter(part)
+    w = np.array([n_part[p] ** -balance for p in part], dtype=np.float64)
+    total = Counter()
+    for c, v in zip(cell, w):
+        total[c] += v
+    return w * np.array([n_cell[c] / total[c] for c in cell])
+
+
+def epoch_order(rows, balance, gen):
+    """Thứ tự ảnh của một epoch, luôn dài len(rows). Lấy mẫu hệ thống: ảnh có kỳ vọng e xuất hiện floor(e) hoặc ceil(e) lần,
+    ít bỏ sót ảnh hơn bốc ngẫu nhiên có hoàn lại."""
+    n = len(rows)
+    perm = torch.randperm(n, generator=gen)
+    if not balance:
+        return perm.numpy()
+    cum = torch.from_numpy(sample_weights(rows, balance))[perm].cumsum(0)
+    at = (torch.arange(n) + torch.rand(1, generator=gen, dtype=torch.float64)) * (cum[-1] / n)
+    pick = perm[torch.searchsorted(cum, at).clamp(max=n - 1)]
+    return pick[torch.randperm(n, generator=gen)].numpy()
+
+
 def lr_at(step, steps_per_epoch, cfg):
     """Khởi động tuyến tính rồi cosine về 0."""
     warm, total = cfg["warmup_epochs"] * steps_per_epoch, cfg["epochs"] * steps_per_epoch
@@ -205,7 +233,7 @@ def fit(model, train, val, cfg, norm, load, save, workers=2, log=print, stop_aft
         e, t0 = st["epoch"] + 1, time.time()
         torch.manual_seed(cfg["seed"] * 1000 + e)                              # dropout
         gen = torch.Generator().manual_seed(cfg["seed"] * 1000 + e)            # xáo và augment
-        order = torch.randperm(len(train), generator=gen).numpy()
+        order = epoch_order(train, cfg["balance"], gen)
         model.train()
         total = torch.zeros((), device=dev)
         for i, (x, y) in enumerate(batches(train, cfg, workers, order, drop_last=True)):
