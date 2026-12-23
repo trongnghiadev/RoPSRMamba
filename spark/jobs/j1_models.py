@@ -5,6 +5,7 @@ khớp manifest, mọi tệp đúng SHA256 và tệp phục vụ nằm trong dan
 - chép sang `models/<tên>/<phiên bản>/`; phiên bản đã có thì không bao giờ bị ghi đè, khác nội dung là lỗi;
 - thêm dòng vào `<catalog>.ml.models` và document `models` (`candidate`) trên MongoDB nếu chưa có. Trạng thái và người kích hoạt
   của document đã có không bị đụng tới: chuyển `active` là việc của API.
+Gói lỗi chỉ bị bỏ qua, các gói khác vẫn được đăng ký; có gói lỗi thì mã thoát khác 0.
     UPLOADED_BY=<user_id> spark-submit spark/jobs/j1_models.py
 """
 import glob
@@ -23,6 +24,7 @@ LAKE = os.environ.get("LAKE_DIR", "work/lake")
 TABLE = os.environ.get("MODELS_TABLE", f"{CATALOG}.ml.models")
 SCHEMA = ("model_name string, model_version string, data_version string, preprocess_version string, onnx_file string, onnx_sha256 string, "
           "params string, metrics string, files string, train_code_sha256 string, status string, uploaded_by string, registered_at timestamp")
+KEYS = ("data_version", "preprocess_version", "onnx_file", "onnx_sha256", "train_code_sha256")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")     # tên dùng làm đường dẫn: không có "/", không bắt đầu bằng "."
 
 
@@ -44,9 +46,15 @@ def check(run_dir):
     path = os.path.join(run_dir, "_manifest.json")
     if not os.path.exists(path):
         return None, "thiếu _manifest.json"
-    m = read_json(path)
+    try:
+        m = read_json(path)
+    except ValueError:
+        return None, "_manifest.json hỏng"
     if m.get("kind") != "model" or m.get("complete") is not True:
         return None, f"kind={m.get('kind')}, complete={m.get('complete')}"
+    lack = [k for k in KEYS if not isinstance(m.get(k), str)]
+    if lack:
+        return None, f"manifest thiếu {', '.join(lack)}"
     files = m.get("files") or {}
     for v in (m.get("model_name"), m.get("model_version"), *files):
         if not NAME.fullmatch(str(v)):
@@ -60,16 +68,21 @@ def check(run_dir):
         p = os.path.join(run_dir, name)
         if not os.path.exists(p) or sha256_file(p) != sha:
             return None, f"{name}: thiếu hoặc SHA256 khác manifest"
+    try:
+        metrics = read_json(os.path.join(run_dir, "metrics.json"))
+        summary(metrics), metrics["config"]
+    except (ValueError, KeyError, TypeError) as err:
+        return None, f"metrics.json hỏng hoặc thiếu {err}"
     return m, None
 
 
 def publish(run_dir, m, lake=LAKE):
-    """Chép sang models/. Trả True nếu là phiên bản mới; phiên bản cũ khác nội dung thì dừng."""
+    """Chép sang models/. Trả True nếu là phiên bản mới; phiên bản cũ khác nội dung thì báo lỗi."""
     dst = os.path.join(lake, "models", m["model_name"], m["model_version"])
     if os.path.exists(dst):
         old = read_json(os.path.join(dst, "_manifest.json"))
         if old["files"] != m["files"] or any(sha256_file(os.path.join(dst, n)) != s for n, s in m["files"].items()):
-            raise SystemExit(f"{dst} đã có và khác nội dung; đổi nội dung thì phải là phiên bản mới")
+            raise ValueError(f"{dst} đã có và khác nội dung; đổi nội dung thì phải là phiên bản mới")
         return False
     tmp = dst + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -87,15 +100,13 @@ def summary(metrics):
 
 def register(db, m, metrics, user, now):
     """Tạo document candidate nếu chưa có. Trả True nếu vừa tạo."""
-    if db.users.find_one({"_id": user, "status": "active"}, {"_id": 1}) is None:
-        raise SystemExit(f"UPLOADED_BY={user}: không có người dùng này hoặc đã khóa")
     key = f"{m['model_name']}:{m['model_version']}"
     doc = {"model_name": m["model_name"], "model_version": m["model_version"], "onnx_file": m["onnx_file"], "onnx_sha256": m["onnx_sha256"],
            "data_version": m["data_version"], "preprocess_version": m["preprocess_version"], "metrics": summary(metrics),
            "status": "candidate", "uploaded_by": user, "activated_by": None, "simulated": False, "created_at": now, "updated_at": now}
     r = db.models.update_one({"_id": key}, {"$setOnInsert": doc}, upsert=True)
     if r.upserted_id is None and db.models.find_one({"_id": key})["onnx_sha256"] != m["onnx_sha256"]:
-        raise SystemExit(f"{key}: MongoDB đang giữ onnx_sha256 khác")
+        raise ValueError(f"{key}: MongoDB đang giữ onnx_sha256 khác")
     return r.upserted_id is not None
 
 
@@ -103,6 +114,28 @@ def table_row(m, metrics, user, now):
     return (m["model_name"], m["model_version"], m["data_version"], m["preprocess_version"], m["onnx_file"], m["onnx_sha256"],
             json.dumps(metrics["config"], sort_keys=True), json.dumps(metrics, sort_keys=True, ensure_ascii=False),
             json.dumps(m["files"], sort_keys=True), m["train_code_sha256"], "candidate", user, now.replace(tzinfo=None))
+
+
+def process(dirs, db, user, now, lake=LAKE, log=print):
+    """Đăng ký từng gói. Trả (dòng cho ml.models, số gói lỗi)."""
+    if db.users.find_one({"_id": user, "status": "active"}, {"_id": 1}) is None:
+        raise SystemExit(f"UPLOADED_BY={user}: không có người dùng này hoặc đã khóa")
+    rows, bad = [], 0
+    for d in dirs:
+        m, why = check(d)
+        if m is not None:
+            metrics = read_json(os.path.join(d, "metrics.json"))
+            try:
+                new_files, new_doc = publish(d, m, lake), register(db, m, metrics, user, now)
+            except ValueError as err:
+                m, why = None, err
+        if m is None:
+            bad += 1
+            log(f"BỎ QUA {d}: {why}")
+            continue
+        rows.append(table_row(m, metrics, user, now))
+        log(f"{m['model_name']}:{m['model_version']}: chép {'mới' if new_files else 'đã có'}, MongoDB {'mới' if new_doc else 'đã có'}")
+    return rows, bad
 
 
 def merge(spark, rows, table=TABLE):
@@ -122,24 +155,17 @@ def main():
 
     from spark.common import mongo
     user = os.environ.get("UPLOADED_BY") or sys.exit("cần UPLOADED_BY=<user_id>")
-    now, rows = datetime.now(timezone.utc), []
-    uri = os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")
-    with MongoClient(uri) as cl:
-        for d in sorted(glob.glob(os.path.join(LAKE, "landing", "_colab", "kind=model", "dv=*", "model=*", "version=*"))):
-            m, why = check(d)
-            if m is None:
-                print(f"BỎ QUA {d}: {why}")
-                continue
-            metrics = read_json(os.path.join(d, "metrics.json"))
-            new_files, new_doc = publish(d, m), register(cl[mongo.DB], m, metrics, user, now)
-            rows.append(table_row(m, metrics, user, now))
-            print(f"{m['model_name']}:{m['model_version']}: chép {'mới' if new_files else 'đã có'}, MongoDB {'mới' if new_doc else 'đã có'}")
+    dirs = sorted(glob.glob(os.path.join(LAKE, "landing", "_colab", "kind=model", "dv=*", "model=*", "version=*")))
+    with MongoClient(os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")) as cl:
+        rows, bad = process(dirs, cl[mongo.DB], user, datetime.now(timezone.utc))
     if rows:
         spark = SparkSession.builder.appName("j1-models").getOrCreate()
         spark.sparkContext.setLogLevel("ERROR")
         print(f"{TABLE}: thêm {merge(spark, rows)} dòng")
         spark.table(TABLE).select("model_name", "model_version", "data_version", "onnx_file", "status").show(truncate=False)
         spark.stop()
+    if bad:
+        sys.exit(f"{bad} gói lỗi")
 
 
 if __name__ == "__main__":
