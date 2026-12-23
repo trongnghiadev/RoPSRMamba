@@ -1,6 +1,7 @@
 """Redis chỉ là cache (đề tài §6.14): mọi lỗi kết nối coi như cache trượt, API đọc thẳng MongoDB."""
 import json
 import time
+from contextlib import contextmanager
 
 import redis
 
@@ -62,6 +63,17 @@ class Cache:
             return p.execute()[0]
         n = self._do(f)
         return n is None or n <= limit
+
+    @contextmanager
+    def lock(self, name, ttl_ms):
+        """Trả False khi tiến trình khác đang giữ khóa. Redis lỗi thì cho qua: việc được bảo vệ phải tự đúng nhờ MongoDB."""
+        lk = Lock(self.r, name, ttl_ms) if self.usable else None
+        got = self._do(lambda r: lk.acquire() is not None) if lk else None
+        try:
+            yield got is not False
+        finally:
+            if got:
+                self._do(lambda r: lk.release())
 
     def get_or_fill(self, key, ttl, fill, lock_ttl_ms=30000, wait_s=2.0):
         """Cache-aside có single-flight: khi trượt chỉ một tiến trình giữ `lock:fill:{key}` nạp lại,

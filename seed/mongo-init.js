@@ -43,7 +43,7 @@ d.jobs.createIndex({ finished_at: 1 }, { expireAfterSeconds: 90 * 24 * 3600 }); 
 d.predictions.createIndex({ image_id: 1, model_version: 1 }, { unique: true });
 d.predictions.createIndex({ updated_at: 1 });
 d.predictions.createIndex({ case_id: 1 });
-d.models.createIndex({ status: 1 });
+d.models.createIndex({ status: 1 }, { name: "one_active", unique: true, partialFilterExpression: { status: "active" } }); // không bao giờ có hai mô hình active
 d.privacy_ledger.createIndex({ user_id: 1, month: 1 }, { unique: true });
 d.image_vectors.createIndex({ org_id: 1, status: 1 });
 d.image_vectors.createIndex({ dup_group: 1 }, { sparse: true });
