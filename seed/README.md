@@ -210,3 +210,5 @@ db.images.aggregate([{ $match: { dup_group: { $ne: null } } }, { $group: { _id: 
 // Dự đoán ngoài phân bố theo thiết bị
 db.predictions.aggregate([{ $match: { ood_flag: true } }, { $lookup: { from: "images", localField: "image_id", foreignField: "_id", as: "i" } }, { $group: { _id: { $first: "$i.device" }, n: { $sum: 1 } } }])
 ```
+
+Sau khi đã kích hoạt mô hình khác, nạp lại phải dùng `--drop`: dump có sẵn một mô hình `active`, index `one_active` không cho có hai nên script dừng giữa chừng.

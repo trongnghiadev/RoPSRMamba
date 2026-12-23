@@ -10,6 +10,7 @@ import pytest
 from bson.int64 import Int64
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
+from pymongo.client_session import ClientSession
 from pymongo.errors import DuplicateKeyError
 
 from services.api.app import registry
@@ -126,6 +127,22 @@ def test_failure_midway_rolls_back(db):
         with open(os.path.join(SEED, "validators.json"), encoding="utf-8") as f:
             db.command("collMod", "audit_logs", validator={"$jsonSchema": json.load(f)["audit_logs"]})
     assert state(db) == START
+
+
+def test_nothing_is_kept_when_the_commit_fails(db, monkeypatch):
+    def broken(self):
+        raise RuntimeError("mất kết nối")
+    monkeypatch.setattr(ClientSession, "commit_transaction", broken)
+    with pytest.raises(RuntimeError):
+        registry.activate(db, "m:new", "boss", 0, NOW)
+    assert state(db) == START and db.audit_logs.count_documents({}) == 0
+
+
+def test_index_violation_becomes_a_conflict(db, monkeypatch):
+    monkeypatch.setattr(registry, "current", lambda db, s=None: (None, 0))          # như thể chưa thấy mô hình đang active
+    with pytest.raises(registry.Refused, match="registry_changed"):
+        registry.activate(db, "m:new", "boss", 0, NOW)
+    assert state(db) == START and db.audit_logs.count_documents({}) == 0
 
 
 def test_concurrent_activations_have_one_winner(db):
