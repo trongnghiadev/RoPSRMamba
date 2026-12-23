@@ -143,3 +143,33 @@ Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (kh
 
 Ba lần dựng cho cùng checksum và cùng số ảnh mỗi split: train 5.082, val 1.090, test 1.088, test_external 743. Lần 3 chạy chung máy với các truy vấn RQ1 nên J5 chậm hơn (1.160 s so với 742 s). Ba lần cùng ảnh nguồn, cùng `split_version` sp-0.1 và `preprocess_version` pv-0.1. Mỗi lần đọc lại toàn bộ từ `landing/` và MongoDB, tạo snapshot manifest mới. Đây là tái lập trên cùng một máy; chưa kiểm tra trên EC2 hay với phiên bản thư viện khác.
 
+
+## E4: định dạng dữ liệu huấn luyện (Colab T4, 23/12/2026)
+
+`colab/e4_formats.ipynb` trên 5 082 ảnh train của `dv-20261222-3` (512 × 512), Tesla T4, 2 vCPU, 2 worker, batch 32. Mỗi ô là
+trung vị; khâu nạp đo 5 lần × 2 000 ảnh, huấn luyện đo 3 lần × 40 bước. Số từng lần đo: `loader.csv`, `train.csv` trong
+`work/lake/landing/_colab/kind=bench_e4/dv=dv-20261222-3/`.
+
+| Mã hóa | Đóng gói | Dung lượng (MB) | Request S3 (tính) | Nạp (ảnh/s) | MobileNetV3-Large (ảnh/s) | Chờ dữ liệu | GPU rảnh |
+|---|---|---|---|---|---|---|---|
+| PNG | tệp rời | 1 528 | 10 164 | 106 | 85 | 37 % | 41 % |
+| PNG | tar | 1 537 | 190 | 119 | 95 | 31 % | 34 % |
+| PNG | Parquet | 1 528 | 190 | 116 | 91 | 33 % | 37 % |
+| JPEG q95 | tệp rời | 449 | 10 164 | 223 | 132 | < 1 % | 9 % |
+| JPEG q95 | tar | 458 | 61 | 253 | 140 | < 1 % | 3 % |
+| JPEG q95 | Parquet | 450 | 60 | 278 | 132 | < 1 % | 9 % |
+| – | không đọc dữ liệu | – | – | – | 142 | 0 % | 1 % |
+
+DenseNet-121 đạt khoảng 45 ảnh/s ở mọi cấu hình, bằng lúc không đọc dữ liệu, GPU rảnh 1–2 %.
+
+- **Cách mã hóa quyết định nhiều hơn cách đóng gói.** Đổi PNG sang JPEG tăng tốc độ nạp 2,1–2,4 lần; đổi tệp rời sang tar hoặc
+  Parquet tăng 9–12 % với PNG, 14–25 % với JPEG. Nút thắt là giải mã trên 2 vCPU, không phải đọc đĩa.
+- **Chỉ ảnh hưởng mô hình nhẹ.** DenseNet-121 chậm hơn mọi cách nạp nên định dạng nào cũng như nhau. MobileNetV3-Large với PNG
+  để GPU rảnh khoảng một phần ba thời gian.
+- **Tar và Parquet không khác nhau rõ:** các lần đo chồng lên nhau ở cả hai cách mã hóa.
+- Đóng gói giảm số request S3 từ khoảng 10 000 xuống dưới 200. Đây là số tính từ kích thước tệp.
+
+Giữ tar + PNG cho `data_version` hiện tại: PNG giữ đúng ảnh silver. JPEG q95 là mất thông tin; ảnh hưởng tới AUC chưa đo.
+
+Giới hạn: một phiên Colab, đọc từ đĩa máy ảo, chưa đo thời gian đồng bộ từ S3. Cache tên tệp không bỏ được nên số của tệp rời hơi
+lạc quan.
