@@ -80,10 +80,12 @@ jobs:
         working-directory: infra
         run: python -m pytest -q -p no:cacheprovider tests
 
-      - name: Đóng gói và đọc dữ liệu huấn luyện (E4, không cần torch)
+      - name: Đóng gói dữ liệu huấn luyện (E4), huấn luyện CNN (chạy tiếp, chỉ số)
         run: |
           pip install --quiet pyarrow==18.1.0
-          python -m pytest -q -p no:cacheprovider colab/tests
+          pip install --quiet torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pytest -q -p no:cacheprovider colab/tests | tee colab.log
+          ! grep -q skipped colab.log
 
       - name: Ánh xạ nhãn J2, chỉ số QC J3, đặc trưng J4, ghi ngược dup_group, tiền xử lý J5, chia tập J6 (phần không cần Spark và dữ liệu)
         env:
