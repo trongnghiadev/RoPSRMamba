@@ -80,10 +80,11 @@ jobs:
         working-directory: infra
         run: python -m pytest -q -p no:cacheprovider tests
 
-      - name: Đóng gói dữ liệu huấn luyện (E4), huấn luyện CNN (chạy tiếp, chỉ số)
+      - name: Đóng gói dữ liệu huấn luyện (E4), huấn luyện CNN (chạy tiếp, chỉ số), xuất ONNX
         run: |
           pip install --quiet pyarrow==18.1.0
           pip install --quiet torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet onnx==1.24.0 onnxruntime==1.32.0
           python -m pytest -q -p no:cacheprovider colab/tests | tee colab.log
           ! grep -q skipped colab.log
 
@@ -96,5 +97,5 @@ jobs:
         run: |
           python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py spark/tests/test_dedup.py \
             spark/tests/test_j4_write_back.py spark/tests/test_preprocess.py \
-            spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py spark/tests/test_j6_write_back.py spark/tests/test_drift.py | tee spark.log
-          ! grep -qE "SKIPPED.*test_(j4_write_back|j6_write_back|vectors)" spark.log
+            spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py spark/tests/test_j6_write_back.py spark/tests/test_drift.py spark/tests/test_j1_models.py | tee spark.log
+          ! grep -qE "SKIPPED.*test_(j4_write_back|j6_write_back|vectors|j1_models)" spark.log

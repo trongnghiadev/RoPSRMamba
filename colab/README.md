@@ -136,3 +136,25 @@ phần chứa nhóm lớn nhất (559 ảnh) được chấm bởi mô hình ch�
 python colab/smoke_oof.py work/lake        # chạy thử trên CPU, có ngắt giữa chừng
 python -m pytest colab/tests/test_oof.py
 ```
+
+## Xuất ONNX và model card
+
+`export_onnx.py` chạy trên CPU của máy cá nhân, không cần Colab. ONNX Runtime chưa có bản cho Python 3.15 nên dùng môi trường Python 3.12
+riêng: `torch==2.9.1` (bản CPU), `timm==1.0.31`, `onnx==1.24.0`, `onnxruntime==1.32.0`, `pillow`, `pytest`.
+
+```text
+python colab/export_onnx.py export  work/lake <run>...     # model.onnx, hai bản INT8; dừng nếu lệch PyTorch từ 1e-4 trở lên
+python colab/export_onnx.py measure work/lake <run>...     # logit của mọi ảnh val, 10–40 phút mỗi mô hình, ngắt rồi chạy tiếp được
+python colab/export_onnx.py speed   work/lake <run>...     # độ trễ một ảnh, không chạy cùng việc khác
+python colab/export_onnx.py card    work/lake <run>...     # metrics.json, model_card.md, _manifest.json
+python -m pytest colab/tests/test_export_onnx.py
+```
+
+- Đầu vào của tệp ONNX là ảnh uint8 N×3×512×512 đã tiền xử lý `pv-0.1`, đầu ra là logit. Chuẩn hóa nằm trong đồ thị vì Xception dùng
+  mean/std khác ba mô hình kia.
+- Trọng số có |w| < 1e-20 được đưa về 0 trước khi xuất. DenseNet-121 có 82.886 trọng số như vậy, phần lớn là số denormal, làm CPU chạy
+  chậm nhiều lần; độ lệch vẫn tính so với trọng số gốc.
+- INT8 động và INT8 tĩnh (hiệu chỉnh bằng 128 ảnh train) chỉ được chọn khi cận dưới CI 95 % của hiệu AUC val trên −0,01 và nhanh hơn
+  FP32 ít nhất 1,5 lần. Kết quả ở `experiments/README.md`.
+
+Đầu ra nằm ở `landing/_colab/kind=model/dv=…/model=…/version=<run>/`; `spark/jobs/j1_models.py` kiểm tra rồi đăng ký.

@@ -12,6 +12,7 @@
 | `jobs/bronze_local.py` | Bảng `local.bronze.raw_files` từ tệp gốc trong `data/raw/` (vai `landing/`), giữ nguyên giá trị như nguồn ghi |
 | `jobs/j1_sync.py` | J1: đồng bộ tăng dần `images` → `local.bronze.images` theo `sync_state.watermark` (đọc `updated_at` trong khoảng (watermark, now − 5 s]), `MERGE INTO` theo `_id`, watermark chỉ dời sau khi Iceberg commit |
 | `jobs/j1_colab.py` | J1 phần Colab: gộp `work/lake/landing/_colab/kind=embedding/pv=…/backbone=…/` vào `local.silver.embeddings` (khóa `image_id` + `backbone_version` + `preprocess_version`) chỉ khi `_manifest.json` đủ (`complete`, SHA256 parquet, số dòng, SHA256 danh sách `image_id`, số chiều, phiên bản khớp tên thư mục); sai một điều kiện thì bỏ cả thư mục; kết quả smoke test không bao giờ được gộp. Lần chạy: `resnet34.a1_in1k` `pv-0.1`, 10 958 vector, đủ mọi ảnh silver, 27 s; chạy lại ghi 0 |
+| `jobs/j1_models.py` | J1 phần mô hình: kiểm SHA256 gói `landing/_colab/kind=model/`, chép sang `models/<tên>/<phiên bản>/` (không ghi đè phiên bản đã có), thêm vào `local.ml.models` và document `models` trạng thái `candidate` trên MongoDB. Không đụng trạng thái của document đã có |
 | `jobs/j2_labels.py`, `labels/label_map.yaml` | J2: nhãn thống nhất `local.silver.labels` từ `label_raw`/`plus_raw` của bronze theo bảng ánh xạ `lm-0.1` (bảng ánh xạ lưu ở `local.silver.label_map`, mỗi phiên bản một lần; catalog đổi bằng `ROP_CATALOG`); trường nguồn không có thì để null; nhãn gốc lạ ngoài `allow_unmapped` làm job dừng |
 | `jobs/j3_qc.py`, `qc/measure.py` | J3: chỉ số chất lượng `local.silver.image_qc` (độ sáng, độ tương phản, phương sai Laplacian, tỉ lệ FOV, cờ `decode_failed`) bằng `mapInPandas`, `qc-0.1`; chưa đặt ngưỡng mờ/tối |
 | `jobs/j4_dedup.py`, `dedup/features.py` | J4: khử trùng 3 tầng (SHA256 lúc nạp → pHash 64 bit + LSH 8 băng (chắc chắn bắt cặp lệch ≤ 7 bit), giữ cặp lệch ≤ 10 bit → tương quan mạch máu ≥ 0,8), `local.silver.dup_pairs` (mọi ứng viên kèm điểm, cho E2; có `silver.embeddings` thì thêm `emb_cos`, cosine embedding đã trừ vector trung bình, chỉ để tham khảo vì không tách được trùng, xem E2 embedding) và `local.silver.image_dedup` (`dup_group` theo thành phần liên thông), `dd-0.1` |
@@ -49,6 +50,7 @@ docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j7_cont
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j8_shard_tag.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j9_drift.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/j10_maintenance.py --dry-run   # bỏ --dry-run để chạy thật
+docker compose -f docker/compose.yaml exec -e UPLOADED_BY=<user_id> spark spark-submit spark/jobs/j1_models.py   # sau colab/export_onnx.py
 docker compose -f docker/compose.yaml exec spark spark-submit spark/jobs/vectors_write_back.py   # sau J1 Colab
 docker compose -f docker/compose.yaml exec spark python3 spark/pipeline/build_data_version.py   # cả chuỗi J1 → J8
 docker compose -f docker/compose.yaml exec spark spark-submit spark/repair/run.py
