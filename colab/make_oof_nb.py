@@ -15,7 +15,7 @@ Chia ảnh train thành 5 phần theo nhóm bệnh nhân. Mỗi mô hình huấn
 được chấm bởi mô hình chưa từng thấy bệnh nhân đó. Kết quả dùng để tìm nhãn nghi sai.
 
 - Cùng cấu hình với `train_cnn.ipynb`. Epoch chọn theo AUC val. **Không đọc test và test ngoài.**
-- Cả bốn mô hình ước lượng khoảng 6 giờ T4. Mất phiên thì mở lại và Run all: phần đã xong được bỏ qua, phần đang dở chạy tiếp từ
+- Cả bốn mô hình ước lượng khoảng 6 giờ T4, tối đa khoảng 9 giờ nếu không phần nào dừng sớm. Mất phiên thì mở lại và Run all: phần đã xong được bỏ qua, phần đang dở chạy tiếp từ
   checkpoint gần nhất (lưu khoảng 10 phút một lần).
 - Kết quả ở `landing/_colab/kind=oof/dv={DV}/model={tên}/run={mã}/`: `fold=0..4.csv`, `fold=0..4.json`, và `oof_probs.parquet` khi
   đủ 5 phần.
@@ -56,7 +56,7 @@ def read_fold(out, f):
 
 results = {}
 for name in MODELS:
-    run = tcnn.run_id(name, {**cfg, "folds": FOLDS, "fold_seed": FOLD_SEED}, manifest["checksum"])
+    run = tcnn.run_id(name, {**cfg, "folds": FOLDS, "fold_seed": FOLD_SEED, "split": oof.SPLIT_VERSION}, manifest["checksum"])
     out = f"landing/_colab/kind={KIND}/dv={DV}/model={name}/run={run}/"
     infos, preds = [], []
     for f in range(FOLDS):
@@ -77,7 +77,7 @@ for name in MODELS:
             w.writerows(part)
             b = buf.getvalue().encode()
             info.update({"kind": KIND, "model": name, "run": run, "task": "rop_binary", "data_version": DV, "data_checksum": manifest["checksum"],
-                         "config": cfg, "folds": FOLDS, "fold_seed": FOLD_SEED, "mean": list(norm[0]), "std": list(norm[1]), "pretrained": PRETRAINED,
+                         "config": cfg, "folds": FOLDS, "fold_seed": FOLD_SEED, "fold_version": oof.SPLIT_VERSION, "mean": list(norm[0]), "std": list(norm[1]), "pretrained": PRETRAINED,
                          "csv_sha256": hashlib.sha256(b).hexdigest(), "train_code_sha256": sha256(tcnn.__file__), "oof_code_sha256": sha256(oof.__file__),
                          "torch": torch.__version__, "timm": timm.__version__, "gpu": GPU,
                          "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})

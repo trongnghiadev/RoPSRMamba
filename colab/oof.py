@@ -4,12 +4,15 @@ Chia train thành K phần theo `split_group`, huấn luyện trên K-1 phần b
 không trên phần được chấm: chọn trên chính phần đó sẽ kéo mô hình về phía nhãn đang cần kiểm tra.
 Notebook `train_oof.ipynb` nhúng nguyên tệp này; sửa ở đây rồi chạy `python colab/make_oof_nb.py`.
 """
+import hashlib
 import time
 
 import numpy as np
 import torch
 
 import train_cnn as tcnn
+
+SPLIT_VERSION = 1                       # tăng khi đổi `assign`, để không trộn phần cũ với phần mới
 
 
 def assign(rows, k, seed=0):
@@ -30,7 +33,8 @@ def assign(rows, k, seed=0):
 
 class Checkpoint:
     """Một tệp checkpoint dùng chung cho mọi phần của một mô hình, ghi tối đa một lần mỗi `every` giây: 20 lần huấn luyện mà ghi sau
-    mỗi epoch thì Drive nhận hàng chục GB. Byte đầu là số phần, để không chạy tiếp nhầm phần khác. Mất phiên thì mất tối đa khoảng
+    mỗi epoch thì Drive nhận hàng chục GB. Đầu tệp là số phần (1 byte) và SHA256 của
+    nội dung: tệp của phần khác hoặc chép dở thì bỏ qua, huấn luyện lại phần đó từ đầu. Mất phiên thì mất tối đa khoảng
     `every` giây cộng một epoch."""
     def __init__(self, get, put, fold, every=600, clock=time.monotonic):
         self.get, self.put, self.fold, self.every, self.clock = get, put, fold, every, clock
@@ -38,11 +42,11 @@ class Checkpoint:
 
     def load(self):
         b = self.get()
-        return b[1:] if b and b[0] == self.fold else None
+        return b[33:] if b and b[0] == self.fold and b[1:33] == hashlib.sha256(b[33:]).digest() else None
 
     def save(self, b):
         if self.clock() - self.last >= self.every:
-            self.put(bytes([self.fold]) + b)
+            self.put(bytes([self.fold]) + hashlib.sha256(b).digest() + b)
             self.last = self.clock()
 
 

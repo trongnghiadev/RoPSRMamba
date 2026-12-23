@@ -119,7 +119,7 @@ mỗi mô hình 5 lần trên 4 phần rồi chấm phần còn lại. Mỗi ả
 1. Dữ liệu trên Drive giống mục trên, không phải chép thêm. Drive nên còn trống khoảng 8 GB: checkpoint bị ghi đè có thể còn nằm
    trong thùng rác của Drive.
 2. Mở `colab/train_oof.ipynb` trên Colab, chọn GPU T4, Run all. Cả bốn mô hình ước lượng khoảng 6 giờ (tính từ thời gian mỗi epoch của
-   `train_cnn.ipynb`). Mất phiên thì mở lại và Run all: phần đã xong được bỏ qua, phần đang dở chạy tiếp từ checkpoint gần nhất.
+   `train_cnn.ipynb`), tối đa khoảng 9 giờ nếu không phần nào dừng sớm. Mất phiên thì mở lại và Run all: phần đã xong được bỏ qua, phần đang dở chạy tiếp từ checkpoint gần nhất.
 3. Chép `MyDrive/rop_lake/landing/_colab/kind=oof/` về `work/lake/landing/_colab/`.
 
 | Tệp trong `kind=oof/dv=…/model=…/run=…/` | Nội dung |

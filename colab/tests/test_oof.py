@@ -1,4 +1,5 @@
 """Out-of-fold: nhóm bệnh nhân không bị tách, phần được chấm không ảnh hưởng tới mô hình chấm nó, chạy tiếp không nhầm phần."""
+import ast
 import json
 import os
 import sys
@@ -69,8 +70,12 @@ def test_all_folds_cover_train_once():
 def test_checkpoint_of_another_fold_is_ignored():
     s = Memory()
     fold_run(TRAIN, 0, s)
-    assert s.data[0] == 0 and oof.Checkpoint(s.get, s.put, 0).load() == s.data[1:]
+    assert s.data[0] == 0 and oof.Checkpoint(s.get, s.put, 0).load() == s.data[33:]
     assert oof.Checkpoint(s.get, s.put, 1).load() is None
+    whole = s.data
+    for s.data in (whole[:len(whole) // 2], whole[:-1], bytes(len(whole)), b"", None):        # chép dở, toàn byte 0, rỗng, chưa có
+        assert oof.Checkpoint(s.get, s.put, 0).load() is None
+    s.data = whole
     assert fold_run(TRAIN, 1, s)[2] == fold_run(TRAIN, 1)[2]
 
 
@@ -94,7 +99,7 @@ def test_checkpoint_is_throttled():
     for t in (100, 599, 600, 900, 1199, 1250):
         now[0] = t
         c.save(str(t).encode())
-    assert s == [b"\x03600", b"\x031250"]
+    assert [(b[0], b[33:]) for b in s] == [(3, b"600"), (3, b"1250")]
 
 
 def test_split_group_on_both_sides_is_refused():
@@ -110,3 +115,10 @@ def test_notebook_up_to_date():
     for name in ("train_cnn.py", "oof.py"):
         with open(os.path.join(HERE, name), encoding="utf-8") as f:
             assert f"%%writefile {name}\n" + f.read() in cells, f"chạy lại python colab/make_oof_nb.py ({name})"
+    for name, want in (("make_oof_nb.py", {"INTRO", "OOF_CFG", "TRAIN", "SHOW"}), ("make_train_nb.py", {"CFG", "INSTALL", "SETUP", "FETCH"})):
+        with open(os.path.join(HERE, name), encoding="utf-8") as f:        # đọc hằng chuỗi, không import: CI không cài nbformat
+            text = {n.targets[0].id: n.value.value for n in ast.parse(f.read()).body
+                    if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)}
+        assert want <= set(text)
+        for k in want:
+            assert text[k] in cells, f"chạy lại python colab/make_oof_nb.py ({name}: {k})"
