@@ -8,7 +8,10 @@
 | `e4_formats.py` | E4: sinh ba cách đóng gói × hai cách mã hóa, đo tốc độ nạp và % GPU rảnh |
 | `e4_formats.ipynb` | Notebook E4 cho T4, nhúng nguyên `e4_formats.py`; sinh bằng `python colab/make_e4_nb.py` |
 | `smoke_e4.py` | Chạy thử notebook E4 trên CPU (Linux), 1 shard |
-| `tests/` | Test phần đóng gói và đọc của E4 (không cần torch) |
+| `train_cnn.py` | Huấn luyện CNN phân loại ROP: AMP, checkpoint mỗi epoch, chạy tiếp, chỉ số val |
+| `train_cnn.ipynb` | Notebook huấn luyện, nhúng nguyên `train_cnn.py`; sinh bằng `python colab/make_train_nb.py` |
+| `smoke_train.py` | Chạy thử notebook huấn luyện trên CPU, 64 ảnh mỗi split |
+| `tests/` | Test cho E4 (không cần torch) và huấn luyện (cần torch, CPU đủ) |
 
 ## Embedding
 
@@ -62,4 +65,36 @@ Chạy thử (Linux, cần torch, timm, pyarrow, pillow) và test:
 ```text
 python colab/smoke_e4.py work/lake
 python -m pytest colab/tests
+```
+
+## Huấn luyện CNN
+
+`train_cnn.ipynb` huấn luyện DenseNet-121 và EfficientNet-B0 (`timm`, pretrained ImageNet) trên split train của một
+`data_version`, chọn epoch theo AUC val. Test và test ngoài không được đọc ở đây.
+
+1. Chép `work/lake/shards/dv-20261222-3/` (`manifest.json`, `split=train/`, `split=val/`, khoảng 1,8 GB) lên Drive thành
+   `MyDrive/rop_lake/shards/dv-20261222-3/`.
+2. Mở `colab/train_cnn.ipynb` trên Colab, chọn GPU T4, Run all. Mất phiên thì mở lại và Run all: huấn luyện chạy tiếp từ epoch
+   cuối đã lưu, mô hình đã xong thì bỏ qua.
+3. Chép `MyDrive/rop_lake/landing/_colab/kind=checkpoint/` về `work/lake/landing/_colab/`.
+
+Mỗi lần chạy nằm ở `kind=checkpoint/dv=…/model=…/run=…/`; `run` là băm của mô hình, cấu hình và checksum dữ liệu, nên đổi cấu
+hình là một lần chạy mới, không ghi đè lần cũ.
+
+| Tệp | Nội dung |
+|---|---|
+| `last.pt` | Trạng thái đầy đủ sau epoch gần nhất, để chạy tiếp |
+| `best.pt` | Trọng số ở epoch có AUC val cao nhất |
+| `val_probs.csv` | Logit và xác suất của từng ảnh val, dùng cho ensemble và hiệu chỉnh |
+| `metrics.json` | AUC val, CI 95 % (bootstrap theo nhóm bệnh nhân), AUC theo nguồn và thiết bị, cấu hình, lịch sử; ghi sau cùng |
+
+Mặc định: 512 px, batch 32, tối đa 15 epoch, dừng sớm sau 5 epoch, AdamW 3e-4 với khởi động 1 epoch rồi cosine; augment lật, xoay
+±15°, sáng và tương phản ±20 %. Không đặt trọng số lớp (train có 33,5 % ảnh dương) để xác suất không bị lệch trước khi hiệu chỉnh.
+AUC val hơi lạc quan vì val được dùng để chọn epoch. Nhóm có dưới 10 ảnh ở một lớp thì không báo AUC.
+
+`SOURCE = "s3"` chưa dùng được: chạy tiếp cần đọc lại checkpoint, còn `colab-trainer` hiện chỉ được ghi `landing/_colab/`.
+
+```text
+python colab/smoke_train.py work/lake
+python -m pytest colab/tests/test_train_cnn.py
 ```
