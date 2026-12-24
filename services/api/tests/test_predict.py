@@ -200,3 +200,29 @@ def test_presigned_url(monkeypatch):
     url = S3Storage("lake").url("outputs/j/a/gradcam.webp", 300)
     assert url.startswith("https://lake.s3.") and "/outputs/j/a/gradcam.webp?" in url
     assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in url and "X-Amz-Expires=300" in url
+
+
+@needs_redis
+def test_live_counters(db, rds):
+    db.users.insert_many([{"_id": u, "org_id": o, "effective_mask": Int64(m), "perm_version": 1, "status": "active"}
+                          for u, o, m in (("boss", "o1", 1 << 14), ("boss2", "o2", 1 << 14))])
+    api = TestClient(create_app(MONGO_URI, DB, REDIS_URL, queue=Queue()))
+    assert api.post("/predict", headers=token(db, "doctor"), json={"image_ids": ["a", "b"]}).status_code == 202
+    r = api.get("/orgs/o1/live?minutes=5", headers=token(db, "boss"))
+    assert r.status_code == 200 and (r.json()["total"]["queued"], r.json()["waiting"], len(r.json()["minutes"])) == (2, 2, 5)
+    assert [api.get(f"/orgs/o1/live{q}", headers=token(db, u)).status_code for u, q in
+            (("doctor", ""), ("boss2", ""), ("boss", "?minutes=61"), ("boss", "?minutes=0"))] == [403, 404, 422, 422]
+
+
+@needs_redis
+def test_a_failed_request_is_not_waiting(db, rds):
+    db.users.insert_one({"_id": "boss", "org_id": "o1", "effective_mask": Int64(1 << 14), "perm_version": 1, "status": "active"})
+    api = TestClient(create_app(MONGO_URI, DB, REDIS_URL, queue=Queue(fail=True)))
+    assert api.post("/predict", headers=token(db, "doctor"), json={"image_ids": ["a"]}).status_code == 503
+    assert api.get("/orgs/o1/live", headers=token(db, "boss")).json()["total"]["queued"] == 0
+
+
+def test_live_counters_without_redis(db):
+    db.users.insert_one({"_id": "boss", "org_id": "o1", "effective_mask": Int64(1 << 14), "perm_version": 1, "status": "active"})
+    r = TestClient(create_app(MONGO_URI, DB, "")).get("/orgs/o1/live", headers=token(db, "boss"))
+    assert (r.status_code, r.json()["detail"]) == (503, "live_unavailable")

@@ -27,6 +27,9 @@ class NoCache:
     def delete(self, *keys):
         self.deleted += keys
 
+    def script(self, lua, keys, args):
+        return None                                               # như khi không có Redis
+
 
 @pytest.fixture(scope="module")
 def base():
