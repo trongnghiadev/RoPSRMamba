@@ -86,7 +86,7 @@ class BaseStack(Stack):
         topic.add_to_resource_policy(iam.PolicyStatement(
             principals=[iam.ServicePrincipal("budgets.amazonaws.com")], actions=["SNS:Publish"],
             resources=[topic.topic_arn], conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}}))
-        # cảnh báo vận hành (ví dụ DLQ của ingest) dùng chung topic
+        # cảnh báo vận hành (DLQ, drift) dùng chung topic; drift do hàm suy luận gửi bằng quyền của role
         topic.add_to_resource_policy(iam.PolicyStatement(
             principals=[iam.ServicePrincipal("cloudwatch.amazonaws.com")], actions=["SNS:Publish"],
             resources=[topic.topic_arn], conditions={"StringEquals": {"aws:SourceAccount": Aws.ACCOUNT_ID}}))
@@ -94,7 +94,7 @@ class BaseStack(Stack):
         if alert_email:
             topic.add_subscription(subs.EmailSubscription(alert_email))
         ack(topic, "AwsSolutions-SNS2",
-            "Chỉ chứa cảnh báo chi phí, không có dữ liệu; KMS thêm phí và "
+            "Chỉ chứa cảnh báo chi phí và vận hành, không có dữ liệu bệnh nhân; KMS thêm phí và "
                                            "phải cấp khóa cho Budgets")
 
         def notify(kind, pct):

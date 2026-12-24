@@ -512,7 +512,7 @@ def test_inference_function(inference):
     assert (cfg["MaximumRetryAttempts"], cfg["MaximumEventAgeInSeconds"]) == (1, 1800)
     assert fn["MemorySize"] == 3008 and "rop-inference" in flat(fn["Role"])
     env = fn["Environment"]["Variables"]
-    assert set(env) == {"BUCKET", "MONGO_URI_PARAM", "MONGO_DB", "REDIS_URL_PARAM"}
+    assert set(env) == {"BUCKET", "MONGO_URI_PARAM", "MONGO_DB", "REDIS_URL_PARAM", "ALERT_TOPIC_ARN"} and "BudgetAlerts" in flat(env["ALERT_TOPIC_ARN"])
     src = "".join(open(f"../services/inference/{f}.py", encoding="utf-8").read() for f in ("worker", "handler"))
     assert set(re.findall(r'environ\["(\w+)"\]', src)) - {"LAKE_DIR"} <= set(env)         # biến bắt buộc của mã
     # tên tham số phải nằm trong vùng role đọc được
@@ -520,6 +520,14 @@ def test_inference_function(inference):
     esm = next(iter(resources(inference[1], "AWS::Lambda::EventSourceMapping").values()))["Properties"]
     assert esm["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
     assert esm["BatchSize"] == 5 and esm["ScalingConfig"]["MaximumConcurrency"] == 3
+
+
+def test_inference_drift_baseline():
+    _, t = inference_app(inferenceImage=DIGEST, driftBaseline="models/drift/baseline.json")
+    fn = next(iter(resources(t, "AWS::Lambda::Function").values()))["Properties"]
+    assert fn["Environment"]["Variables"]["DRIFT_BASELINE"] == "models/drift/baseline.json"
+    with pytest.raises(ValueError, match="driftBaseline"):
+        inference_app(inferenceImage=DIGEST, driftBaseline="work/e14/baseline.json")
 
 
 def test_inference_sweep_schedule(inference):
@@ -531,15 +539,16 @@ def test_inference_sweep_schedule(inference):
 
 
 def test_inference_grants(inference):
-    """API chỉ được gửi tin; hàm chỉ đọc hàng đợi chính. Không tạo role mới, không có dấu *."""
+    """API chỉ được gửi tin; hàm chỉ đọc hàng đợi chính và gửi vào topic cảnh báo. Không tạo role mới, không có dấu *."""
     acts = {}
     for v in resources(inference[1], "AWS::IAM::Policy").values():
         for s in v["Properties"]["PolicyDocument"]["Statement"]:
             for a in as_list(s["Action"]):
                 acts.setdefault(v["Properties"]["Roles"][0], set()).add(a)
-            assert all("InferenceQueue" in flat(r) and "*" not in flat(r) for r in as_list(s["Resource"]))
+            want = "BudgetAlerts" if s["Action"] == "sns:Publish" else "InferenceQueue"
+            assert all(want in flat(r) and "*" not in flat(r) for r in as_list(s["Resource"]))
     assert acts["rop-api"] == {"sqs:SendMessage"}
-    assert {"sqs:ReceiveMessage", "sqs:DeleteMessage"} <= acts["rop-inference"] and "sqs:SendMessage" not in acts["rop-inference"]
+    assert {"sqs:ReceiveMessage", "sqs:DeleteMessage"} <= acts["rop-inference"] and "sqs:SendMessage" not in acts["rop-inference"] and "sns:Publish" in acts["rop-inference"]
     assert set(acts) == {"rop-api", "rop-inference"} and resources(inference[1], "AWS::IAM::Role") == {}
 
 

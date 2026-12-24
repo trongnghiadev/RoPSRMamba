@@ -16,7 +16,7 @@ CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tà
 | | Lambda `rop-ingest` (mã ở `services/ingest/`, Python 3.12, 1 GB, 60 s, tối đa 5 bản chạy song song để giữ tải lên Atlas M0); dùng role `rop-ingest`; log giữ 14 ngày; cảnh báo khi DLQ có tin, gửi vào `rop-budget-alerts` | Trong hạn mức miễn phí của Lambda |
 | `RopInference` (chưa deploy) | Kho ECR `rop-inference` (tag không ghi đè được; image không tag bị xóa sau 7 ngày, image có tag cũ phải xóa tay) | Theo dung lượng nén, khoảng 0,32 GB mỗi image |
 | | Hàng đợi SQS `rop-inference` (+ DLQ, giao tối đa 3 lần, giữ 14 ngày), cảnh báo khi DLQ có tin; role `rop-api` chỉ được gửi tin | Xem ghi chú request SQS ở dưới |
-| | Lambda `rop-inference` (image ở `services/inference/`, 3 GB, 120 s, tối đa 3 bản chạy song song) và lịch mỗi giờ đóng các job kẹt; chỉ tạo khi `cdk.json` có `inferenceImage` | Trong hạn mức miễn phí của Lambda nếu suy luận trên mẫu |
+| | Lambda `rop-inference` (image ở `services/inference/`, 3 GB, 120 s, tối đa 3 bản chạy song song) và lịch mỗi giờ đóng các job kẹt; chỉ tạo khi `cdk.json` có `inferenceImage`. Hàm được gửi thông báo drift vào topic SNS cảnh báo | Trong hạn mức miễn phí của Lambda nếu suy luận trên mẫu |
 
 | Role | Đọc | Ghi | Khác |
 |---|---|---|---|
@@ -59,7 +59,7 @@ docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRE
 docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e CDK_DEFAULT_ACCOUNT infra cdk deploy --all
 ```
 
-Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo chi phí qua thư; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Không có email thì cảnh báo vẫn vào topic SNS.
+Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo chi phí, DLQ và drift qua thư; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Không có email thì cảnh báo vẫn vào topic SNS.
 
 Budget `rop-glue-jobs` lọc theo tên dịch vụ `AWS Glue` trong Cost Explorer. Sau lần tính phí Glue đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
 
@@ -73,7 +73,7 @@ Deploy `RopInference` gồm hai lần, vì hàm cần image có sẵn trong ECR:
 
 1. `cdk deploy RopInference --exclusively`: tạo kho ECR và hàng đợi.
 2. Đẩy image lên kho (`docker build --provenance=false …`, cách build ở `services/inference/README.md`), lấy digest của nó.
-3. Thêm `"inferenceImage": "sha256:<digest>"` vào `context` trong `infra/cdk.json`, commit, rồi chạy lại lệnh ở bước 1: tạo hàm và lịch.
+3. Thêm `"inferenceImage": "sha256:<digest>"` vào `context` trong `infra/cdk.json`, commit, rồi chạy lại lệnh ở bước 1: tạo hàm và lịch. Muốn theo dõi drift thì thêm cả `"driftBaseline": "models/…"` (key của tệp mốc đã chép vào bucket); không có thì hàm không đếm drift và không gửi thông báo nào.
 
 Đừng truyền digest bằng `-c`: lần deploy sau quên tham số thì CDK xóa hàm và lịch, trong khi API vẫn nhận yêu cầu. `--exclusively` để không deploy lại `RopBase`: thiếu `-c alertEmail` thì stack đó mất đăng ký email cảnh báo. Thời gian Grad-CAM trên Lambda chưa đo, nên chưa chắc lô 5 tin Grad-CAM vừa 120 s. Trước bước 3 cần có SSM `/rop/inference/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`) và `/rop/redis/url`, và user Atlas của role `rop-inference` cần thêm quyền đọc `images`.
 

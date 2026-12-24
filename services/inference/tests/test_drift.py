@@ -177,6 +177,134 @@ def test_log_only_when_the_alert_changes(cache, caplog):
     assert [json.loads(r.message)["drift"] for r in caplog.records] == ["alert", "clear"]
 
 
+def test_one_notice_when_the_alert_starts_and_one_when_it_ends(cache):
+    sent = []
+    m = Monitor(cache, BASE, lambda *a: sent.append(a))
+    feed(m, rows(5 * W) + rows(4 * W, 40) + rows(3 * W))
+    assert [s for s, _ in sent] == ["[ROP] Drift alert: o", "[ROP] Drift cleared: o"]
+    psi = float(sent[0][1].split("độ sáng: PSI ")[1].split(",")[0])
+    assert psi > 1.2 and "ngưỡng 1.20" in sent[0][1] and "độ nét" not in sent[0][1]
+    assert "Đã hết báo: độ sáng." in sent[1][1] and "vượt ngưỡng" not in sent[1][1]
+    feed(m, rows(4 * W, 40), start=5 * W)                                    # tin giao lại: ảnh đã đếm, không gửi nữa
+    assert len(sent) == 2 and not any(f"i{k}" in t for _, t in sent for k in range(12 * W))
+
+
+def test_notice_names_what_started_and_what_ended(cache):
+    sent = []
+    m = Monitor(cache, BASE, lambda *a: sent.append(a))
+    big = (1240, 1240)
+    feed(m, rows(2 * W, 40) + rows(2 * W, 40, big) + rows(W, 0, big) + rows(2 * W) + rows(2 * W, 40) + rows(W, 0, big))
+    assert [s.split()[2] for s, _ in sent] == ["alert:", "changed:", "changed:", "cleared:", "alert:", "cleared:"]
+    assert "cỡ ảnh: PSI" in sent[1][1] and "Đã hết báo" not in sent[1][1]
+    assert "cỡ ảnh: PSI" in sent[2][1] and "Đã hết báo: độ sáng." in sent[2][1]
+    assert "sẽ báo lại" in sent[5][1] and "cỡ ảnh: PSI" in sent[5][1]      # hết độ sáng nhưng cỡ ảnh vừa bắt đầu lệch
+
+
+def test_failed_notice_keeps_the_flag_and_is_sent_later(cache, caplog, monkeypatch):
+    clock, tries = [1000], []
+    monkeypatch.setattr(drift.time, "time", lambda: clock[0])
+
+    def publish(*a):
+        tries.append(a)
+        if len(tries) == 1:
+            raise OSError("SNS lỗi")
+    m = Monitor(cache, BASE, publish)
+    out = feed(m, rows(3 * W, 40))
+    assert out[2 * W - 1:] == [["brightness"]] * (W + 1) and "không gửi được thông báo drift" in caplog.text
+    assert len(tries) == 1                                                   # chưa hết RETRY: không gửi dồn ở từng ảnh
+    clock[0] += drift.RETRY
+    feed(m, rows(W, 40), start=3 * W)
+    assert [t[0] for t in tries] == ["[ROP] Drift alert: o"] * 2
+
+
+def test_lost_reply_does_not_lose_the_notice(cache, monkeypatch):
+    """Script đã chạy trong Redis nhưng phản hồi về trễ: hàm không biết trạng thái vừa đổi."""
+    clock, sent, real = [1000], [], cache.script
+    monkeypatch.setattr(drift.time, "time", lambda: clock[0])
+    m = Monitor(cache, BASE, lambda *a: sent.append(a))
+    feed(m, rows(2 * W - 1, 40))
+    monkeypatch.setattr(cache, "script", lambda *a: real(*a) and None)
+    assert feed(m, rows(1, 40), start=2 * W - 1) == [None]
+    monkeypatch.setattr(cache, "script", real)
+    clock[0] += drift.RETRY
+    assert feed(m, rows(1, 40), start=2 * W) == [["brightness"]] and len(sent) == 1
+
+
+@pytest.mark.parametrize("first, then, want", [([(W, 40)] * 2, (W, 0), "cleared:"), ([(W, 40)] * 2 + [(W, 0)], (2 * W, 40), "alert:")])
+def test_unconfirmed_notice_is_followed_by_the_current_state(cache, monkeypatch, caplog, first, then, want):
+    """SNS nhận tin nhưng Redis chưa kịp ghi `told`, rồi trạng thái quay về như trước: người nhận vẫn phải biết trạng thái cuối."""
+    sent, real, down = [], cache.script, [False]
+    monkeypatch.setattr(cache, "script", lambda lua, *a: None if lua == drift.TOLD and down[0] else real(lua, *a))
+    m, k = Monitor(cache, BASE, lambda *a: sent.append(a)), 0
+    for j, (n, shift) in enumerate([*first, then]):
+        down[0] = j == len(first) - 1                                        # chỉ hỏng ở lần báo ngay trước khi trạng thái quay lại
+        feed(m, rows(n, shift), start=k)
+        k += n
+    assert "có thể gửi trùng" in caplog.text
+    assert sent[-1][0].split()[2] == want and sent[-2][0].split()[2] != want
+    assert cache.r.hget(KEY, "trying") is None
+
+
+def test_failed_correction_is_retried(cache, monkeypatch):
+    """Tin "hết" không chắc đã tới, tin "báo lại" thì hỏng: trạng thái trùng `told` nhưng vẫn phải gửi lại."""
+    clock, sent, real, mode = [1000], [], cache.script, ["ok"]
+    monkeypatch.setattr(drift.time, "time", lambda: clock[0])
+    monkeypatch.setattr(cache, "script", lambda lua, *a: None if lua == drift.TOLD and mode[0] == "told lỗi" else real(lua, *a))
+
+    def publish(*a):
+        if mode[0] == "sns lỗi":
+            raise OSError
+        sent.append(a[0].split()[2])
+    m = Monitor(cache, BASE, publish)
+    feed(m, rows(2 * W, 40))
+    mode[0] = "told lỗi"
+    feed(m, rows(W), start=100)
+    mode[0] = "sns lỗi"
+    feed(m, rows(2 * W, 40), start=200)
+    assert sent == ["alert:", "cleared:"]
+    mode[0], clock[0] = "ok", clock[0] + drift.RETRY
+    feed(m, rows(2, 40), start=300)
+    assert sent == ["alert:", "cleared:", "alert:"]
+
+
+def test_parallel_functions_send_one_notice(cache):
+    sent = []
+    ms = [Monitor(Cache(URL, timeout=5), BASE, lambda *a: sent.append(a)) for _ in range(4)]
+    data = rows(3 * W, 40)
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(lambda k: ms[k % 4].observe("o", f"i{k}", data[k]), range(3 * W)))
+    assert len(sent) == 1
+
+
+def test_told_does_not_revive_an_expired_state(cache):
+    cache.script(drift.TOLD, [KEY], ["{}"])
+    assert not cache.r.exists(KEY)
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_lambda_sends_notices_to_the_configured_topic(cache, monkeypatch, broken):
+    import boto3
+    calls = []
+
+    class Sns:
+        def publish(self, **k):
+            calls.append(k)
+
+    def client(name, config):
+        if broken:
+            raise RuntimeError("thiếu region")
+        assert name == "sns" and (config.connect_timeout, config.read_timeout, config.retries) == (2, 3, {"total_max_attempts": 1})
+        return Sns()
+    monkeypatch.setattr(boto3, "client", client)
+    monkeypatch.setenv("DRIFT_BASELINE", "b.json")
+    monkeypatch.setenv("ALERT_TOPIC_ARN", "arn:aws:sns:x:1:t")
+    m = handler.monitor(cache, lambda key: json.dumps(BASE))
+    assert feed(m, rows(2 * W, 40))[-1] == ["brightness"]                    # client SNS lỗi vẫn phải theo dõi được drift
+    assert [(c["TopicArn"], c["Subject"]) for c in calls] == ([] if broken else [("arn:aws:sns:x:1:t", "[ROP] Drift alert: o")])
+    monkeypatch.delenv("ALERT_TOPIC_ARN")
+    assert handler.notifier() is None
+
+
 def test_redis_down_is_not_an_alert():
     assert Monitor(Cache("redis://localhost:1/0"), BASE).observe("o", "a", TRAIN[0]) is None
     assert Monitor(Cache(""), BASE).observe("o", "a", TRAIN[0]) is None
