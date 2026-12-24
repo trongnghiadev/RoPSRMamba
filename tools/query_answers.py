@@ -104,7 +104,7 @@ for src, gen in SOURCES.items():
         "đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc" if patients else "nguồn không có mã bệnh nhân")
     add(f"A04_{src}", "Q4", src, "exact_dup_label_conflict_images", conflict, "ảnh trùng SHA256 mang nhãn gốc khác nhau")
     if src == "ostrava":
-        add("A05_ostrava", "Q1", src, "undefined_label_dg13_images", len(dg13), "tên tệp chứa DG13")
+        add("A05_ostrava", "Q1", src, "dg13_images", len(dg13), "tên tệp chứa DG13")
     print(src, n_files, len(labels), len(patients), conflict, flush=True)
 
 add("A02_all", "Q1", "all", "unique_images", len(all_sha), "hợp SHA256 của 5 nguồn")

@@ -466,7 +466,7 @@ Cùng mã job chạy trên prototype và trên AWS, chỉ khác cấu hình cata
 |---|---|---|---|
 | Ảnh trùng tuyệt đối mang nhãn mâu thuẫn | 24 ảnh (Ostrava 19 — bệnh nhân 40/41, Shenzhen 3, HVDROPDB 1, ROP-VL 1) | Cách ly cả nhóm; giữ trong `dq` để báo cáo | J4 |
 | Ảnh trùng giữa nguồn (Shenzhen ↔ ROP-VL) | 22 cặp, 4 cặp khác nhãn, 8 cặp khác mắt | Gộp chung `dup_group`, chỉ giữ một bản cho huấn luyện; cặp khác nhãn cách ly | J4 |
-| Mã nhãn không có định nghĩa (Ostrava DG13) | 114 ảnh, 1 bệnh nhân | Cách ly đến khi tra được định nghĩa | J2 |
+| Mã nhãn thẻ dữ liệu không ghi (Ostrava DG13; bài gốc định nghĩa là viêm hắc võng mạc do Toxoplasma) | 114 ảnh, 1 bệnh nhân | Cách ly; giữ ngoài các tập vì cách chia đã chốt | J2 |
 | Ảnh PNG mang đuôi `.jpg` (Shenzhen) | 536 tệp | Sửa: định dạng lấy theo magic bytes, không theo đuôi | ingest |
 | Metadata ngoài khoảng hợp lý (FARFUM cân nặng 29 g/27 g, tuổi thai 16/9 tuần; Shenzhen cân nặng 0 và trống) | 2 + 2 bệnh nhân | Đặt `null` + cờ; không suy đoán giá trị | J2 |
 | Giới tính không khớp giữa tên tệp và bảng (Ostrava bệnh nhân 108) | 1 lượt khám | Lấy theo bảng metadata, cờ `source_inconsistency` | J2 |

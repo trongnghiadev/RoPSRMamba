@@ -22,7 +22,7 @@ SPLIT = (0.8, 0.1, 0.1)  # chia theo ảnh như các bài báo gốc
 RULE_GROUP = {
     "R01_label_conflict_exact_dup": ("trung_lap", "trùng tuyệt đối khác nhãn (tệp)"),
     "R02_cross_source_dup": ("trung_lap", "trùng với bộ khác (tệp)"),
-    "R03_undefined_label_dg13": ("nhan", "mã nhãn không định nghĩa (tệp)"),
+    "R03_toxoplasma_dg13": ("nhan", "bệnh khác ROP, giữ ngoài các tập (tệp)"),
     "R05_metadata_out_of_range": ("metadata", "giá trị ngoài khoảng hợp lý (tệp)"),
     "R06_sex_mismatch": ("metadata", "tên tệp mâu thuẫn bảng (tệp)"),
     "R11_possible_twins": ("metadata", "nghi sinh đôi dùng chung ảnh/nhóm (tệp)"),

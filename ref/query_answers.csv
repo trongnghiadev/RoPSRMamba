@@ -3,7 +3,7 @@ A01_ostrava,Q1,ostrava,files,6004,liệt kê tệp + SHA256 trên data/raw,tools
 A02_ostrava,Q1,ostrava,unique_images,5985,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
 A03_ostrava,Q1,ostrava,patients,188,đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc,tools/query_answers.py,2026-12-21
 A04_ostrava,Q4,ostrava,exact_dup_label_conflict_images,19,ảnh trùng SHA256 mang nhãn gốc khác nhau,tools/query_answers.py,2026-12-21
-A05_ostrava,Q1,ostrava,undefined_label_dg13_images,114,tên tệp chứa DG13,tools/query_answers.py,2026-12-21
+A05_ostrava,Q1,ostrava,dg13_images,114,tên tệp chứa DG13,tools/query_answers.py,2026-12-21
 A01_shenzhen,Q1,shenzhen,files,1099,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
 A02_shenzhen,Q1,shenzhen,unique_images,1092,liệt kê tệp + SHA256 trên data/raw,tools/query_answers.py,2026-12-21
 A03_shenzhen,Q1,shenzhen,patients,483,đếm mã bệnh nhân từ tên tệp/thư mục/xlsx gốc,tools/query_answers.py,2026-12-21

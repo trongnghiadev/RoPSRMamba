@@ -109,7 +109,7 @@ Mâu thuẫn và sửa dữ liệu ở lần repair mới nhất. Mỗi luật �
 |---|---|---|---|
 | R01 trùng y hệt, nhãn khác nhau | cách ly | 24 ảnh | 50 |
 | R02 trùng giữa nguồn | gán nhóm 22 cặp, cách ly 8 ảnh nhãn mâu thuẫn | 22 cặp | 44 |
-| R03 nhãn không xác định (Ostrava) | cách ly | 114 ảnh | 114 |
+| R03 bệnh khác ROP, mã DG13 (Ostrava) | cách ly | 114 ảnh | 114 |
 | R04 tệp PNG mang đuôi .jpg | sửa | 536 tệp | 536 |
 | R05 metadata ngoài khoảng | gắn cờ | 4 bệnh nhân | 62 |
 | R06 giới tính lệch giữa các lượt | sửa | 1 lượt khám | 11 |

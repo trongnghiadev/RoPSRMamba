@@ -1,7 +1,8 @@
 # Quy tắc sửa dữ liệu (đề tài §6.12). Mỗi quy tắc: sửa (fix) khi biết giá trị đúng, đánh cờ (flag) khi nghi ngờ
-# nhưng vẫn dùng được, cách ly (quarantine) khi không biết giá trị đúng. Không đoán nhãn.
+# nhưng vẫn dùng được, cách ly (quarantine) khi không biết giá trị đúng (riêng R03: xem mô tả). Không đoán nhãn.
 # expect = data contract: số đối tượng bị ảnh hưởng phải đúng bằng số đã kiểm trong khảo sát.
-repair_version: rr-0.1
+# rr-0.2: DG13 có định nghĩa trong bài gốc (rr-0.1 ghi nhầm là không có). Vẫn cách ly đúng 114 ảnh đó, chỉ đổi id và lý do.
+repair_version: rr-0.2
 rules:
   - id: R01_label_conflict_exact_dup
     action: quarantine
@@ -11,9 +12,9 @@ rules:
     action: quarantine
     description: Ảnh trùng gần giữa Shenzhen và ROP-VL gộp chung dup_group; cặp khác nhãn bị cách ly cả hai bản
     expect: {count: 22, unit: cặp}
-  - id: R03_undefined_label_dg13
+  - id: R03_toxoplasma_dg13
     action: quarantine
-    description: Mã chẩn đoán DG13 của Ostrava không có trong bảng mã
+    description: DG13 của Ostrava là viêm hắc võng mạc do Toxoplasma (Bảng 10 bài gốc), không phải ROP; giữ ngoài các tập vì cách chia đã chốt trước khi biết nghĩa mã này
     expect: {count: 114, unit: ảnh}
   - id: R04_png_named_jpg
     action: fix

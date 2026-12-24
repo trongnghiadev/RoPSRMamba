@@ -77,7 +77,7 @@ def answer_b(spark, db):
         a[f"A02_{s}"] = q1[s]["images"]
         a[f"A03_{s}"] = q1[s]["patients"]
         a[f"A04_{s}"] = conf.get(s, 0)
-    a["A05_ostrava"] = db.images.count_documents({"source": "ostrava", "exclude_reason": "undefined_label_code_DG13"})
+    a["A05_ostrava"] = db.images.count_documents({"source": "ostrava", "exclude_reason": "held_out_toxoplasma_DG13"})
     a["A02_all"] = sum(r["images"] for r in q1.values())
     a["A06_cross"] = cross.count()
     a["A07_cross"] = cross.where("label_conflict").count()

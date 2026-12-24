@@ -23,11 +23,11 @@ ALWAYS = [
 ]
 
 
-# Quy tắc nào chạm tới bộ nào: theo điều kiện lọc trong spark/repair/rules.py và kết quả lần chạy rr-0.1
+# Quy tắc nào chạm tới bộ nào: theo điều kiện lọc trong spark/repair/rules.py và kết quả lần chạy rr-0.2
 RULE_SOURCES = {
     "R01_label_conflict_exact_dup": ["ostrava", "shenzhen", "rop_vl", "hvdropdb"],
     "R02_cross_source_dup": ["shenzhen", "rop_vl"],
-    "R03_undefined_label_dg13": ["ostrava"],
+    "R03_toxoplasma_dg13": ["ostrava"],
     "R04_png_named_jpg": ["shenzhen"],
     "R05_metadata_out_of_range": ["farfum", "shenzhen"],
     "R06_sex_mismatch": ["ostrava"],
