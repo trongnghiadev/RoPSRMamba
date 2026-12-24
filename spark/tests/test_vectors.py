@@ -75,6 +75,30 @@ def test_similar_respects_org_filter(db):
     assert len(only_b) == 5 and {t["org_id"] for t in only_b} == {"org_b"}
 
 
+def test_atlas_drops_the_query_and_rescales():
+    from types import SimpleNamespace
+
+    from spark.jobs.vectors_write_back import bson_vec
+    calls = []
+
+    def aggregate(p):
+        calls.append(p)
+        return [{"_id": "q", "score": 1.0}, {"_id": "a", "org_id": "o", "score": 0.95}, {"_id": "b", "org_id": "o", "score": 0.5}]
+    coll = SimpleNamespace(find_one=lambda f: {"_id": "q", "backbone_version": "bb", "vec": bson_vec([1.0, 0.0])}, aggregate=aggregate)
+    top = similar(SimpleNamespace(image_vectors=coll), "q", k=2, org_ids=["o"], status="ingested", atlas=True)
+    assert [(t["_id"], round(t["score"], 6)) for t in top] == [("a", 0.9), ("b", 0.0)]
+    vs = calls[0][0]["$vectorSearch"]
+    assert vs["limit"] == 3 and vs["queryVector"] == [1.0, 0.0] and vs["filter"]["org_id"] == {"$in": ["o"]}
+
+
+def test_matrix_rejects_other_types():
+    from bson.binary import Binary, BinaryVectorDtype
+
+    from spark.common.vector_search import matrix
+    with pytest.raises(ValueError):
+        matrix([Binary.from_vector([1, 2], BinaryVectorDtype.INT8)])
+
+
 def test_atlas_pipeline_shape():
     p = pipeline([0.0] * 512, k=10, org_ids=["org_a"], status="ingested", backbone="bb")
     vs = p[0]["$vectorSearch"]

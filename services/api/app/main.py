@@ -4,21 +4,22 @@
 
 Biến môi trường: MONGO_URI, MONGO_DB (mặc định rop_ops), REDIS_URL (bỏ trống = không cache),
 RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET, QUEUE_URL (bỏ trống = không nhận yêu cầu suy luận),
-BUCKET (bỏ trống = không trả đường dẫn Grad-CAM).
+BUCKET (bỏ trống = không trả đường dẫn Grad-CAM), VECTOR_SEARCH (`atlas` = dùng index Atlas; mặc định `exact`, tính chính xác bằng numpy).
 """
 import json
 import logging
 import os
+import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from bson.int64 import Int64
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import auth, lineage, registry
+from services.api.app import auth, lineage, registry, similar
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
@@ -30,6 +31,7 @@ BIT = {p["name"]: 1 << p["bit"] for p in REG["permissions"]}
 ORG_GRANTABLE = int(REG["org_grantable"], 16)
 PERM_TTL, JOB_TTL_RUNNING, JOB_TTL_DONE, PRED_TTL, CASES_TTL, MODEL_TTL, DASH_TTL = 900, 10, 3600, 3600, 300, 300, 300
 URL_TTL = 300
+EXACT_SLOTS, EXACT_WAIT = 2, 1.0          # tìm chính xác đọc mọi vector của đơn vị: tối đa 2 lượt cùng lúc, chờ tối đa 1 giây
 
 
 @dataclass
@@ -66,6 +68,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     if storage is None and os.environ.get("BUCKET"):
         storage = S3Storage(os.environ["BUCKET"])
     app = FastAPI(title="ROP API (prototype)")
+    exact_slots = app.state.exact_slots = threading.BoundedSemaphore(EXACT_SLOTS)
     app.state.db, app.state.cache, app.state.fills = db, cache, 0
 
     def current_user(authorization: str = Header(None)):
@@ -231,6 +234,27 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         if pred is None:
             raise HTTPException(404, "no_prediction")
         return jsonable(lineage.trace(db, img, pred))
+
+    @app.get("/images/{image_id}/similar")
+    def similar_images(image_id: str, k: int = Query(10, ge=1, le=50), include_same_patient: bool = False, u: User = Depends(current_user)):
+        """Ảnh giống nhất trong đơn vị của người gọi. `label` là nhãn của bộ dữ liệu, không phải dự đoán."""
+        guard(u, "similar", "IMAGE_VIEW", "RESULT_VIEW")
+        img = db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": {"$ne": "deleted"}}, {"org_id": 1, "patient_key": 1, "dup_group": 1})
+        if img is None:
+            raise HTTPException(404, "not_found")
+        q = db.image_vectors.find_one({"_id": image_id}, {"backbone_version": 1, "simulated": 1})
+        if q is None:
+            raise HTTPException(404, "no_vector")
+        if os.environ.get("VECTOR_SEARCH", "exact") == "atlas":
+            found = similar.search(db, img, k, include_same_patient, atlas=True)
+        elif not exact_slots.acquire(timeout=EXACT_WAIT):
+            raise HTTPException(503, "search_busy")
+        else:
+            try:
+                found = similar.search(db, img, k, include_same_patient, atlas=False)
+            finally:
+                exact_slots.release()
+        return {"image_id": image_id, "backbone_version": q["backbone_version"], "simulated": q.get("simulated", True), "results": found}
 
     @app.get("/orgs/{org}/cases")
     def list_cases(org: str, u: User = Depends(current_user)):
