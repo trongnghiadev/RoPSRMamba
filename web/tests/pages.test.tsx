@@ -1,10 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import DriftPage from "@/app/drift/page";
 import ImagePage from "@/app/image/page";
 import LivePage from "@/app/live/page";
 import SharedPage from "@/app/shared/page";
 import TimelinePage from "@/app/timeline/page";
 import { saveSession } from "@/lib/api";
+import { usePoll } from "@/lib/poll";
 import { SessionProvider } from "@/lib/session";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => location.pathname }));
@@ -27,7 +30,7 @@ function open(page: React.ReactElement, routes: Routes, permissions = ALL) {
 }
 
 beforeEach(() => history.replaceState(null, "", "/"));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 const live = (o = {}, total = {}) => ({
   minutes: [{ minute: 1.7e9, queued: 5, done: 4, failed: 0, rop: 1, low_confidence: 0, drift: 0 }], total: { queued: 5, done: 4, failed: 0, rop: 1, low_confidence: 0, drift: 0, ...total },
@@ -181,4 +184,91 @@ test("ảnh: nhãn plus chưa xác nhận và ảnh chưa có dự đoán vẫn 
   expect(screen.getByText("ảnh quá tối")).toBeTruthy();
   expect(await screen.findByText(/Chưa có dự đoán của mô hình đang dùng/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Grad-CAM" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+const feature = { edges: [10, 20], counts: [5, 5, 5], threshold: 0.5 };
+const win = (psi: number | null, alert: string[] = [], counts = [0, 0, 100]) => ({ from: 1.7e9, to: 1.7e9 + 60, psi: { brightness: psi }, alert, counts: { brightness: counts } });
+const drifted = (o = {}) => ({ watched: true, window: 100, consecutive: 2, images: 37, since: 1.7e9, last: Date.now() / 1000, closed: 2, alert: [], features: { brightness: feature }, windows: [win(0.1, [], [40, 30, 30]), win(0.2)], ...o });
+
+test("drift: chưa theo dõi thì không nói là không lệch", async () => {
+  open(<DriftPage />, { "/orgs/o/drift": () => reply({ watched: false }) });
+  expect(await screen.findByText(/Ảnh lệch có thể không được báo/)).toBeTruthy();
+  expect(screen.queryByText(/Không có cảnh báo/)).toBeNull();
+});
+
+test("drift: Redis lỗi thì báo, không nói là không lệch", async () => {
+  open(<DriftPage />, { "/orgs/o/drift": () => reply({ detail: "live_unavailable" }, 503) });
+  expect(await screen.findByText(/Redis đang lỗi/)).toBeTruthy();
+  expect(screen.queryByText(/Không có cảnh báo/)).toBeNull();
+});
+
+test("drift: chưa đủ ảnh thì nói rõ, không vẽ biểu đồ trống", async () => {
+  open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 0, windows: [] })) });
+  expect(await screen.findByText(/mới có 37 trên 100 ảnh/)).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("drift: chọn cửa sổ khác thì phân bố đổi theo, số thứ tự tính cả cửa sổ đã bỏ khỏi lịch sử", async () => {
+  open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 12 })) });
+  expect(await screen.findByRole("region", { name: "Phân bố độ sáng ở cửa sổ 12" })).toBeTruthy();
+  expect(screen.getByText(/Không có cảnh báo drift ở cửa sổ mới nhất/)).toBeTruthy();
+  expect(screen.getByRole("row", { name: "Từ 20 100% 33%" })).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "11" } });
+  expect(screen.getByRole("region", { name: "Phân bố độ sáng ở cửa sổ 11" })).toBeTruthy();
+  expect(screen.getByRole("row", { name: "Dưới 10 40% 33%" })).toBeTruthy();
+});
+
+test("drift: không có quyền thì không gọi API", async () => {
+  const f = open(<DriftPage />, {}, ["CASE_READ"]);
+  expect(await screen.findByText(/không có quyền xem trang này/)).toBeTruthy();
+  expect(f.mock.calls.some(([u]) => u.includes("/drift"))).toBe(false);
+});
+
+test("drift: bấm biểu đồ thì chọn đúng cửa sổ; nói đúng vượt hay không vượt ngưỡng; mốc mới thì bỏ lựa chọn cũ", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let d = drifted({ closed: 12, windows: [win(0.9), win(0.2)] });
+  open(<DriftPage />, { "/orgs/o/drift": () => reply(d) });
+  const line = (n: number) => screen.getByText((_, e) => e?.tagName === "P" && e.textContent!.startsWith(`Cửa sổ ${n}:`)).textContent;
+  await screen.findByRole("combobox");
+  expect(line(12)).toMatch(/PSI 0,2, không vượt ngưỡng 0,5\./);
+  fireEvent.click(document.querySelectorAll("svg.plot .dot")[0]);
+  expect(line(11)).toMatch(/PSI 0,9, vượt ngưỡng 0,5\./);
+  d = drifted({ closed: 1, windows: [win(0.3)] });
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(line(1)).toMatch(/PSI 0,3/);
+  d = drifted({ closed: 12, windows: [win(0.9), win(0.2)] });
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(line(12)).toMatch(/PSI 0,2/);
+});
+
+test("đọc định kỳ: lỗi thì giữ số cũ rồi tự hết lỗi, thẻ ẩn thì không đọc, đổi đường dẫn thì đọc ngay, hết quyền thì dừng", async () => {
+  vi.useFakeTimers();
+  saveSession({ userId: "u", token: "t" });
+  let status = 200;
+  const f = vi.fn(async (url: string) => reply(status === 200 ? url : { detail: "x" }, status));
+  vi.stubGlobal("fetch", f);
+  const go = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const { result, rerender } = renderHook(({ path }) => usePoll<string>(path, 3), { initialProps: { path: "/a" } });
+  await go(0);
+  expect([result.current.data, f.mock.calls.length]).toEqual(["/api/a", 1]);
+  status = 500;
+  await go(3000);
+  expect([result.current.data, !!result.current.error]).toEqual(["/api/a", true]);
+  status = 200;
+  await go(9000);
+  expect(f).toHaveBeenCalledTimes(2);
+  await go(1000);
+  expect([f.mock.calls.length, result.current.error]).toEqual([3, null]);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await go(9000);
+  expect(f).toHaveBeenCalledTimes(3);
+  hidden.mockRestore();
+  rerender({ path: "/b" });
+  await go(0);
+  expect(result.current.data).toBe("/api/b");
+  status = 403;
+  await go(3000);
+  const n = f.mock.calls.length;
+  await go(60_000);
+  expect(f).toHaveBeenCalledTimes(n);
 });

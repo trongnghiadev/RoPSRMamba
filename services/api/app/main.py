@@ -373,6 +373,16 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             raise HTTPException(503, "live_unavailable")
         return data
 
+    @app.get("/orgs/{org}/drift")
+    def drift_windows(org: str, u: User = Depends(current_user)):
+        """Các cửa sổ drift đã đóng và cửa sổ đang gom, từ Redis. Redis lỗi thì báo lỗi, không trả "không lệch"."""
+        guard(u, "drift", "ORG_STATS_VIEW")
+        same_org(u, org)
+        data = live.drift(cache, org)
+        if data is None:
+            raise HTTPException(503, "live_unavailable")
+        return data
+
     @app.get("/stats/shared")
     def shared_tables(u: User = Depends(current_user)):
         """Các bảng có thể hỏi, giá ε của từng bảng và ngân sách còn lại trong tháng."""

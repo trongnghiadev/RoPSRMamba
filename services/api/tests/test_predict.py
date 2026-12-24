@@ -8,6 +8,7 @@ from bson.int64 import Int64
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
+from services.api.app.cache import Cache
 from services.api.app.main import create_app
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
@@ -220,6 +221,24 @@ def test_a_failed_request_is_not_waiting(db, rds):
     api = TestClient(create_app(MONGO_URI, DB, REDIS_URL, queue=Queue(fail=True)))
     assert api.post("/predict", headers=token(db, "doctor"), json={"image_ids": ["a"]}).status_code == 503
     assert api.get("/orgs/o1/live", headers=token(db, "boss")).json()["total"]["queued"] == 0
+
+
+@needs_redis
+def test_drift_windows(db, rds):
+    from services.inference.drift import Monitor
+    db.users.insert_many([{"_id": u, "org_id": o, "effective_mask": Int64(m), "perm_version": 1, "status": "active"}
+                          for u, o, m in (("boss", "o1", 1 << 14), ("boss2", "o2", 1 << 14))])
+    api = TestClient(create_app(MONGO_URI, DB, REDIS_URL, queue=Queue()))
+    assert api.get("/orgs/o1/drift", headers=token(db, "boss")).json() == {"watched": False}
+    ref = {"brightness": {"edges": [50.0], "counts": [5, 5]}, "resolution": {"names": ["640x480", "khác"], "counts": [10, 0]}}
+    m = Monitor(Cache(REDIS_URL), {"qc_version": "qc-0.1", "window": 2, "consecutive": 1, "orgs": {"o1": {"reference": ref, "thresholds": {"brightness": 9, "resolution": 0.2}}}})
+    for i in "ab":
+        m.observe("o1", i, {"width": 1, "height": 1, "brightness": 60.0})
+    r = api.get("/orgs/o1/drift", headers=token(db, "boss")).json()
+    assert r["alert"] == ["resolution"] and r["windows"][0]["counts"] == {"brightness": [0, 2], "resolution": [0, 2]}
+    assert [api.get("/orgs/o1/drift", headers=token(db, u)).status_code for u in ("doctor", "boss2")] == [403, 404]
+    down = TestClient(create_app(MONGO_URI, DB, "")).get("/orgs/o1/drift", headers=token(db, "boss"))
+    assert (down.status_code, down.json()["detail"]) == (503, "live_unavailable")
 
 
 def test_live_counters_without_redis(db):

@@ -103,7 +103,7 @@ const MESSAGES: Record<string, string> = {
   missing_permission: "Tài khoản này không có quyền xem mục này.",
   rate_limited: "Bạn gọi quá nhiều lần trong một phút. Chờ một chút rồi thử lại.",
   not_found: "Không tìm thấy trong đơn vị của bạn.",
-  live_unavailable: "Không đọc được bộ đếm trực tiếp vì Redis đang lỗi hoặc chưa bật.",
+  live_unavailable: "Không đọc được số theo dõi vì Redis đang lỗi hoặc chưa bật.",
   privacy_budget_exhausted: "Ngân sách ε còn lại không đủ cho bảng này. Ngân sách được cấp lại vào đầu tháng sau (giờ UTC).",
   no_prediction: "Ảnh này chưa có dự đoán của mô hình đang dùng.",
   no_active_model: "Chưa có mô hình nào đang dùng.",

@@ -1,6 +1,7 @@
 import axe from "axe-core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import DriftPage from "@/app/drift/page";
 import ImagePage from "@/app/image/page";
 import LivePage from "@/app/live/page";
 import Home from "@/app/page";
@@ -23,6 +24,9 @@ const one = { image_id: "i1", eye: null, rop_binary: 1, rop_stage: 2, pred: "no_
 const API: Record<string, unknown> = {
   "/dev/users": [{ id: "u1", org_id: "o", roles: ["doctor"], permissions: ALL }],
   "/orgs/o/live": { minutes: [row], total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
+  "/orgs/o/drift": { watched: true, window: 100, consecutive: 2, images: 3, since: 1.7e9, last: 1.7e9, closed: 3, alert: ["resolution"],
+    features: { brightness: { edges: [10, 20], counts: [5, 5, 5], threshold: 0.5 }, resolution: { names: ["640x480", "khác"], counts: [9, 0], threshold: 0.2 } },
+    windows: [0.1, 5, 6].map((p, i) => ({ from: 1.7e9, to: 1.7e9 + 60, psi: { brightness: i === 1 ? null : 0.1, resolution: p }, alert: i === 2 ? ["resolution"] : [], counts: { brightness: i === 1 ? [0, 0, 0] : [30, 30, 40], resolution: [i ? 0 : 100, i ? 100 : 0] } })) },
   "/orgs/o/patients": [{ case_id: "a", visits: 2, ga_weeks: 27 }],
   "/cases/a/timeline": { patient_known: true, ga_weeks: 27, axis: "pma", eye_known: false, model_version: "m:1", events: [{ type: "first_rop", case_id: "a" }],
     visits: [visit("a", label, [one]), visit("b", { ...label, rop: null, max_stage: null, plus_status: null }, [{ ...one, image_id: "i2", rop_binary: null, rop_stage: null, pred: null, confidence: null }])],
@@ -68,6 +72,16 @@ test("đăng nhập", async () => {
 test("phát lại trực tiếp", async () => {
   open(<LivePage />, "/live/");
   await screen.findByText(/Đang có cảnh báo drift/);
+  await clean();
+});
+
+test("drift: đang báo, thiếu số đo ở một cửa sổ", async () => {
+  open(<DriftPage />, "/drift/");
+  await screen.findByText(/Đang có cảnh báo drift về cỡ ảnh/);
+  await clean();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
+  expect(screen.getByText(/không đủ số đo để tính PSI/)).toBeTruthy();
+  expect(screen.queryByRole("region", { name: /Phân bố độ sáng/ })).toBeNull();
   await clean();
 });
 

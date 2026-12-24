@@ -9,7 +9,7 @@ import pytest
 import redis
 
 from services.api.app.cache import Cache
-from services.inference import handler, worker
+from services.inference import drift, handler, live, worker
 from services.inference.drift import Monitor
 from services.inference.tests.fixtures import add_image, add_model, fundus
 from services.inference.tests.test_worker import Infer, base, db, job, msg  # noqa: F401
@@ -104,6 +104,64 @@ def test_each_baseline_has_its_own_counters(cache):
     feed(old, rows(2 * W, 40))
     assert new.observe("o", "moi", TRAIN[0]) == [] and old.observe("o", "moi", TRAIN[0]) == ["brightness"]
     assert cache.r.hget(KEY, "n") == cache.r.hget(new.orgs["o"][3], "n") == "1"
+
+
+def test_history_for_the_dashboard(cache, monkeypatch):
+    """Mỗi cửa sổ đóng xong có một dòng: PSI, đặc trưng đang báo, số đếm khớp đúng số ảnh, giờ đầu và giờ cuối."""
+    assert live.drift(cache, "o") == {"watched": False}
+    clock = [0]
+    monkeypatch.setattr(drift.time, "time", lambda: clock[0])
+    m, det, want = Monitor(cache, BASE), Detector(REF, THR, W, 2), []
+    for k, r in enumerate(rows(2 * W) + rows(2 * W, 40) + rows(3)):
+        clock[0] = 1001 + k
+        m.observe("o", f"i{k}", r)
+        want += filter(None, [det.add({**r, "resolution": resolution(r["width"], r["height"])})])
+    d = live.drift(cache, "o")
+    assert [w["psi"] for w in d["windows"]] == [pytest.approx(x["psi"], rel=1e-9) for x in want]
+    assert [w["alert"] for w in d["windows"]] == [x["alert"] for x in want] == [[], [], [], ["brightness"]] and d["alert"] == ["brightness"]
+    assert [(w["from"], w["to"]) for w in d["windows"]] == [(1001 + i * W, 1000 + (i + 1) * W) for i in range(4)]
+    assert all(sum(c) == W for w in d["windows"] for c in w["counts"].values())
+    assert (d["watched"], d["window"], d["consecutive"], d["images"], d["closed"]) == (True, W, 2, 3, 4)
+    assert (d["since"], d["last"]) == (1001 + 4 * W, 1003 + 4 * W)
+    assert d["features"]["resolution"] == {**REF["resolution"], "threshold": 0.2} and d["features"]["brightness"]["edges"] == REF["brightness"]["edges"]
+
+
+def test_history_is_bounded(cache, monkeypatch):
+    monkeypatch.setattr(drift, "HISTORY", 2)
+    m = Monitor(cache, BASE)
+    feed(m, rows(3 * W))
+    d = live.drift(cache, "o")
+    assert len(d["windows"]) == 2 and d["closed"] == 3 and (d["images"], d["since"]) == (0, None)
+    assert 0 < cache.r.ttl(KEY + ":windows") <= drift.STATE_TTL and cache.r.ttl(live.drift_key("o")) > 0
+    b = copy.deepcopy(BASE)
+    b["orgs"]["o"]["reference"]["brightness"]["edges"][0] -= 1
+    feed(Monitor(cache, b), rows(1))                                       # mốc mới: lịch sử bắt đầu lại, không trộn hai mốc
+    assert live.drift(cache, "o")["windows"] == []
+
+
+def test_history_lives_as_long_as_images_keep_coming(cache):
+    m = Monitor(cache, BASE)
+    feed(m, rows(W))
+    cache.r.expire(KEY + ":windows", 5)
+    feed(m, rows(1), start=1000)                                           # ảnh mới, chưa đóng cửa sổ
+    assert cache.r.ttl(KEY + ":windows") > 1000
+
+
+def test_unmeasured_feature_is_unknown_not_zero(cache):
+    m = Monitor(cache, BASE)
+    ref, features, cfg, key = m.orgs["o"]
+    for i in range(W):                                                     # độ sáng chỉ đo được ở dưới nửa cửa sổ
+        bins = {"resolution": 0, **({"brightness": 0} if i < W // 2 - 1 else {})}
+        cache.script(drift.LUA, [key, f"{key}:seen:{i}", f"{key}:windows", live.drift_key("o")], [cfg, json.dumps(bins), 60, 60, 1, 5])
+    w = live.drift(cache, "o")["windows"][0]
+    assert w["psi"]["brightness"] is None and w["psi"]["blur_lapvar"] is None and w["psi"]["resolution"] < 0.2
+    assert sum(w["counts"]["brightness"]) == W // 2 - 1 and sum(w["counts"]["blur_lapvar"]) == 0
+
+
+def test_dashboard_tells_redis_down_from_no_data(cache):
+    assert live.drift(Cache("redis://localhost:1/0"), "o") is None and live.drift(Cache(""), "o") is None
+    cache.r.set(live.drift_key("o"), "drift:{o}:het-han")                  # trạng thái hết hạn trước con trỏ
+    assert live.drift(cache, "o") == {"watched": False}
 
 
 def test_state_expires(cache):

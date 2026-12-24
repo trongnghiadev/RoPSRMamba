@@ -11,13 +11,14 @@ export function day(iso: string) {
 }
 
 export const clock = (epochS: number) => new Date(epochS * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+export const date = (epochS: number) => new Date(epochS * 1000).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 
-/** Vạch chia tròn số từ 0 tới ít nhất `max`. */
-export function ticks(max: number, count = 4): number[] {
+/** Vạch chia tròn số từ 0 tới ít nhất `max`. `least`: bước nhỏ nhất, 1 cho số đếm. */
+export function ticks(max: number, count = 4, least = 1): number[] {
   if (max <= 0) return [0, 1];
   const raw = max / count;
   const p = 10 ** Math.floor(Math.log10(raw));
-  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw)!);
+  const step = Math.max(least, [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw)!);
   const out = [0];
   while (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
   return out;

@@ -5,6 +5,7 @@ Next.js, xuất ra tệp tĩnh để đặt lên S3 + CloudFront (đề tài §6
 | Trang | Quyền | API |
 |---|---|---|
 | Phát lại trực tiếp `/live/` | `ORG_STATS_VIEW` | `GET /orgs/{org}/live`, đọc lại mỗi 3 giây, dừng khi thẻ bị ẩn |
+| Drift ảnh đầu vào `/drift/` | `ORG_STATS_VIEW` | `GET /orgs/{org}/drift`, đọc lại mỗi 10 giây, dừng khi thẻ bị ẩn |
 | Dòng thời gian bệnh nhân `/timeline/` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | `GET /orgs/{org}/patients`, `GET /cases/{id}/timeline` |
 | Chi tiết ảnh `/image/?id=`, mở từ dòng thời gian | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
 | Thống kê chung `/shared/` | `CROSS_ORG_AGGREGATE` | `GET /stats/shared`, `POST /stats/shared/{template}` |
@@ -44,7 +45,7 @@ python -m services.ropctl replay --speed 60000 --orgs ostrava --device "ostrava=
 npm --prefix web run dev
 ```
 
-Đăng nhập bằng `replay_org_ostrava`. Bỏ `--baseline` thì không theo dõi drift, và trang sẽ nói rõ điều đó. Tệp mốc tạo bằng `experiments.e14_online_drift export`.
+Đăng nhập bằng `replay_org_ostrava`. Bỏ `--baseline` thì không theo dõi drift, và trang sẽ nói rõ điều đó. Trang Drift cần ít nhất 100 ảnh được suy luận mới có cửa sổ đầu tiên. Tệp mốc tạo bằng `experiments.e14_online_drift export`.
 
 ## Giao diện
 

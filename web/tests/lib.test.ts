@@ -1,3 +1,4 @@
+import { against, shares, status } from "@/lib/drift";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, loadSession, message, request, saveSession } from "@/lib/api";
 import { day, ticks } from "@/lib/format";
@@ -103,4 +104,33 @@ test("điểm có ROP của ảnh dự đoán không ROP là phần bù", () => 
   expect(ropScore({ pred: "rop", confidence: 0.9 })).toBe(0.9);
   expect(ropScore({ pred: "no_rop", confidence: 0.9 })).toBeCloseTo(0.1);
   expect(ropScore({ pred: null, confidence: null })).toBeNull();
+});
+
+test("drift: gộp cỡ ảnh ít lệch, luôn giữ cỡ hiếm hoặc mới, tổng không đổi", () => {
+  const names = [...Array.from({ length: 10 }, (_, i) => `${i}x${i}`), "khác"];
+  const r = shares({ names, counts: [...Array(10).fill(10), 0], threshold: 1 }, [50, ...Array(9).fill(0), 50]);
+  expect(r.length).toBe(8);
+  expect(r[0]).toEqual({ name: "0 × 0", now: 0.5, train: 0.1 });
+  expect([r[6].name, r[7]]).toEqual(["4 cỡ còn lại", { name: "Cỡ hiếm hoặc mới", now: 0.5, train: 0 }]);
+  expect(r.reduce((s, x) => s + x.now, 0)).toBeCloseTo(1);
+  expect(r.reduce((s, x) => s + x.train, 0)).toBeCloseTo(1);
+  expect(shares({ edges: [1], counts: [1, 1], threshold: 1 }, [0, 0])).toEqual([]);
+});
+
+test("drift: chỉ nói không có cảnh báo khi cửa sổ mới nhất đo đủ và dưới ngưỡng", () => {
+  const d = (psi: number | null, alert: string[] = [], now = 60) => status({ watched: true, window: 100, consecutive: 2, images: 0, since: null, last: 0, closed: 1, alert,
+    features: { brightness: { edges: [1], counts: [1, 1], threshold: 0.5 } }, windows: [{ from: 0, to: 0, psi: { brightness: psi }, alert, counts: {} }] }, now);
+  expect([d(0.5).kind, d(0.6).kind, d(null).kind, d(0.1, ["brightness"]).kind]).toEqual(["success", "neutral", "neutral", "warning"]);
+  expect(d(0.6).text).toMatch(/vượt ngưỡng về độ sáng/);
+  expect(d(null).text).toMatch(/quá ít số đo/);
+  expect(d(0.1, [], 8 * 86400)).toMatchObject({ kind: "neutral", text: expect.stringMatching(/^8 ngày qua không có ảnh nào được so/) });
+  expect(d(0.1, ["brightness"], 8 * 86400)).toMatchObject({ kind: "warning", text: expect.stringMatching(/8 ngày qua/) });
+  expect(status({ watched: true, window: 100, consecutive: 2, images: 3, since: 0, last: 0, closed: 1, alert: [], features: {}, windows: [] }, 60).text).toMatch(/Không còn lịch sử/);
+  expect(against(0.503, 0.5)).toEqual(["0,503", "0,5"]);
+  expect(against(1.234, 0.5)).toEqual(["1,23", "0,5"]);
+});
+
+test("vạch chia nhỏ hơn 1 chỉ khi được phép", () => {
+  expect(ticks(0.4, 4, 0)).toHaveLength(5);
+  expect(ticks(2)).toEqual([0, 1, 2]);
 });

@@ -42,3 +42,12 @@ export function Origin({ of }: { of: keyof typeof ORIGINS }) {
 export function Loading({ className = "h-40", text = "Đang tải…" }: { className?: string; text?: string }) {
   return <div role="status"><span className="sr-only">{text}</span><Skeleton className={className} /></div>;
 }
+
+export function Metric({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="note">{name}</dt>
+      <dd className="num mt-1 text-2xl leading-[1.3] font-semibold [&_small]:text-sm [&_small]:font-normal [&_small]:text-muted-foreground">{children}</dd>
+    </div>
+  );
+}
