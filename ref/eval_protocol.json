@@ -101,5 +101,11 @@
     "min_experts_with_numeric_stage": 2,
     "labels_file": "Dataset_Labels.xlsx, Figshare 23609643.v10",
     "labels_sha256": "31f9ef3d3d4a845e7bb553d7ce9614f76a6c3c9a830efc0647ee9984c2469c8b"
+  },
+  "counts": {
+    "val": 1090,
+    "test": 1088,
+    "test_external": 743,
+    "farfum": 850
   }
 }

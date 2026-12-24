@@ -8,8 +8,8 @@ import pytest
 
 from experiments import final_eval as t
 
-T95 = 0.05
-P = {"data_version": "dv", "data_checksum": "ck", "members": {"a": {"onnx_sha256": "sa"}, "b": {"onnx_sha256": "sb"}},
+T95 = 0.3
+P = {"counts": {"test": 200, "test_external": 200, "farfum": 40}, "data_version": "dv", "data_checksum": "ck", "members": {"a": {"onnx_sha256": "sa"}, "b": {"onnx_sha256": "sb"}},
      "methods": {"a": {"weights": [1, 0], "T": 2.0, "threshold_sens95": T95}, "mean": {"weights": [.5, .5], "T": 1.0, "threshold_sens95": T95}},
      "default": "a", "challenger": "mean", "bootstrap": {"n": 200, "unit": "split_group", "seed": 0}, "min_class": 10,
      "rules": {"challenger_min_test_auc_diff_ci_low": 0.0, "challenger_min_external_auc_diff": -0.01,
@@ -28,6 +28,10 @@ def test_rules():
     assert t.decide(P, res(.8, diff=.02, diff_low=.001), res(0, diff=-.011))["selected"] == "a"
     assert not t.decide(P, res(.799), res(0))["activate"]
     assert not t.decide(P, res(.9), res(0, .799))["activate"]
+    test, ext = res(.9, diff=.02, diff_low=.001), res(0)                    # điều kiện kích hoạt xét mô hình được chọn, không phải mặc định
+    test["methods"] = {**test["methods"], "a": {"auc_ci": [.5, 1], "auc": .6}}
+    ext["methods"] = {**ext["methods"], "a": {"auc_ci": [.5, 1], "auc": .6}}
+    assert t.decide(P, test, ext)["activate"]
 
 
 def write(out, split, y, z, group=None):
@@ -62,9 +66,13 @@ def test_evaluate(data):
     assert a["auc_ci"][0] < a["auc"] < a["auc_ci"][1]
     p = [1 / (1 + np.exp(-v)) for v in z]
     assert r["diff"]["auc"][0] == pytest.approx(t.auc(y, (p[0] + p[1]) / 2) - t.auc(y, z[0]))
+    boot = [i for i in t.draws(np.array([f"g{i // 2}" for i in range(200)]), 200, 0) if 0 < y[i].sum() < 200]
+    m = (p[0] + p[1]) / 2
+    assert r["diff"]["auc"][1:] == pytest.approx(t.ci([t.auc(y[i], m[i]) - t.auc(y[i], z[0][i]) for i in boot]))
     assert {s["subset"] for s in r["subsets"]} == {"nguồn x", "nguồn y", "thiết bị không rõ", "giai đoạn 2"}
     stage = next(s for s in r["subsets"] if s["subset"] == "giai đoạn 2" and s["method"] == "a")
     assert stage["auc"] is None and stage["spec"] is None and stage["sens"] == pytest.approx(a["sens"])
+    assert stage["skip_sens"] == pytest.approx(a["skip_sens"]) and a["skip_sens"] == pytest.approx((p[0] >= 0)[y == 1].mean() - (1 / (1 + np.exp(-z[0] / 2)) < T95)[y == 1].mean())
 
 
 def test_missing_or_bad_logit_stops(data):
@@ -76,6 +84,11 @@ def test_missing_or_bad_logit_stops(data):
     (out / "test.b.csv").write_text("\n".join([*lines[:-1], "sb,i000,nan"]) + "\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="không hữu hạn"):
         t.load(P, "test")
+    (out / "test.b.csv").write_text("\n".join(lines)[:-3], encoding="utf-8")                  # dòng cuối bị cắt dở vẫn là số hợp lệ
+    with pytest.raises(SystemExit, match="thiếu 1 ảnh"):
+        t.load(P, "test")
+    with pytest.raises(SystemExit, match="giao thức ghi 199"):
+        t.load({**P, "counts": {"test": 199}}, "test")
 
 
 def test_farfum_sensitivity_uses_patients(data):
@@ -96,6 +109,7 @@ def test_report_and_lock(data, monkeypatch):
     out, y, z = data
     repo = out.parent
     write(out, "test_external", y[::-1], z[:, ::-1])
+    write(out, "farfum", np.ones(40, int), np.ones((2, 40)))
     monkeypatch.chdir(repo)
     (repo / "ref").mkdir()
     (repo / t.PROTOCOL).write_text(json.dumps(P), encoding="utf-8")
@@ -106,10 +120,17 @@ def test_report_and_lock(data, monkeypatch):
         t.cmd_report("lake")
     git("commit", "-m", "x")
     r = t.cmd_report("lake")
-    assert r["decision"]["selected"] in ("a", "mean") and len(r["lineage"]["protocol_commit"]) == 40
+    assert r["decision"]["selected"] in ("a", "mean") and len(r["lineage"]["commit"]["code"]) == 40 and r["farfum"]["n"] == 40
     with open(out / "predictions.csv", encoding="utf-8") as f:
         got = list(csv.DictReader(f))
-    assert len(got) == 400 and float(got[0]["p_a"]) == pytest.approx(1 / (1 + np.exp(-z[0][0] / 2)), rel=1e-6)
+    assert len(got) == 440 and float(got[0]["p_a"]) == pytest.approx(1 / (1 + np.exp(-z[0][0] / 2)), rel=1e-6)
+    with pytest.raises(SystemExit, match="đã có"):
+        t.cmd_report("lake")
+    (repo / "experiments").mkdir()
+    (repo / "experiments/ensemble.py").write_text("x", encoding="utf-8")
+    with pytest.raises(SystemExit, match="không mở test"):
+        t.cmd_score("lake", "test")
+    (repo / "experiments/ensemble.py").unlink()
     (repo / t.PROTOCOL).write_text(json.dumps({**P, "min_class": 1}), encoding="utf-8")
     with pytest.raises(SystemExit, match="không mở test"):
         t.cmd_report("lake")

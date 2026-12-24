@@ -1,7 +1,7 @@
 """Đánh giá mô hình đã khóa trên test, test ngoài (Shenzhen) và FARFUM (đề tài §7.2).
 
 Mô hình, nhiệt độ, ngưỡng và quy tắc chọn nằm ở `ref/eval_protocol.json`, commit trước khi mở test. `score` không đọc test khi tệp đó khác
-bản đã commit. Mọi tham số khớp trên val; ở đây không khớp lại gì.
+bản đã commit, hoặc mã chấm có sửa đổi chưa commit. Mọi tham số khớp trên val; ở đây không khớp lại gì. `report` không ghi đè kết quả cũ.
     python -m experiments.final_eval farfum work/lake farfum_images.csv   -> work/stats/final_eval/farfum.images.csv (cần openpyxl)
     python -m experiments.final_eval score  work/lake test                -> logit từng ảnh (cần onnxruntime, torch); ngắt thì chạy tiếp
     python -m experiments.final_eval report work/lake                     -> final_eval.json, predictions.csv (chỉ cần numpy)
@@ -22,6 +22,7 @@ PROTOCOL = "ref/eval_protocol.json"
 OUT = "work/stats/final_eval"
 FARFUM = "data/raw/farfum/_meta/Dataset_Labels_v10.xlsx"
 SPLITS = ("test", "test_external")
+LOCKED = (PROTOCOL, "experiments/final_eval.py", "experiments/ensemble.py", "colab/export_onnx.py", "colab/train_cnn.py")
 COLS = ("image_id", "split_group", "source", "device", "rop_binary", "rop_stage")
 SHOWN = ("auc", "sens", "spec", "f1", "ece", "nll", "brier", "skip", "skip_sens")
 
@@ -32,14 +33,12 @@ def sha256(path):
 
 
 def protocol(locked=True):
-    """(giao thức, commit đã khóa). `locked`: dừng nếu tệp trên đĩa khác bản đã commit."""
-    git = lambda *a: subprocess.run(["git", *a], capture_output=True, check=True).stdout  # noqa: E731
-    with open(PROTOCOL, "rb") as f:
-        b = f.read()
-    commit = git("log", "-1", "--format=%H", "--", PROTOCOL).decode().strip()
-    if locked and (not commit or git("show", f"HEAD:{PROTOCOL}").replace(b"\r\n", b"\n") != b.replace(b"\r\n", b"\n")):
-        raise SystemExit(f"{PROTOCOL} chưa commit hoặc đã bị sửa: không mở test")
-    return json.loads(b), commit
+    """(giao thức, commit). `locked`: dừng nếu giao thức hoặc mã chấm trên đĩa khác bản đã commit."""
+    git = lambda *a: subprocess.run(["git", *a], capture_output=True, check=True).stdout.decode()  # noqa: E731
+    if locked and (git("status", "--porcelain", "--", *LOCKED).strip() or not git("log", "-1", "--format=%H", "--", PROTOCOL).strip()):
+        raise SystemExit(f"{', '.join(LOCKED)}: có thay đổi chưa commit, không mở test")
+    with open(PROTOCOL, encoding="utf-8") as f:
+        return json.load(f), {"protocol": git("log", "-1", "--format=%H", "--", PROTOCOL).strip(), "code": git("rev-parse", "HEAD").strip()}
 
 
 def numeric_stages(row):
@@ -112,9 +111,12 @@ def cmd_score(lake, split, *only):
 def load(p, split):
     """(ảnh, nhãn, nhóm, {cách: logit đã hiệu chỉnh}). Dừng nếu thiếu ảnh hoặc logit không hữu hạn."""
     rows, cols = images(split), []
+    if len(rows) != p["counts"][split] or len({r["image_id"] for r in rows}) != len(rows):
+        raise SystemExit(f"{split}: có {len(rows)} ảnh, giao thức ghi {p['counts'][split]}")
     for name, m in p["members"].items():
         with open(f"{OUT}/{split}.{name}.csv", encoding="utf-8", newline="") as f:
-            z = {i: float(v) for sha, i, v in csv.reader(f) if sha == m["onnx_sha256"]}
+            text = f.read()
+        z = {i: float(v) for sha, i, v in csv.reader(text[:text.rfind("\n") + 1].splitlines()) if sha == m["onnx_sha256"]}      # bỏ dòng cuối ghi dở
         miss = [r["image_id"] for r in rows if r["image_id"] not in z]
         if miss:
             raise SystemExit(f"{split}, {name}: thiếu {len(miss)} ảnh, chạy lại score")
@@ -182,18 +184,19 @@ def decide(p, test, external):
     return {"selected": pick, "activate": all(go.values()), "challenger_checks": swap, "activate_checks": go}
 
 
-def cmd_report(lake, *splits):
-    p, commit = protocol(locked=splits != ("val", "val"))
-    test, external = splits or SPLITS
+def cmd_report(lake, splits=SPLITS):
+    p, commit = protocol()
+    if os.path.exists(f"{OUT}/final_eval.json"):
+        raise SystemExit(f"{OUT}/final_eval.json đã có. Muốn chạy lại thì đổi tên thư mục, giữ cả hai lần để báo")
+    test, external = splits
     res, dump = {}, []
-    for s in dict.fromkeys((test, external)):
+    for s in dict.fromkeys(splits):
         res[s], got = evaluate(p, s)
         dump.append((s, got))
-    if os.path.exists(f"{OUT}/farfum.images.csv"):
-        res["farfum"], got = sensitivity(p)
-        dump.append(("farfum", got))
+    res["farfum"], got = sensitivity(p)
+    dump.append(("farfum", got))
     res["decision"] = decide(p, res[test], res[external])
-    res["lineage"] = {"protocol_commit": commit, "protocol_sha256": sha256(PROTOCOL), "train_data": [p["data_version"], p["data_checksum"]],
+    res["lineage"] = {"commit": commit, "protocol_sha256": sha256(PROTOCOL), "train_data": [p["data_version"], p["data_checksum"]],
                       "models": {k: m["onnx_sha256"] for k, m in p["members"].items()}, "eval_images_sha256": {s: sha256(f"{OUT}/{s}.images.csv") for s, _ in dump}}
     with open(f"{OUT}/predictions.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
