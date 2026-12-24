@@ -5,9 +5,10 @@ Next.js, xuất ra tệp tĩnh để đặt lên S3 + CloudFront (đề tài §6
 | Trang | Quyền | API |
 |---|---|---|
 | Phát lại trực tiếp `/live/` | `ORG_STATS_VIEW` | `GET /orgs/{org}/live`, đọc lại mỗi 3 giây, dừng khi thẻ bị ẩn |
+| Tải ảnh `/upload/` | `IMAGE_UPLOAD` | `POST /uploads`, `GET /uploads`, `POST /uploads/predict`; đọc lại mỗi 3 giây khi còn ảnh chờ, không thì 30 giây |
 | Drift ảnh đầu vào `/drift/` | `ORG_STATS_VIEW` | `GET /orgs/{org}/drift`, đọc lại mỗi 10 giây, dừng khi thẻ bị ẩn |
 | Dòng thời gian bệnh nhân `/timeline/` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | `GET /orgs/{org}/patients`, `GET /cases/{id}/timeline` |
-| Chi tiết ảnh `/image/?id=`, mở từ dòng thời gian | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
+| Chi tiết ảnh `/image/?id=`, mở từ dòng thời gian hoặc trang tải ảnh | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
 | Thống kê chung `/shared/` | `CROSS_ORG_AGGREGATE` | `GET /stats/shared`, `POST /stats/shared/{template}` |
 
 ## Chạy trên máy
@@ -60,6 +61,8 @@ npm --prefix web run dev
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
 - Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi. Phần này chưa có trong `infra/`.
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
-- Chưa có: trang tải ảnh lên, tải ảnh gốc về máy, ảnh thu nhỏ ngay trong dòng thời gian.
+- Trang tải ảnh kiểm định dạng, cỡ, ảnh trùng và tính SHA-256 ngay trên máy, rồi gửi thẳng lên kho tệp. Tên tệp không rời khỏi trình duyệt. Trang không tự nhận ra chữ in trên ảnh, nên bắt người dùng xem từng ảnh và xác nhận. Tính SHA-256 cần trang mở bằng https hoặc localhost.
+- Ảnh gửi hỏng thì còn trong danh sách để gửi lại. Nếu tải lại trang trước khi gửi lại, ảnh đó hiện "Đang xử lý" tới hết 15 phút rồi báo chưa thấy ảnh.
+- Chưa có: tạo ca mới khi tải ảnh, tải ảnh gốc về máy, ảnh thu nhỏ ngay trong dòng thời gian.
 
 Kiểm tra: `npm --prefix web test` (gồm tương phản màu, màu ngoài token và khả năng tiếp cận bằng axe) và `npm --prefix web run build` (có kiểm kiểu). jsdom không vẽ trang, nên tràn ngang và tương phản trên màn hình thật vẫn phải xem bằng trình duyệt.

@@ -9,8 +9,8 @@ const d = db.getSiblingDB("rop_ops");
 const ALL = ["datasets", "permissions", "roles", "organizations", "users", "support_grants", "audit_logs", "cases", "images", "jobs", "predictions", "models", "sync_state", "privacy_ledger", "image_vectors"];
 const EXPR = V._expr || {};  // ràng buộc giữa hai trường, thêm cạnh $jsonSchema (ví dụ epsilon_used <= epsilon_budget)
 if (typeof DROP !== "undefined" && DROP) {
-  // vector_spaces, data_versions: do spark/jobs/vectors_write_back.py và lineage_write_back.py tạo; privacy_releases: do API ghi; không có trong seed
-  ALL.concat(["vector_spaces", "data_versions", "privacy_releases"]).forEach(c => { if (d.getCollectionNames().includes(c)) { d.getCollection(c).drop(); print("dropped " + c); } });
+  // vector_spaces, data_versions: do spark/jobs/vectors_write_back.py và lineage_write_back.py tạo; privacy_releases, uploads: do API ghi; không có trong seed
+  ALL.concat(["vector_spaces", "data_versions", "privacy_releases", "uploads"]).forEach(c => { if (d.getCollectionNames().includes(c)) { d.getCollection(c).drop(); print("dropped " + c); } });
 }
 const existing = d.getCollectionNames();
 ALL.forEach(c => {
@@ -45,6 +45,8 @@ d.predictions.createIndex({ updated_at: 1 });
 d.predictions.createIndex({ case_id: 1 });
 d.models.createIndex({ status: 1 }, { name: "one_active", unique: true, partialFilterExpression: { status: "active" } }); // không bao giờ có hai mô hình active
 d.privacy_ledger.createIndex({ user_id: 1, month: 1 }, { unique: true });
+d.uploads.createIndex({ user_id: 1, created_at: -1 });
+d.uploads.createIndex({ created_at: 1 }, { expireAfterSeconds: 30 * 24 * 3600 }); // TTL 30 ngày: chỉ để người tải theo dõi
 d.image_vectors.createIndex({ org_id: 1, status: 1 });
 d.image_vectors.createIndex({ dup_group: 1 }, { sparse: true });
 print("indexes ok");

@@ -2,6 +2,7 @@
 
     cdk synth                                   kiểm tra trên máy, không cần khóa AWS
     cdk deploy --all -c alertEmail=<email>      cần khóa AWS; email chỉ truyền lúc deploy, không ghi vào repo
+    cdk deploy RopBase -c alertEmail=<email> -c webOrigin=https://<tên miền>   cho trang web đó gửi ảnh thẳng lên bucket
     cdk destroy --all -c retainData=false       xóa cả bucket (mặc định bucket được giữ lại)
     cdk deploy RopPipeline -c sparkInstanceId=i-…   state machine build_data_version cho đúng máy EC2 đó
     cdk deploy RopInference --exclusively       hàm suy luận chỉ có khi cdk.json ghi inferenceImage (digest trên ECR)
@@ -23,7 +24,8 @@ REGION = "ap-south-1"
 def build(app):
     env = cdk.Environment(account=os.environ.get("CDK_DEFAULT_ACCOUNT"), region=REGION)
     retain = str(app.node.try_get_context("retainData") or "true").lower() != "false"
-    base = BaseStack(app, "RopBase", env=env, alert_email=app.node.try_get_context("alertEmail"), retain_data=retain)
+    base = BaseStack(app, "RopBase", env=env, alert_email=app.node.try_get_context("alertEmail"), retain_data=retain,
+                     web_origin=app.node.try_get_context("webOrigin"))
     catalog = CatalogStack(app, "RopCatalog", env=env, bucket=base.bucket, workgroup_name=base.workgroup_name)
     ingest = IngestStack(app, "RopIngest", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic)
     ingest.add_stack_dependency(catalog)

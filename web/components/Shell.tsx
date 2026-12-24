@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChartColumn, Activity, CalendarDays, Gauge, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChartColumn, Activity, CalendarDays, Gauge, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Upload } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { allowed, IMAGE_PAGE, PAGES } from "@/lib/pages";
 import { useSession } from "@/lib/session";
 
-const ICONS = { "/live/": Activity, "/drift/": Gauge, "/timeline/": CalendarDays, "/shared/": ChartColumn };
+const ICONS = { "/upload/": Upload, "/live/": Activity, "/drift/": Gauge, "/timeline/": CalendarDays, "/shared/": ChartColumn };
 const under = (path: string, href: string) => path.startsWith(href.slice(0, -1));
 
 function Nav({ permissions, small = false, onPick }: { permissions: string[]; small?: boolean; onPick?: () => void }) {

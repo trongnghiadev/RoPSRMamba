@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { ApiError, request } from "./api";
 
-/** Đọc lại `path` mỗi `every` giây khi thẻ đang hiện. Lỗi thì giữ số cũ và thử lại sau 10 giây; hết quyền hay hết phiên thì dừng. */
-export function usePoll<T>(path: string, every: number) {
+/** Đọc lại `path` mỗi `every` giây khi thẻ đang hiện, và đọc lại ngay khi `turn` đổi. Lỗi thì giữ số cũ và thử lại sau 10 giây; hết quyền hay hết phiên thì dừng. */
+export function usePoll<T>(path: string, every: number, turn = 0) {
   const [data, setData] = useState<T | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -29,7 +29,7 @@ export function usePoll<T>(path: string, every: number) {
     }
     tick();
     return () => { stop.abort(); clearTimeout(timer); };
-  }, [path, every]);
+  }, [path, every, turn]);
 
   return { data, at, error };
 }

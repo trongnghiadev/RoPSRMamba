@@ -2,6 +2,7 @@
 import json
 import os
 from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from bson.int64 import Int64
@@ -201,6 +202,17 @@ def test_presigned_url(monkeypatch):
     url = S3Storage("lake").url("outputs/j/a/gradcam.webp", 300)
     assert url.startswith("https://lake.s3.") and "/outputs/j/a/gradcam.webp?" in url
     assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in url and "X-Amz-Expires=300" in url
+
+
+def test_presigned_upload(monkeypatch):
+    """Mọi thứ người tải có thể sửa đều phải nằm trong chữ ký."""
+    for k, v in (("AWS_ACCESS_KEY_ID", "test"), ("AWS_SECRET_ACCESS_KEY", "test"), ("AWS_DEFAULT_REGION", "ap-south-1")):
+        monkeypatch.setenv(k, v)
+    url, headers = S3Storage("lake").put_url("landing/source=upload/o1/a.jpg", 300, 123, "image/jpeg", "00" * 32, {"org-id": "o1", "eye": "OD"})
+    q = parse_qs(urlsplit(url).query)
+    assert set(q["X-Amz-SignedHeaders"][0].split(";")) == {"host", "content-length", *(k.lower() for k in headers)}
+    assert {k.lower() for k in headers} == {"content-type", "x-amz-checksum-sha256", "x-amz-meta-org-id", "x-amz-meta-eye"} and q["X-Amz-Expires"] == ["300"]
+    assert headers["x-amz-checksum-sha256"] == "A" * 43 + "="
 
 
 @needs_redis

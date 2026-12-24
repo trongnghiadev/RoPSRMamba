@@ -15,7 +15,7 @@ const TEXT = [
   ["primary-foreground", "primary"], ["primary-foreground", "primary-hover"], ["primary-foreground", "primary-active"],
   ["secondary-foreground", "secondary"], ["accent-foreground", "accent"], ["link", "background"], ["link", "card"], ["link", "error-soft"],
   ["destructive-foreground", "destructive"], ["destructive-foreground", "destructive-hover"],
-  ["success", "success-soft"], ["warning", "warning-soft"], ["error", "error-soft"], ["error", "background"], ["neutral", "neutral-soft"],
+  ["success", "success-soft"], ["warning", "warning-soft"], ["error", "error-soft"], ["error", "background"], ["error", "card"], ["success", "card"], ["warning", "card"], ["neutral", "card"], ["neutral", "neutral-soft"],
   ["foreground", "success-soft"], ["foreground", "warning-soft"], ["foreground", "error-soft"], ["foreground", "neutral-soft"],
   ["rop-foreground", "rop"], ["rop-foreground", "photo"],
   ["foreground", "heat-1"], ["foreground", "heat-2"], ["foreground", "heat-3"], ["foreground", "heat-4"], ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],

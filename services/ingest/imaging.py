@@ -18,7 +18,10 @@ _TIFF_LOSSLESS = {"raw", "tiff_lzw", "tiff_adobe_deflate", "tiff_deflate", "pack
 
 
 class BadImage(ValueError):
-    """Lỗi không sửa được bằng cách chạy lại (sai định dạng, quá lớn, hỏng)."""
+    """Lỗi không sửa được bằng cách chạy lại (sai định dạng, quá lớn, hỏng). `code` là lý do cho người tải ảnh: damaged, too_big, not_image, unsupported."""
+    def __init__(self, text, code="damaged"):
+        super().__init__(text)
+        self.code = code
 
 
 def sniff(b):
@@ -102,10 +105,10 @@ def _strip_tiff(b):
     # metadata TIFF nằm cùng IFD với thông số ảnh nên không cắt bytes được: dựng ảnh mới từ pixel rồi lưu lại
     with Image.open(io.BytesIO(b)) as im:
         if getattr(im, "n_frames", 1) > 1:
-            raise BadImage("tiff nhiều trang")
+            raise BadImage("tiff nhiều trang", "unsupported")
         comp = im.info.get("compression", "raw")
         if comp not in _TIFF_LOSSLESS:
-            raise BadImage(f"tiff nén {comp}: lưu lại sẽ đổi pixel")
+            raise BadImage(f"tiff nén {comp}: lưu lại sẽ đổi pixel", "unsupported")
         im.load()
         px = im.copy()
         icc = im.info.get("icc_profile")
@@ -121,16 +124,16 @@ def strip_metadata(b, fmt):
     except (BadImage, MemoryError):
         raise
     except Exception as e:  # Pillow không ghi được kiểu ảnh này: lỗi dữ liệu, chạy lại cũng vậy
-        raise BadImage(f"không xóa được metadata: {e}") from e
+        raise BadImage(f"không xóa được metadata: {e}", "unsupported") from e
 
 
 def inspect(b):
     """Trả (format, width, height); BadImage nếu không phải ảnh dùng được."""
     if len(b) > MAX_BYTES:
-        raise BadImage(f"quá {MAX_BYTES} byte")
+        raise BadImage(f"quá {MAX_BYTES} byte", "too_big")
     fmt = sniff(b)
     if fmt is None:
-        raise BadImage("không phải JPEG/PNG/TIFF")
+        raise BadImage("không phải JPEG/PNG/TIFF", "not_image")
     try:
         with Image.open(io.BytesIO(b)) as im:
             im.verify()

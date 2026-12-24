@@ -61,11 +61,13 @@ docker compose -f docker/compose.yaml run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRE
 
 Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo chi phí, DLQ và drift qua thư; AWS gửi thư xác nhận và cảnh báo chỉ tới khi đã bấm xác nhận. Không có email thì cảnh báo vẫn vào topic SNS.
 
+Thêm `-c webOrigin=https://<tên miền>` để trang web ở đúng địa chỉ đó gửi ảnh thẳng lên bucket (CORS, chỉ PUT). Lần deploy sau của `RopBase` thiếu tham số này thì CORS bị gỡ và trang tải ảnh không gửi được.
+
 Budget `rop-glue-jobs` lọc theo tên dịch vụ `AWS Glue` trong Cost Explorer. Sau lần tính phí Glue đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
 
 Trước khi deploy `RopIngest`:
 - Đặt URI Atlas (không chứa mật khẩu, đăng nhập bằng role) vào SSM `/rop/ingest/mongo_uri`, kiểu `String` hoặc `SecureString` với khóa `aws/ssm`, dạng `mongodb+srv://<cluster>/?authMechanism=MONGODB-AWS&authSource=%24external`.
-- Trên Atlas: role `rop-ingest` phải là database user kiểu IAM Role; IP access list mở `0.0.0.0/0` vì Lambda không nằm trong VPC (không dùng NAT).
+- Trên Atlas: role `rop-ingest` phải là database user kiểu IAM Role, ghi được `images` và `uploads` (thiếu quyền ở `uploads` thì ảnh tải từ trang web vẫn vào `images` nhưng tin bị giao lại rồi rơi vào DLQ); IP access list mở `0.0.0.0/0` vì Lambda không nằm trong VPC (không dùng NAT).
 
 Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); khi `RopInference` cũng chạy thì tổng khoảng 1,3 triệu, vượt hạn mức (ước tính khoảng 0,12 USD/tháng với giá 0,40 USD mỗi triệu request; xem lại bảng giá trước khi deploy).
 

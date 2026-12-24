@@ -14,13 +14,14 @@ import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from bson.int64 import Int64
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import auth, lineage, registry, shared_stats, similar, timeline
+from services.api.app import auth, lineage, registry, shared_stats, similar, timeline, uploads
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
@@ -34,6 +35,7 @@ ORG_GRANTABLE = int(REG["org_grantable"], 16)
 PERM_TTL, JOB_TTL_RUNNING, JOB_TTL_DONE, PRED_TTL, CASES_TTL, MODEL_TTL, DASH_TTL = 900, 10, 3600, 3600, 300, 300, 300
 URL_TTL = 300
 PREVIEW_PV = "pv-0.1"          # bản xem là ảnh silver, cùng khung với Grad-CAM; phải bằng PREPROCESS_VERSION của J5
+UPLOADS_PER_MIN = 30           # mỗi yêu cầu tối đa 20 ảnh
 EXACT_SLOTS, EXACT_WAIT = 2, 1.0          # tìm chính xác đọc mọi vector của đơn vị: tối đa 2 lượt cùng lúc, chờ tối đa 1 giây
 
 
@@ -59,6 +61,22 @@ class DevLogin(BaseModel):
 
 class PredictRequest(BaseModel):
     image_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+class UploadFile(BaseModel):
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    bytes: int = Field(ge=1, le=uploads.MAX_BYTES)
+    content_type: Literal["image/jpeg", "image/png", "image/tiff"]
+    eye: Literal["OD", "OS"] | None = None
+
+
+class UploadRequest(BaseModel):
+    files: list[UploadFile] = Field(min_length=1, max_length=20)
+    case_id: str | None = None
+
+
+class UploadPredict(BaseModel):
+    upload_ids: list[str] = Field(min_length=1, max_length=20)
 
 
 def names_of(mask):
@@ -177,9 +195,9 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             raise HTTPException(503, "model_not_servable")
         return m["_id"]
 
-    def submit(u, ids, mv, **task):
+    def submit(u, ids, mv, job_id=None, **task):
         """Tạo job rồi gửi mỗi ảnh một tin."""
-        now, job_id = datetime.now(timezone.utc), f"job_{uuid.uuid4().hex[:16]}"
+        now, job_id = datetime.now(timezone.utc), job_id or f"job_{uuid.uuid4().hex[:16]}"
         db.jobs.insert_one({"_id": job_id, "type": "infer", **task, "org_id": u.org_id, "user_id": u.id, "image_ids": ids, "model_version": mv,
                             "status": "queued", "progress": 0.0, "results": [], "error": None, "simulated": False,
                             "created_at": now, "updated_at": now, "finished_at": None})
@@ -211,6 +229,49 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             raise HTTPException(409, "image_excluded")
         mv = servable_model()
         return {"job_id": submit(u, ids, mv), "model_version": mv, "images": len(ids)}
+
+    @app.post("/uploads", status_code=201)
+    def start_uploads(body: UploadRequest, u: User = Depends(current_user)):
+        """Đường dẫn ghi tạm cho từng ảnh. Trình duyệt PUT đúng tệp đã khai, kèm đủ `headers`."""
+        guard(u, "uploads_new", "IMAGE_UPLOAD", *(["CASE_UPDATE"] if body.case_id else []))
+        if not cache.allow(u.id, "uploads_links", UPLOADS_PER_MIN):
+            raise HTTPException(429, "rate_limited")
+        if storage is None:
+            raise HTTPException(503, "storage_unavailable")
+        if body.case_id and db.cases.find_one({"_id": body.case_id, "org_id": u.org_id}, {"_id": 1}) is None:
+            raise HTTPException(404, "case_not_found")
+        return {"uploads": uploads.create(db, storage, u, body.files, body.case_id, URL_TTL, uploads.now_utc()), "expires_in": URL_TTL}
+
+    def real_model():
+        """Mô hình active nếu suy luận được, để trang tải ảnh nói đúng tình trạng mà không báo lỗi cả trang."""
+        try:
+            return servable_model()
+        except HTTPException:
+            return None
+
+    @app.get("/uploads")
+    def my_uploads(u: User = Depends(current_user)):
+        """Ảnh người gọi tải lên trong 30 ngày. Chỉ nói đã có dự đoán hay chưa, không trả kết quả."""
+        guard(u, "uploads", "IMAGE_UPLOAD")
+        out = uploads.states(db, u, real_model(), uploads.now_utc())
+        see, case = u.mask & BIT["IMAGE_VIEW"], u.mask & BIT["CASE_READ"]
+        for x in out:
+            del x["job_id"]
+            if not case:                                          # ảnh có sẵn mang ca và mắt do người khác ghi
+                x["case_code"] = x["eye"] = None
+        return [{**x, "thumb": temporary(f"objects/thumbs/{x['image_id']}.webp") if see and x["state"] == "ready" else None} for x in out]
+
+    @app.post("/uploads/predict", status_code=202)
+    def predict_uploads(body: UploadPredict, u: User = Depends(current_user)):
+        """Dự đoán lần đầu cho ảnh chính người gọi vừa tải. Ảnh đã có dự đoán của mô hình đang dùng thì bỏ qua, nên không cần `RESULT_RERUN`."""
+        guard(u, "uploads_predict", "IMAGE_UPLOAD")
+        if queue is None:
+            raise HTTPException(503, "queue_unavailable")
+        mv = servable_model()
+        job_id, ids = uploads.claim(db, u, mv, body.upload_ids, uploads.now_utc())
+        if ids:
+            submit(u, ids, mv, job_id)
+        return {"images": len(ids)}
 
     @app.post("/images/{image_id}/gradcam", status_code=202)
     def request_gradcam(image_id: str, response: Response, u: User = Depends(current_user)):
@@ -257,6 +318,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         if d is None:
             raise HTTPException(404, "not_found")
         label = (d.get("labels") or {}).get("unified") or {}
+        d["case_id"] = None if d.get("case_id") == "case_unassigned" else d.get("case_id")
         return {"image_id": image_id, **{k: d.get(k) for k in ("source", "device", "eye", "width", "height", "case_id")},
                 "label": {k: label.get(k) for k in ("rop_binary", "rop_stage", "aggressive_rop", "plus_status", "treated")},
                 "qc_flags": (d.get("qc") or {}).get("flags") or [],
