@@ -15,6 +15,8 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `GET /orgs/{org}/cases` | `CASE_READ` | `cases:{org}:p1:v{n}`, 5 phút; tạo/sửa ca tăng `cases_ver:{org}` |
 | `GET /orgs/{org}/dashboard` | `ORG_STATS_VIEW` | `dash:...`, 5 phút, nạp lại kiểu single-flight (`lock:fill:{key}`) |
 | `GET /orgs/{org}/live` | `ORG_STATS_VIEW` | chỉ đọc bộ đếm `live:{org}:{phút}`, không đọc MongoDB; `?minutes=` 1–60 (mặc định 15); Redis lỗi trả 503 `live_unavailable` |
+| `GET /stats/shared` | `CROSS_ORG_AGGREGATE` | không cache; các bảng có thể hỏi, giá ε và ngân sách còn lại |
+| `POST /stats/shared/{template}` | `CROSS_ORG_AGGREGATE` | không cache; `?year=` chỉ cho `cases_by_month`; `lock:eps:{user}` 60 s |
 | `POST /orgs/{org}/users/{uid}/permissions` | `ORG_USER_MANAGE` | ghi MongoDB + audit, rồi xóa `perm:{uid}` |
 | `GET /admin/models` | `MODEL_MANAGE` | không cache; trả `registry_version` và mô hình đang dùng |
 | `POST /admin/models/{id}/activate` | `MODEL_ACTIVATE` | xóa `model:active` sau khi MongoDB commit |
@@ -29,6 +31,11 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
   - Ostrava, FARFUM và HVDROPDB không ghi mắt (`eye_known` là `false`), nên mốc và cảnh báo khi đó so cả lượt khám.
   - `axis` là `pma` (Ostrava) hoặc `exam_date` (ROP-VL) tùy trường nào là số thật ở mọi lượt; `null` khi không trường nào đạt.
   - Không trả `patient_key`, cân nặng, giới tính. `case_code` của dữ liệu công khai có chứa mã bệnh nhân giả danh của bộ gốc. HVDROPDB không có mã bệnh nhân nên chỉ trả đúng ca được hỏi.
+- **Thống kê chung giữa các đơn vị** (`app/shared_stats.py`): ba bảng có sẵn (`rop_rate_by_ga_bw`, `stage_by_device`, `cases_by_month`), chỉ gồm đơn vị có `share_aggregate`, cần ít nhất 3 đơn vị. Đây là minh họa kỹ thuật, không phải tuyên bố đạt chuẩn pháp lý.
+  - Đơn vị được bảo vệ là một bệnh nhân: mỗi người góp nhiều nhất một ô trong mỗi bảng, số đếm cộng nhiễu Laplace của OpenDP. Bệnh nhân không có mã không được tính; người chưa rõ có ROP hay không không vào hai bảng về ROP.
+  - Ô có ít hơn 5 bệnh nhân bị ẩn. Việc ẩn quyết định theo số đã có nhiễu nên ngưỡng cao hơn 5 (`shown_from`), và một ô thật chỉ có 4 người vẫn lọt ra với xác suất tối đa 1%. `count_margin_95` là sai số của `patients`, `rate_margin_95` là sai số của tỉ lệ ROP.
+  - Mỗi bảng sinh nhiễu một lần mỗi tháng, lưu ở `privacy_releases` và dùng chung, nên hỏi lại hay nhiều người gộp kết quả không khử được nhiễu. Người gọi trả ε cho lần đầu trong tháng, ngân sách 2,0 mỗi tháng; hết thì 429 `privacy_budget_exhausted`. Tính lỗi sau khi đã trừ thì gọi lại không mất thêm.
+  - Giới hạn: mỗi tháng, và mỗi lần danh sách đơn vị đổi, là một lần công bố mới nên mức lộ cộng dồn. Bảo vệ tính theo bệnh nhân, không giấu số liệu của cả đơn vị: điều kiện 3 đơn vị chỉ đếm đơn vị đồng ý, nên có ô hay có năm chỉ gồm người của một đơn vị (chặn theo dữ liệu thật thì chính việc chặn lại làm lộ); so hai bản trước và sau khi một đơn vị rút ra vẫn ước được số của đơn vị đó. Số liệu lấy từ MongoDB, chưa qua truy vấn Athena trên `gold`.
 - **Kích hoạt mô hình cần hai người** (`app/registry.py`): người kích hoạt phải khác `uploaded_by`. Body `{"registry_version": n}` là số vừa thấy ở `GET /admin/models`; đã có người kích hoạt xen vào thì trả 409. Mô hình cũ chuyển `retired`, mô hình mới `active` và dòng audit nằm trong một transaction (cần replica set); index `one_active` chặn hai mô hình cùng active. Quay lui là kích hoạt lại phiên bản `retired`, cùng quy tắc. `lock:model:activate` chỉ tránh làm trùng: Redis tắt vẫn kích hoạt đúng. API có thể còn trả mô hình cũ tối đa 5 phút, khi một request ghi cache đúng lúc đang chuyển hoặc Redis lỗi nên không xóa được `model:active`. Khóa sót lại do Redis lỗi tự hết sau 30 s.
 - **Quyền:** mỗi request đọc `perm:{user}` (`effective_mask`, `perm_version`; 15 phút) hoặc MongoDB. Token mang `pv`; lệch với `perm_version` → `401 perm_stale`, nên thu hồi quyền có hiệu lực ngay request kế tiếp. Thiếu bit → 403; bản ghi của đơn vị khác → 404.
 - **Rate limit:** `rl:{user}:{route}:{phút}` bằng `INCR` + `EXPIRE`, mặc định 120 request/phút (`RATE_LIMIT_PER_MIN`).

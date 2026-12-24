@@ -9,8 +9,8 @@ const d = db.getSiblingDB("rop_ops");
 const ALL = ["datasets", "permissions", "roles", "organizations", "users", "support_grants", "audit_logs", "cases", "images", "jobs", "predictions", "models", "sync_state", "privacy_ledger", "image_vectors"];
 const EXPR = V._expr || {};  // ràng buộc giữa hai trường, thêm cạnh $jsonSchema (ví dụ epsilon_used <= epsilon_budget)
 if (typeof DROP !== "undefined" && DROP) {
-  // vector_spaces, data_versions: do spark/jobs/vectors_write_back.py và lineage_write_back.py tạo, không có trong seed
-  ALL.concat(["vector_spaces", "data_versions"]).forEach(c => { if (d.getCollectionNames().includes(c)) { d.getCollection(c).drop(); print("dropped " + c); } });
+  // vector_spaces, data_versions: do spark/jobs/vectors_write_back.py và lineage_write_back.py tạo; privacy_releases: do API ghi; không có trong seed
+  ALL.concat(["vector_spaces", "data_versions", "privacy_releases"]).forEach(c => { if (d.getCollectionNames().includes(c)) { d.getCollection(c).drop(); print("dropped " + c); } });
 }
 const existing = d.getCollectionNames();
 ALL.forEach(c => {

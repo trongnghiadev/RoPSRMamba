@@ -616,3 +616,56 @@ Giới hạn:
   nhau; trên cùng 821 ảnh val thì chưa thấy Ostrava được 0,864, có thấy được 0,879. HVDROPDB nhỏ, không có mã bệnh nhân nên CI tính theo ảnh.
 - Một seed. Kiến trúc và cấu hình đã chọn khi có đủ ba nguồn. Ảnh train và val của ba nguồn đã được dùng trong các bước trước, nên đây không
   phải tập kiểm tra mới.
+
+## E17: thống kê chung có nhiễu (cục bộ, 24/12/2026)
+
+`python -m experiments.e17_private_stats work/e17` (`e17_private_stats.py`, vài giây, chỉ đọc MongoDB). Ba bảng của `services/api/app/shared_stats.py`
+trên 1.855 bệnh nhân của bốn đơn vị có `share_aggregate` (1.567 người biết có ROP hay không). Mỗi cấu hình 4.000 lần sinh nhiễu; nhiễu lấy bằng
+numpy từ cùng phân bố với cơ chế OpenDP của API. Sai số tính trên các ô được hiện, so với số đếm thật.
+
+Với k = 5, "ẩn nhầm" là phần ô có từ 5 người trở lên mà vẫn bị ẩn:
+
+| Bảng | ε | Hiện từ | Ẩn nhầm | Bệnh nhân nằm trong ô được hiện | Sai số tương đối (trung vị / p90) |
+|---|---|---|---|---|---|
+| ROP theo tuổi thai × cân nặng | 0,1 | 57 | 36 % | 92,5 % | 7,1 % / 31,5 % |
+| | 0,3 | 22 | 23 % | 98,0 % | 2,9 % / 14,0 % |
+| | **0,5** | 15 | 19 % | 98,5 % | 1,8 % / 8,8 % |
+| | 1,0 | 10 | 16 % | 98,9 % | 0,9 % / 5,9 % |
+| Giai đoạn × máy chụp | 0,1 | 44 | 25 % | 93,1 % | 5,2 % / 34,7 % |
+| | **0,3** | 18 | 0,3 % | 98,8 % | 2,5 % / 14,5 % |
+| | 0,5 | 13 | 0 % | 98,9 % | 1,4 % / 7,5 % |
+| Bệnh nhân theo tháng, năm 2022 | 0,2 | 25 | 56 % | 49,7 % | 13,9 % / 54,5 % |
+| | 0,3 | 18 | 17 % | 86,4 % | 8,0 % / 27,8 % |
+| | **0,5** | 13 | 1,4 % | 99,0 % | 5,6 % / 19,2 % |
+
+- **ε mặc định (in đậm).** Bảng theo tháng dự định dùng 0,2 nhưng mất hơn nửa số ô, nên nâng lên 0,5. Hai bảng kia giữ 0,5 và 0,3. ε được
+  chọn sau khi xem số thật nên bản thân lựa chọn này không nằm trong phần được bảo vệ.
+- **Xu hướng chính giữ nguyên:** tỉ lệ ROP giảm theo tuổi thai (85 %, 69 %, 28 % ở các nhóm <28, 28–31, 32–36 tuần) còn đúng thứ tự trong
+  99,7 % số lần ở ε = 0,1 và mọi lần từ ε = 0,2.
+- **Tỉ lệ ROP** trong ô được hiện lệch 1,0 điểm phần trăm (trung vị), 5,1 (p90) ở ε = 0,5; ở ε = 0,1 là 3,7 và 15,2.
+- **k lớn hơn** ẩn thêm ô: ở ε = 0,5, k = 10 và 20, bảng theo tháng chỉ còn 89,7 % và 23,8 % bệnh nhân nằm trong ô được hiện. Ô thật dưới k
+  người lọt ra trong tối đa 0,9 % số lần.
+- **Ngân sách 2,0 mỗi tháng** đủ hỏi mỗi bảng không theo năm một lần và hai năm của bảng theo tháng (0,5 + 0,3 + 2 × 0,5 = 1,8), hoặc bốn năm.
+
+Tấn công trên một ô, khi kẻ tấn công biết mọi người khác trong ô và chỉ đoán một người có mặt hay không (đoán bừa đúng 50 %). Khi có nhiều
+câu trả lời, dùng phép đoán tốt nhất là tỉ số hợp lý, không chỉ lấy trung bình:
+
+| ε | Một bản công bố | Giới hạn lý thuyết | 100 lần hỏi, nếu mỗi lần nhiễu mới | 12 bản của 12 tháng |
+|---|---|---|---|---|
+| 0,1 | 52,3 % | 52,5 % | 68,5 % | 56,8 % |
+| 0,3 | 57,7 % | 57,4 % | 93,2 % | 69,1 % |
+| 0,5 | 62,2 % | 62,2 % | 99,5 % | 80,5 % |
+| 1,0 | 73,0 % | 73,1 % | 100 % | 95,2 % |
+
+- **Trung bình hóa:** nếu mỗi lần hỏi sinh nhiễu mới thì 100 lần là gần như lộ. Hệ thống dùng chung một bản mỗi tháng nên hỏi lại một
+  bảng bao nhiêu lần, hay bao nhiêu người cùng hỏi, vẫn chỉ được cột "Một bản công bố".
+- **Gộp các bảng thì lộ nhiều hơn:** một người nằm trong cả ba bảng. Nếu mọi bảng và mọi năm đều được hỏi, tổng ε của một bệnh nhân mỗi tháng là
+  1,3 (trung vị) và tối đa 2,3, tức kẻ tấn công đoán đúng tối đa 78,6 % và 90,9 %. Danh sách đơn vị đổi trong tháng thì tính thêm một lần như vậy.
+- **Còn lộ dần theo thời gian:** mỗi tháng là một bản mới của cùng dữ liệu; sau 12 tháng, riêng một bảng ở ε = 0,5 đã cho đoán đúng 80,5 %.
+  Đây là giới hạn lớn nhất: nên công bố thưa hơn nếu dữ liệu ít đổi.
+- **Không giấu quy mô đơn vị:** khi một đơn vị rút khỏi danh sách trong tháng, hiệu hai bản cho số người của đơn vị đó trong một ô với sai số
+  khoảng 4 người (ε = 0,5). Cơ chế bảo vệ từng bệnh nhân, không bảo vệ cả đơn vị.
+  Ngay trong một bản cũng vậy: các năm 2005–2015 chỉ ROP-VL có ca, và tên máy chụp thường chỉ ra đơn vị.
+
+Giới hạn: ngày khám của phần lớn dữ liệu là giả lập nên bảng theo tháng chỉ thử cơ chế. Tỉ lệ ROP phản ánh cách chọn ca của từng bộ dữ liệu
+công khai, không phải tỉ lệ mắc. Chưa chạy qua Athena.

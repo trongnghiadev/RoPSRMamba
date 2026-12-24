@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import auth, lineage, registry, similar, timeline
+from services.api.app import auth, lineage, registry, shared_stats, similar, timeline
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
@@ -305,6 +305,28 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         if data is None:
             raise HTTPException(503, "live_unavailable")
         return data
+
+    @app.get("/stats/shared")
+    def shared_tables(u: User = Depends(current_user)):
+        """Các bảng có thể hỏi, giá ε của từng bảng và ngân sách còn lại trong tháng."""
+        guard(u, "shared", "CROSS_ORG_AGGREGATE")
+        return {"epsilon_remaining": shared_stats.remaining(db, u.id, datetime.now(timezone.utc)), "epsilon_budget": shared_stats.BUDGET,
+                "templates": [{"id": k, "title": t["title"], "epsilon": t["epsilon"], "needs_year": t["year"]} for k, t in shared_stats.TEMPLATES.items()]}
+
+    @app.post("/stats/shared/{template}")
+    def shared_table(template: str, year: int | None = None, u: User = Depends(current_user)):
+        """Bảng gộp nhiều đơn vị, có nhiễu. Lần đầu trong tháng trừ ε của người gọi, hỏi lại thì không."""
+        guard(u, "shared", "CROSS_ORG_AGGREGATE")
+        now = datetime.now(timezone.utc)
+        with cache.lock(f"eps:{u.id}", 60000) as free:
+            if not free:
+                raise HTTPException(409, "query_in_progress")
+            try:
+                doc, charged = shared_stats.request(db, u, template, year, now)
+            except shared_stats.Refused as e:
+                raise HTTPException(e.code, e.reason)
+        return {**jsonable({k: v for k, v in doc.items() if k != "_id"}), "charged": charged,
+                "epsilon_remaining": shared_stats.remaining(db, u.id, now)}
 
     @app.post("/orgs/{org}/users/{uid}/permissions")
     def change_permissions(org: str, uid: str, body: PermChange, u: User = Depends(current_user)):
