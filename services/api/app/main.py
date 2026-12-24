@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import auth, registry
+from services.api.app import auth, lineage, registry
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
@@ -218,6 +218,19 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             pred = jsonable(doc)
             cache.set_json(key, pred, PRED_TTL)
         return pred
+
+    @app.get("/images/{image_id}/lineage")
+    def get_lineage(image_id: str, model_version: str | None = None, u: User = Depends(current_user)):
+        """Mặc định là dự đoán của mô hình đang dùng; `model_version` để xem dự đoán của mô hình cũ."""
+        guard(u, "lineage", "RESULT_VIEW")
+        img = db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": {"$ne": "deleted"}},
+                                 {"source": 1, "ingested_at": 1, "split": 1, "split_version": 1, "labels.unified.mapping_version": 1})
+        if img is None:
+            raise HTTPException(404, "not_found")
+        pred = db.predictions.find_one({"image_id": image_id, "model_version": model_version or active_model()})
+        if pred is None:
+            raise HTTPException(404, "no_prediction")
+        return jsonable(lineage.trace(db, img, pred))
 
     @app.get("/orgs/{org}/cases")
     def list_cases(org: str, u: User = Depends(current_user)):
