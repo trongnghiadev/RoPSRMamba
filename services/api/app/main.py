@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import auth, lineage, registry, similar
+from services.api.app import auth, lineage, registry, similar, timeline
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
@@ -255,6 +255,16 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             finally:
                 exact_slots.release()
         return {"image_id": image_id, "backbone_version": q["backbone_version"], "simulated": q.get("simulated", True), "results": found}
+
+    @app.get("/cases/{case_id}/timeline")
+    def get_timeline(case_id: str, u: User = Depends(current_user)):
+        """Mọi lượt khám của bệnh nhân có ca này, trong đơn vị của người gọi. Chưa có mô hình đang dùng thì vẫn trả nhãn."""
+        guard(u, "timeline", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW")
+        case = db.cases.find_one({"_id": case_id, "org_id": u.org_id})
+        if case is None:
+            raise HTTPException(404, "not_found")
+        model = registry.current(db)[0]
+        return jsonable(timeline.build(db, case, model and model["_id"]))
 
     @app.get("/orgs/{org}/cases")
     def list_cases(org: str, u: User = Depends(current_user)):
