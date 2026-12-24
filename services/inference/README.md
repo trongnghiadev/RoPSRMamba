@@ -25,7 +25,7 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 - Chạy lại ảnh cũ sau 7 ngày bị tính như ảnh mới đến, và ảnh chạy trong lúc đang báo cũng mang cờ.
 - Redis lỗi, mốc hỏng hoặc đơn vị chưa có mốc thì dự đoán vẫn chạy, không có cờ. Không có cờ vì vậy không có nghĩa là không có drift.
 - Mỗi cửa sổ đóng xong lưu một dòng trong Redis (60 cửa sổ gần nhất, hết hạn sau 30 ngày không có ảnh), đọc qua `GET /orgs/{org}/drift` và trang Drift. Mốc mới thì lịch sử bắt đầu lại; trong lúc hai phiên bản hàm chạy xen nhau, trang có thể nhảy qua lại giữa hai mốc.
-- Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Chưa gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
+- Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Có `ALERT_TOPIC_ARN` thì gửi thêm một thông báo SNS (đơn vị, đặc trưng, PSI, ngưỡng; không có mã ảnh hay thông tin bệnh nhân). Gửi lỗi thì chỉ ghi log và không gửi lại, nên trang Drift mới là nơi xem trạng thái đúng. `ropctl replay` không gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
 - Chưa theo dõi độ tin cậy dự đoán. Tỉ lệ báo nhầm và độ trễ phát hiện: phần E14 trong `experiments/README.md`.
 
 ## Bộ đếm trực tiếp
@@ -90,7 +90,7 @@ Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất
 
 Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`), chưa deploy. Chưa có: SNS, image trên ECR. Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`.
 
-Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `DRIFT_BASELINE` nếu bật drift; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
+Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `DRIFT_BASELINE` nếu bật drift, `ALERT_TOPIC_ARN` nếu gửi thông báo drift; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
 
 ## Chạy thử
 

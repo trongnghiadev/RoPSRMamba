@@ -43,13 +43,24 @@ def runtime():
     return _models
 
 
+def notifier():
+    """Gửi SNS tới ALERT_TOPIC_ARN; không đặt thì chỉ ghi log. Chờ ngắn và không thử lại: SNS treo không được giữ lượt suy luận."""
+    arn = os.environ.get("ALERT_TOPIC_ARN")
+    if not arn:
+        return None
+    import boto3
+    from botocore.config import Config
+    sns = boto3.client("sns", config=Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 1}))
+    return lambda subject, text: sns.publish(TopicArn=arn, Subject=subject[:100], Message=text)
+
+
 def monitor(cache, read):
     """Bộ theo dõi drift theo mốc ở DRIFT_BASELINE (key trong bucket); không đặt thì tắt. Không nạp được thì chạy tiếp không theo dõi, năm phút sau thử lại."""
     key = os.environ.get("DRIFT_BASELINE")
     if not key:
         return None
     try:
-        return drift.Monitor(cache, json.loads(read(key)))
+        return drift.Monitor(cache, json.loads(read(key)), notifier())
     except Exception:
         log.exception("không nạp được mốc drift %s, tạm không theo dõi drift", key)
         return None

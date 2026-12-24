@@ -7,6 +7,7 @@ Cùng cách tính với spark/drift/online.py (`Detector`), nhưng nhiều hàm 
 - Trạng thái báo giữ tới khi cửa sổ kế tiếp đóng. Mỗi mốc có key riêng: đổi mốc thì đếm lại từ đầu, và hai phiên bản hàm chạy
   xen nhau lúc deploy không xóa số đếm của nhau.
 - Mỗi cửa sổ đóng xong ghi thêm một dòng lịch sử cho trang Drift (live.drift đọc), giữ HISTORY dòng gần nhất.
+- Đổi trạng thái báo thì ghi log và gọi `publish` một lần: chỉ ảnh đóng cửa sổ mới thấy thay đổi. Gửi lỗi thì chỉ ghi log, không gửi lại.
 - Redis lỗi hoặc đơn vị chưa có mốc: trả None. Lỗi khác thì ném ra, worker.py ghi log và dự đoán vẫn chạy.
 """
 import hashlib
@@ -22,6 +23,7 @@ log = logging.getLogger("inference")
 SEEN_TTL = 7 * 86400
 STATE_TTL = 30 * 86400           # đơn vị ngừng gửi ảnh lâu thì bỏ cửa sổ dở và lịch sử
 HISTORY = 60
+NAMES = {"brightness": "độ sáng", "blur_lapvar": "độ nét", RESOLUTION: "cỡ ảnh"}
 
 # KEYS: trạng thái, đánh dấu ảnh, lịch sử cửa sổ, key trạng thái đang dùng của đơn vị.
 # ARGV: mốc (JSON), ô của ảnh {đặc trưng: ô} (JSON), SEEN_TTL, STATE_TTL, giờ (giây), HISTORY
@@ -76,12 +78,12 @@ return cjson.encode({counted = true, closed = true, alert = on, before = before,
 
 class Monitor:
     """baseline: {"qc_version", "window", "consecutive", "orgs": {đơn vị: {"reference", "thresholds"}}}, do
-    `experiments.e14_online_drift export` ghi. `cache`: services.api.app.cache.Cache."""
+    `experiments.e14_online_drift export` ghi. `cache`: services.api.app.cache.Cache. `publish(tiêu đề, nội dung)`: nơi nhận thông báo."""
 
-    def __init__(self, cache, baseline):
+    def __init__(self, cache, baseline, publish=None):
         if baseline["qc_version"] != QC_VERSION:
             raise ValueError(f"mốc drift đo bằng {baseline['qc_version']}, hàm này đo bằng {QC_VERSION}")
-        self.cache, self.orgs = cache, {}
+        self.cache, self.publish, self.orgs = cache, publish, {}
         for org, o in baseline["orgs"].items():
             cfg = {"window": baseline["window"], "consecutive": baseline["consecutive"],
                    "features": {f: {**o["reference"][f], "threshold": t} for f, t in o["thresholds"].items()}}
@@ -106,4 +108,21 @@ class Monitor:
         out = json.loads(out)
         if out["closed"] and set(out["alert"]) != set(out["before"]):
             log.warning(json.dumps({"drift": "alert" if out["alert"] else "clear", "org_id": org, "features": sorted(out["alert"]), "psi": out["psi"]}))
+            self.notify(org, cfg, out)
         return sorted(out["alert"])
+
+    def notify(self, org, cfg, out):
+        """Chỉ có đơn vị, đặc trưng và PSI; không có mã ảnh hay thông tin bệnh nhân."""
+        if self.publish is None:
+            return
+        cfg = json.loads(cfg)
+        lines = [f"- {NAMES.get(f, f)}: PSI {out['psi'][f]:.2f}, ngưỡng {cfg['features'][f]['threshold']:.2f}" for f in sorted(out["alert"])]
+        if lines:
+            text = [f"Ảnh từ {org} khác ảnh huấn luyện ở {cfg['consecutive']} cửa sổ {cfg['window']} ảnh liên tiếp:", *lines,
+                    "Dự đoán mới của đơn vị này được gắn cờ drift. Kiểm tra máy chụp và cách chụp, xem chi tiết ở trang Drift."]
+        else:
+            text = [f"Cửa sổ {cfg['window']} ảnh gần nhất của {org} không còn vượt ngưỡng ở nhiều cửa sổ liên tiếp. Dự đoán mới không còn cờ drift."]
+        try:
+            self.publish(f"[ROP] Drift {'alert' if lines else 'cleared'}: {org}", "\n".join(text))
+        except Exception:                                          # ảnh đã được đếm: ném lỗi ra thì dự đoán này mất cờ
+            log.exception("không gửi được thông báo drift của %s", org)

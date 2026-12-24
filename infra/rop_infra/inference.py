@@ -54,9 +54,9 @@ class InferenceStack(Stack):
         CfnOutput(self, "RepositoryUri", value=repo.repository_uri)
         CfnOutput(self, "QueueUrl", value=queue.queue_url)            # QUEUE_URL của API
         if image_digest:
-            self.function(repo, queue, bucket_name, image_digest)
+            self.function(repo, queue, bucket_name, image_digest, alarm_topic)
 
-    def function(self, repo, queue, bucket_name, image_digest):
+    def function(self, repo, queue, bucket_name, image_digest, alarm_topic):
         role = iam.Role.from_role_name(self, "InferenceRole", "rop-inference", mutable=True)
         log_group = logs.LogGroup(self, "InferenceLogs", log_group_name="/aws/lambda/rop-inference",
                                   retention=logs.RetentionDays.TWO_WEEKS, removal_policy=RemovalPolicy.DESTROY)
@@ -66,7 +66,8 @@ class InferenceStack(Stack):
             timeout=Duration.seconds(TIMEOUT_S), memory_size=3008, log_group=log_group,     # 3.008 MB: trần của tài khoản mới
             retry_attempts=1, max_event_age=Duration.minutes(30),       # chỉ cho lịch quét; tin SQS thử lại theo hàng đợi
             environment={"BUCKET": bucket_name, "MONGO_URI_PARAM": "/rop/inference/mongo_uri", "MONGO_DB": "rop_ops",
-                         "REDIS_URL_PARAM": "/rop/redis/url"})
+                         "REDIS_URL_PARAM": "/rop/redis/url", "ALERT_TOPIC_ARN": alarm_topic.topic_arn})
+        alarm_topic.grant_publish(role)                                 # thông báo drift
         # tối đa 3 hàm song song: tài khoản mới có thể chỉ được chạy 10 hàm cùng lúc, còn phải chừa cho ingest và API
         fn.add_event_source(sources.SqsEventSource(queue, batch_size=5, report_batch_item_failures=True, max_concurrency=3))
         events.Rule(self, "SweepStuckJobs", rule_name="rop-inference-sweep", schedule=events.Schedule.rate(Duration.hours(1)),
