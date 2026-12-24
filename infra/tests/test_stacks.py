@@ -246,6 +246,7 @@ def test_roles_only_reach_their_prefixes(stacks):
     assert {k: under(v, "s3:DeleteObject") for k, v in rs.items() if under(v, "s3:DeleteObject")} == {
         "Spark": ["objects/silver/*", "shards/*", "tmp/*", "warehouse/*"]}
     assert under(rs["Ingest"], "s3:GetObject") == ["landing/*"]
+    assert {"objects/silver/*", "objects/thumbs/*", "outputs/*"} <= set(under(rs["Api"], "s3:GetObject"))      # mọi thứ API ký đường dẫn
     # Athena cần GetBucketLocation trên bucket kết quả
     assert [re.fullmatch(LAKE, r) is not None for r in actions_on(rs["Api"], "s3:GetBucketLocation")] == [True]
     # Glue: chỉ Spark ghi; API chỉ đọc gold

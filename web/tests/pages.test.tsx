@@ -1,22 +1,25 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import ImagePage from "@/app/image/page";
 import LivePage from "@/app/live/page";
 import SharedPage from "@/app/shared/page";
 import TimelinePage from "@/app/timeline/page";
 import { saveSession } from "@/lib/api";
 import { SessionProvider } from "@/lib/session";
 
-const ALL = ["ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE"];
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => location.pathname }));
+
+const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE"];
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-type Routes = Record<string, () => Response | Promise<Response>>;
+type Routes = Record<string, (init?: RequestInit) => Response | Promise<Response>>;
 
 function open(page: React.ReactElement, routes: Routes, permissions = ALL) {
   saveSession({ userId: "u", token: "t" });
-  const f = vi.fn((url: string) => {
+  const f = vi.fn((url: string, init?: RequestInit) => {
     const path = url.replace(/^\/api/, "");
     if (path === "/me") return Promise.resolve(reply({ id: "u", org_id: "o", permissions }));
     const hit = Object.keys(routes).find((k) => path.startsWith(k));
-    return Promise.resolve(hit ? routes[hit]() : reply({ detail: "not_found" }, 404));
+    return Promise.resolve(hit ? routes[hit](init) : reply({ detail: "not_found" }, 404));
   });
   vi.stubGlobal("fetch", f);
   render(<SessionProvider>{page}</SessionProvider>);
@@ -88,4 +91,94 @@ test("thiếu quyền thì không gọi API của trang", async () => {
   const f = open(<SharedPage />, {}, ["CASE_READ"]);
   expect(await screen.findByText(/không có quyền xem trang này/)).toBeTruthy();
   expect(f.mock.calls.every(([u]) => u === "/api/me")).toBe(true);
+});
+
+const image = { image_id: "i1", source: "shenzhen", device: "RetCam", eye: null, width: 640, height: 480, case_id: "c1", label: { rop_binary: null, rop_stage: null, aggressive_rop: null, plus_status: null, treated: true }, qc_flags: [], preview: "/files/a.png?sig=1" };
+const pred = { model_version: "m:1", pred: "rop", confidence: 0.9, probs: { ensemble: 0.9 }, threshold: 0.5, calibrated: false, flags: ["too_dark"], simulated: false };
+const cam = { url: "https://s3.invalid/cam.webp", model_version: "m:1", share: 0.4, peak: 1, empty: false };
+const openImage = (routes: Routes, over: Routes = {}) => {
+  history.replaceState(null, "", "/image/?id=i1");
+  return open(<ImagePage />, { ...routes, "/images/i1/similar": () => reply({ detail: "no_vector" }, 404), "/images/i1/lineage": () => reply({ detail: "no_prediction" }, 404), "/images/i1/prediction": () => reply(pred), "/images/i1": () => reply(image), ...over });
+};
+
+test("ảnh: nhãn chưa rõ không thành không ROP; một phần lỗi không làm mất cả trang", async () => {
+  openImage({});
+  expect(await screen.findByText("Chưa rõ, đã điều trị")).toBeTruthy();
+  expect(await screen.findByText("ảnh quá tối")).toBeTruthy();
+  expect(await screen.findByText(/chưa có vector đặc trưng/)).toBeTruthy();
+  expect(screen.getByAltText(/sau tiền xử lý/).getAttribute("src")).toBe("/api/files/a.png?sig=1");
+});
+
+const isPost = (o?: RequestInit) => o?.method === "POST";
+/** GET chỉ có kết quả sau khi job xong; POST chỉ trả mã job. */
+function camApi({ model = "m:1", steps = 1, hold }: { model?: string; steps?: number; hold?: Promise<void> } = {}) {
+  let polls = 0;
+  const routes: Routes = {
+    "/jobs/j1": async () => { await hold; return reply({ status: ++polls > steps ? "succeeded" : "running", error: null }); },
+    "/images/i1/gradcam": (o) => isPost(o) ? reply({ ready: false, job_id: "j1", model_version: model }, 202) : polls > steps ? reply({ ...cam, model_version: model }) : reply({ detail: "no_gradcam" }, 404),
+  };
+  return routes;
+}
+const camButton = async () => {
+  await waitFor(() => expect((screen.getByRole("button", { name: "Grad-CAM" }) as HTMLButtonElement).disabled).toBe(false));
+  return screen.getByRole("button", { name: "Grad-CAM" });
+};
+
+test("ảnh: Grad-CAM gửi một yêu cầu, chờ job xong rồi mới hiện", async () => {
+  const f = openImage(camApi());
+  const button = await camButton();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect((await screen.findByAltText(/bản đồ nhiệt/, {}, { timeout: 3000 })).getAttribute("src")).toBe(cam.url);
+  expect(f.mock.calls.filter(([, o]) => isPost(o))).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Ảnh" }));
+  expect(screen.queryByAltText(/bản đồ nhiệt/)).toBeNull();
+});
+
+test("ảnh: đổi mô hình giữa chừng thì không đặt bản đồ của mô hình mới cạnh dự đoán cũ", async () => {
+  openImage(camApi({ model: "m:2", steps: 0 }));
+  fireEvent.click(await camButton());
+  expect(await screen.findByText(/Mô hình đang dùng vừa được đổi/)).toBeTruthy();
+  expect(screen.queryByAltText(/bản đồ nhiệt/)).toBeNull();
+});
+
+test("ảnh: bấm lại Ảnh trong lúc chờ thì không bị kéo sang bản đồ", async () => {
+  let go!: () => void;
+  openImage(camApi({ steps: 0, hold: new Promise<void>((r) => { go = r; }) }));
+  fireEvent.click(await camButton());
+  await screen.findByRole("button", { name: "Đang tính…" });
+  fireEvent.click(screen.getByRole("button", { name: "Ảnh" }));
+  go();
+  const button = await camButton();                                    // tính xong
+  expect(screen.queryByAltText(/bản đồ nhiệt/)).toBeNull();
+  fireEvent.click(button);
+  expect(await screen.findByAltText(/bản đồ nhiệt/)).toBeTruthy();
+});
+
+test("ảnh: Grad-CAM hỏng thì nói lý do và giữ ảnh trên trang", async () => {
+  openImage({ "/jobs/j1": () => reply({ status: "failed", error: "1 ảnh lỗi", results: [{ image_id: "i1", error: "prediction_mismatch" }] }),
+    "/images/i1/gradcam": () => reply({ ready: false, job_id: "j1", model_version: "m:1" }) });
+  fireEvent.click(await camButton());
+  expect(await screen.findByText(/không khớp với dự đoán đã lưu/)).toBeTruthy();
+  expect(screen.getByAltText(/sau tiền xử lý/)).toBeTruthy();
+});
+
+test("ảnh: đường dẫn hết hạn thì xin lại một lần, vẫn hỏng thì báo", async () => {
+  let n = 0;
+  openImage({}, { "/images/i1": () => reply({ ...image, preview: `/files/a.png?sig=${++n}` }) });
+  fireEvent.error(await screen.findByAltText(/sau tiền xử lý/));
+  await waitFor(() => expect(screen.getByAltText(/sau tiền xử lý/).getAttribute("src")).toBe("/api/files/a.png?sig=2"));
+  fireEvent.error(screen.getByAltText(/sau tiền xử lý/));
+  expect(await screen.findByText(/Không tải được ảnh/)).toBeTruthy();
+  expect(n).toBe(2);
+});
+
+test("ảnh: nhãn plus chưa xác nhận và ảnh chưa có dự đoán vẫn có lưu ý", async () => {
+  openImage({}, { "/images/i1/prediction": () => reply({ detail: "no_prediction" }, 404),
+    "/images/i1": () => reply({ ...image, qc_flags: ["plus_mapping_unverified", "too_dark", "no_patient_id"], label: { ...image.label, plus_status: "plus", treated: null } }) });
+  expect(await screen.findByText(/Chưa rõ, plus/)).toBeTruthy();
+  expect(screen.getByText(/chưa được xác nhận/)).toBeTruthy();
+  expect(screen.getByText("ảnh quá tối")).toBeTruthy();
+  expect(await screen.findByText(/Chưa có dự đoán của mô hình đang dùng/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Grad-CAM" }) as HTMLButtonElement).disabled).toBe(true);
 });

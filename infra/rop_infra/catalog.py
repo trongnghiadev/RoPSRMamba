@@ -56,7 +56,7 @@ class CatalogStack(Stack):
         self.s3_write(r, ["outputs/"])
 
         r = self.role("Api", lam, "api", extra_ssm=["redis"])
-        self.s3_read(r, ["outputs/", "objects/bronze/", "objects/thumbs/", "warehouse/gold.db/"])
+        self.s3_read(r, ["outputs/", "objects/bronze/", "objects/silver/", "objects/thumbs/", "warehouse/gold.db/"])
         self.s3_write(r, ["landing/source=upload/"])
         self.s3_read(r, ["athena-results/"])
         self.s3_write(r, ["athena-results/"])

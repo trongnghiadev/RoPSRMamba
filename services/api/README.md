@@ -10,6 +10,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `POST /predict` | `RESULT_RERUN` | không cache; 1–20 ảnh, trả 202 và `job_id` |
 | `POST /images/{id}/gradcam` | `RESULT_VIEW` | không cache; 202 và `job_id`, hoặc 200 nếu đã có |
 | `GET /images/{id}/gradcam` | `RESULT_VIEW` | không cache; đường dẫn S3 tạm, hết hạn sau 5 phút |
+| `GET /images/{id}` | `IMAGE_VIEW`, `RESULT_VIEW` | không cache; đường dẫn tạm tới bản xem 512 px (`preview`, để trống khi không có kho tệp), không trả ảnh gốc |
 | `GET /images/{id}/prediction` | `RESULT_VIEW` | `pred:{org}:{image_id}:{model_version}`, 1 giờ; `model:active` 5 phút |
 | `GET /images/{id}/lineage` | `RESULT_VIEW` | `model:active` 5 phút; `?model_version=` để xem dự đoán của mô hình cũ |
 | `GET /images/{id}/similar` | `IMAGE_VIEW`, `RESULT_VIEW` | không cache; `?k=` 1–50 (mặc định 10), `?include_same_patient=true` |

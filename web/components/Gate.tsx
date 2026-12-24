@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { message } from "@/lib/api";
-import { allowed, PAGES } from "@/lib/pages";
+import { allowed, IMAGE_PAGE, PAGES } from "@/lib/pages";
 import { type Me, useSession } from "@/lib/session";
 
 /** Chỉ để giao diện nói rõ lý do; API mới là nơi chặn quyền. */
 export function Gate({ href, children }: { href: string; children: (me: Me) => React.ReactNode }) {
   const { me, ready, error } = useSession();
-  const page = PAGES.find((p) => p.href === href)!;
+  const page = [...PAGES, IMAGE_PAGE].find((p) => p.href === href)!;
   if (!ready) return <p className="muted">Đang tải…</p>;
   if (!me) return (
     <>

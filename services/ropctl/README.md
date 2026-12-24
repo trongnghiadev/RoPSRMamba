@@ -1,5 +1,7 @@
 # ropctl
 
+`local_api.py` là API trên máy có ảnh thật từ `data/raw` và Grad-CAM, để xem trang web (`web/README.md`); test của nó cần MongoDB. Phần còn lại là phát lại lượt khám.
+
 ## replay: phát lại lượt khám
 
 Đóng vai nhiều bệnh viện gửi ảnh lên cùng lúc (đề tài §6.15.1): tải ảnh theo lịch → ingest → `POST /predict` → suy luận → MongoDB, bộ đếm Redis, phát hiện drift.
