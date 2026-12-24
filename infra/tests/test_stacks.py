@@ -522,6 +522,14 @@ def test_inference_function(inference):
     assert esm["BatchSize"] == 5 and esm["ScalingConfig"]["MaximumConcurrency"] == 3
 
 
+def test_inference_drift_baseline():
+    _, t = inference_app(inferenceImage=DIGEST, driftBaseline="models/drift/baseline.json")
+    fn = next(iter(resources(t, "AWS::Lambda::Function").values()))["Properties"]
+    assert fn["Environment"]["Variables"]["DRIFT_BASELINE"] == "models/drift/baseline.json"
+    with pytest.raises(ValueError, match="driftBaseline"):
+        inference_app(inferenceImage=DIGEST, driftBaseline="work/e14/baseline.json")
+
+
 def test_inference_sweep_schedule(inference):
     r = next(iter(resources(inference[1], "AWS::Events::Rule").values()))["Properties"]
     assert r["ScheduleExpression"] == "rate(1 hour)" and r["State"] == "ENABLED"

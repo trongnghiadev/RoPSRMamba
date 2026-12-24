@@ -28,7 +28,7 @@ def build(app):
     ingest = IngestStack(app, "RopIngest", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic)
     ingest.add_stack_dependency(catalog)
     inference = InferenceStack(app, "RopInference", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic,
-                               image_digest=app.node.try_get_context("inferenceImage"))
+                               image_digest=app.node.try_get_context("inferenceImage"), drift_baseline=app.node.try_get_context("driftBaseline"))
     inference.add_stack_dependency(catalog)
     instance = app.node.try_get_context("sparkInstanceId")
     if instance:                                  # máy EC2 chạy Spark (tuần 8); chưa có thì không tạo state machine

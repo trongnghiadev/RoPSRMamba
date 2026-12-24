@@ -19,13 +19,13 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 `drift.py` đếm độ sáng, độ nét, độ phân giải của ảnh gốc vào histogram theo đơn vị trong Redis. Đủ 100 ảnh thì tính PSI so với ảnh huấn luyện của chính đơn vị đó; một đặc trưng vượt ngưỡng ở hai cửa sổ liền nhau thì báo. Trong lúc báo, dự đoán mới của đơn vị có cờ `drift`.
 
 - Cả bước đếm, đóng cửa sổ và tính PSI là một script Lua, nên các hàm chạy song song không đếm sót. Mỗi ảnh chỉ đếm một lần trong 7 ngày, kể cả khi tin giao lại hay chạy bằng mô hình khác.
-- Mốc và ngưỡng: `python3 -m experiments.e14_online_drift export` (sau `experiments.e14_by_date prepare`) ghi `work/e14/baseline.json`; chép vào bucket dưới `models/` (role của hàm đọc được chỗ này) rồi đặt `DRIFT_BASELINE` là key của tệp. Không đặt thì tắt. Hiện chỉ Ostrava và ROP-VL có mốc; Shenzhen, HVDROPDB và FARFUM không được theo dõi.
+- Mốc và ngưỡng: `python3 -m experiments.e14_online_drift export` (sau `experiments.e14_by_date prepare`) ghi `work/e14/baseline.json`; chép vào bucket dưới `models/` (role của hàm đọc được chỗ này) rồi đặt `DRIFT_BASELINE` là key của tệp (trên AWS: `driftBaseline` trong `infra/cdk.json`). Không đặt thì tắt. Hiện chỉ Ostrava và ROP-VL có mốc; Shenzhen, HVDROPDB và FARFUM không được theo dõi.
 - **Mốc phải đúng máy đang chụp.** Mốc Ostrava là RetCam 3 (kịch bản E14); ảnh từ hai máy kia của Ostrava sẽ bị báo. Mốc gộp cả ba máy thì ngược lại: luồng chỉ một máy bị báo ở mọi lần phát lại thử. Đơn vị đổi máy có chủ ý thì xuất mốc mới.
 - **Mốc ROP-VL là 300 ảnh huấn luyện gần nhất (9/2022–10/2023), chỉ theo dõi độ sáng và độ nét.** Đơn vị này đổi cách cắt ảnh trong năm 2014 và cỡ ảnh còn dao động tiếp, nên mốc trộn mọi năm hoặc có cỡ ảnh thì báo nhầm nhiều. Đổi lại, chỉ đổi cỡ ảnh mà độ sáng, độ nét không đổi thì không được báo; ảnh cũ hơn mốc nhiều (trước 2015, có khi cả 2019–2020) bị báo. Cách chụp đổi thì xuất lại mốc. Số đo ở `experiments/README.md`.
 - Chạy lại ảnh cũ sau 7 ngày bị tính như ảnh mới đến, và ảnh chạy trong lúc đang báo cũng mang cờ.
 - Redis lỗi, mốc hỏng hoặc đơn vị chưa có mốc thì dự đoán vẫn chạy, không có cờ. Không có cờ vì vậy không có nghĩa là không có drift.
 - Mỗi cửa sổ đóng xong lưu một dòng trong Redis (60 cửa sổ gần nhất, hết hạn sau 30 ngày không có ảnh), đọc qua `GET /orgs/{org}/drift` và trang Drift. Mốc mới thì lịch sử bắt đầu lại; trong lúc hai phiên bản hàm chạy xen nhau, trang có thể nhảy qua lại giữa hai mốc.
-- Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Có `ALERT_TOPIC_ARN` thì gửi thêm một thông báo SNS (đơn vị, đặc trưng, PSI, ngưỡng; không có mã ảnh hay thông tin bệnh nhân). Gửi lỗi thì chỉ ghi log và không gửi lại, nên trang Drift mới là nơi xem trạng thái đúng. `ropctl replay` không gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
+- Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Có `ALERT_TOPIC_ARN` thì gửi thêm một thông báo SNS (đơn vị, đặc trưng, PSI, ngưỡng; không có mã ảnh hay thông tin bệnh nhân). Gửi lỗi thì ghi log, và ảnh đến sau 5 phút sẽ gửi lại; đơn vị không gửi ảnh nữa thì thông báo đó không đi. Báo rồi hết trước khi gửi được thì không gửi gì. Có thể có thông báo trùng. Đổi mốc khi đang báo thì trạng thái bắt đầu lại, nên không có thông báo kết thúc. `ropctl replay` không gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
 - Chưa theo dõi độ tin cậy dự đoán. Tỉ lệ báo nhầm và độ trễ phát hiện: phần E14 trong `experiments/README.md`.
 
 ## Bộ đếm trực tiếp
@@ -88,7 +88,7 @@ Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất
 - ONNX Runtime mặc định gửi telemetry về Microsoft; image tắt bằng `ORT_DISABLE_TELEMETRY=1`.
 - Ảnh hỏng trả về `error`. Yêu cầu sai, lỗi S3 hoặc mô hình không khớp thì ném lỗi.
 
-Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`), chưa deploy. Chưa có: SNS, image trên ECR. Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`.
+Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`), chưa deploy. Chưa có image trên ECR. Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`.
 
 Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `DRIFT_BASELINE` nếu bật drift, `ALERT_TOPIC_ARN` nếu gửi thông báo drift; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
 

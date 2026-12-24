@@ -48,10 +48,13 @@ def notifier():
     arn = os.environ.get("ALERT_TOPIC_ARN")
     if not arn:
         return None
-    import boto3
-    from botocore.config import Config
-    sns = boto3.client("sns", config=Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 1}))
-    return lambda subject, text: sns.publish(TopicArn=arn, Subject=subject[:100], Message=text)
+
+    def publish(subject, text):                                    # tạo client ở đây: lỗi cấu hình AWS không được tắt theo dõi drift
+        import boto3
+        from botocore.config import Config
+        sns = boto3.client("sns", config=Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 1}))
+        sns.publish(TopicArn=arn, Subject=subject[:100], Message=text)
+    return publish
 
 
 def monitor(cache, read):
