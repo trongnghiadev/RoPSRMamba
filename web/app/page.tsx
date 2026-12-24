@@ -1,8 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { Loading, Notice, PageHead } from "@/components/Common";
 import { Problem } from "@/components/Gate";
+import { Card, Eye } from "@/components/Glass";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, devUsers, type DevUser } from "@/lib/api";
@@ -17,13 +19,33 @@ export default function Home() {
   if (!me) return <SignIn before={error} />;
   const open = PAGES.filter((p) => allowed(p.needs, me.permissions));
   return (
-    <>
-      <PageHead title={`Xin chào ${me.id}`} />
+    <Front title={`Xin chào ${me.id}`} about="Chọn việc bạn muốn làm. Mỗi tài khoản chỉ thấy những trang mình có quyền dùng.">
       {open.length === 0 && <Notice>Tài khoản này chưa có trang nào dùng được. Đăng xuất rồi chọn tài khoản khác.</Notice>}
-      <ul className="max-w-3xl divide-y">
-        {open.map((p) => <li key={p.href} className="py-4"><Link href={p.href} className="link font-semibold">{p.name}</Link><p className="mt-1">{p.about}</p></li>)}
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {open.map((p, i) => (
+          <li key={p.href}>
+            <Card turn={i} className="relative flex h-full flex-col gap-2 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+              <span className="mb-2 flex items-start justify-between"><span className="tile tile-cyan grid size-11 place-items-center rounded-full"><p.icon aria-hidden="true" className="size-5" /></span><ArrowRight aria-hidden="true" className="size-5 text-muted-foreground" /></span>
+              <h2 className="!text-base"><Link href={p.href} className="outline-none after:absolute after:inset-0 after:rounded-xl">{p.name}</Link></h2>
+              <p className="note">{p.about}</p>
+            </Card>
+          </li>
+        ))}
       </ul>
-    </>
+    </Front>
+  );
+}
+
+/** Bố cục của trang đầu: hình minh họa bên trái, việc cần làm bên phải. Màn hình nhỏ bỏ hình để tới việc cần làm ngay. */
+function Front({ title, about, children }: { title: string; about: string; children: React.ReactNode }) {
+  return (
+    <div className="grid items-start gap-x-10 xl:grid-cols-[36fr_64fr]">
+      <div>
+        <PageHead title={title} about={about} />
+        <div className="hidden flex-col items-center xl:flex"><Eye /><p className="note -mt-4">Hình minh họa</p></div>
+      </div>
+      <div className="min-w-0 space-y-4 xl:self-center">{children}</div>
+    </div>
   );
 }
 
@@ -43,9 +65,7 @@ function SignIn({ before }: { before: unknown }) {
     setBusy("");
   };
   return (
-    <>
-      <PageHead title="Chọn người dùng mô phỏng" about="Bản chạy trên máy không có mật khẩu. Mỗi tài khoản thấy những trang khác nhau theo quyền của mình." />
-      <div className="space-y-4">
+    <Front title="Chọn người dùng mô phỏng" about="Bản chạy trên máy không có mật khẩu. Mỗi tài khoản thấy những trang khác nhau theo quyền của mình.">
         {closed ? <Notice kind="error">API chưa mở đăng nhập giả lập. Chạy API với biến môi trường <code>DEV_LOGIN=1</code>.</Notice> : error ? <Problem error={error} /> : null}
         {!users && !error && <Loading className="h-72" />}
         {users?.length === 0 && <Notice>Database chưa có người dùng nào. Nạp dữ liệu mẫu rồi tải lại trang.</Notice>}
@@ -55,7 +75,7 @@ function SignIn({ before }: { before: unknown }) {
             <TableBody>
               {users.map((u) => (
                 <TableRow key={u.id}>
-                  <TableCell>{u.id}</TableCell>
+                  <TableCell className="font-medium">{u.id}</TableCell>
                   <TableCell>{u.roles.map((r) => ROLES[r] ?? r).join(", ") || "—"}</TableCell>
                   <TableCell>{PAGES.filter((p) => allowed(p.needs, u.permissions)).map((p) => p.name).join(", ") || "—"}</TableCell>
                   <TableCell className="text-right"><Button variant="secondary" size="sm" disabled={busy !== ""} onClick={() => enter(u.id)} aria-label={`Đăng nhập bằng ${u.id}`}>{busy === u.id ? "Đang vào…" : "Đăng nhập"}</Button></TableCell>
@@ -64,7 +84,6 @@ function SignIn({ before }: { before: unknown }) {
             </TableBody>
           </Table>
         )}
-      </div>
-    </>
+    </Front>
   );
 }

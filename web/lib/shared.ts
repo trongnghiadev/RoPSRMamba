@@ -1,4 +1,4 @@
-import { dec, int, pct } from "./format";
+import { dec, int, share } from "./format";
 
 export type Cell = Record<string, string | number | boolean> & { hidden: boolean; patients?: number; rop_rate?: number; rate_margin_95?: number };
 export type Table = {
@@ -27,5 +27,5 @@ export function shade(value: number | undefined, max: number): number {
 export function describe(c: Cell, margin: number): string {
   if (c.hidden) return "Ẩn vì số đã có nhiễu dưới ngưỡng";
   const n = `${int(c.patients!)} ± ${int(margin)} bệnh nhân`;
-  return c.rop_rate === undefined ? n : `${pct(c.rop_rate)} ± ${int(c.rate_margin_95! * 100)} điểm phần trăm có ROP, trong ${n}`;
+  return c.rop_rate === undefined ? n : `${share(c.rop_rate)} ± ${int(c.rate_margin_95! * 100)} điểm phần trăm có ROP, trong ${n}`;
 }

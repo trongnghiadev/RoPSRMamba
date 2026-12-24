@@ -10,15 +10,17 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground enabled:hover:bg-primary-hover enabled:active:bg-primary-active",
         secondary: "bg-secondary text-secondary-foreground enabled:hover:bg-accent enabled:hover:text-accent-foreground",
-        // nút bật tắt dùng aria-pressed: đang chọn thì có thêm viền đậm, không chỉ đổi màu
-        outline:
-          "border border-input bg-card enabled:hover:bg-accent enabled:hover:text-accent-foreground aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-secondary-foreground aria-pressed:ring-1 aria-pressed:ring-primary",
+        outline: "border border-input bg-card enabled:hover:bg-accent enabled:hover:text-accent-foreground",
+        // một lựa chọn trong nhóm viên thuốc: dùng cho thẻ (data-state) và nút bật tắt (aria-pressed)
+        segment:
+          "data-[state=active]:bg-nav data-[state=active]:text-nav-foreground data-[state=inactive]:hover:bg-card aria-pressed:bg-nav aria-pressed:text-nav-foreground aria-[pressed=false]:enabled:hover:bg-card",
         ghost: "hover:bg-accent hover:text-accent-foreground",
       },
       size: {
         default: "h-10 px-4",
         sm: "h-8 px-3",
         icon: "size-10",
+        segment: "h-9 px-4",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

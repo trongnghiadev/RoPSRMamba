@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/Common";
 import { Problem } from "@/components/Gate";
+import { Card } from "@/components/Glass";
 import { Button } from "@/components/ui/button";
 import { fileUrl, request } from "@/lib/api";
 import { pct } from "@/lib/format";
@@ -87,16 +88,18 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
   const hot = heat && cam;
   const uncut = image.qc_flags.includes("fov_not_found");
   return (
-    <figure className="max-w-[512px]">
-      <div className="aspect-square w-full overflow-hidden rounded-md bg-photo">
+    <Card flat className="mx-auto w-full max-w-[560px] !p-3 md:!p-4"><figure>
+      <div className="aspect-square w-full overflow-hidden rounded-lg bg-photo">
         {hot
           ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />
           : <Picture key="plain" url={image.preview} alt="Ảnh đáy mắt sau tiền xử lý" renew={async () => (await request<ImageInfo>(`/images/${id}`, { signal: alive.current.signal })).preview} />}
       </div>
       <figcaption className="mt-3 space-y-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cách xem ảnh">
-          <Button variant="outline" aria-pressed={!heat} onClick={plain}>Ảnh</Button>
-          <Button variant="outline" aria-pressed={heat} aria-disabled={busy} disabled={!model} aria-describedby={why ? "cam-why" : undefined} onClick={show}>{busy ? "Đang tính…" : "Grad-CAM"}</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="glass flex gap-1 rounded-full p-1" role="group" aria-label="Cách xem ảnh">
+          <Button variant="segment" size="segment" aria-pressed={!heat} onClick={plain}>Ảnh</Button>
+          <Button variant="segment" size="segment" aria-pressed={heat} aria-disabled={busy} disabled={!model} aria-describedby={why ? "cam-why" : undefined} onClick={show}>{busy ? "Đang tính…" : "Grad-CAM"}</Button>
+          </div>
           {why && <span id="cam-why" className="note">{why}</span>}
         </div>
         {error}
@@ -108,6 +111,6 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
               : image.preview ? `Ảnh đã ${uncut ? "" : "cắt theo vùng nhìn thấy, "}thu về 512 px và cân bằng sáng${model && !simulated ? ", đúng như ảnh đưa vào mô hình" : ""}.` : ""}
         </p>
       </figcaption>
-    </figure>
+    </figure></Card>
   );
 }

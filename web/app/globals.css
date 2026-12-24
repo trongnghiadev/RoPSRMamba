@@ -6,17 +6,18 @@
 
 @layer base {
   * { border-color: var(--color-border); }
-  html { color-scheme: light; }
+  html { color-scheme: light; scrollbar-color: var(--color-input) transparent; }
   body { background: radial-gradient(75rem 56rem at 50% 38%, var(--color-card), var(--color-background) 45%, var(--color-canvas-edge)) fixed; color: var(--color-foreground); overflow-wrap: break-word; }
-  h1 { font-size: 1.5rem; line-height: 1.3; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
+  h1 { font-size: 1.875rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
   h2 { font-size: 1.25rem; line-height: 1.4; font-weight: 600; }
   h3 { font-size: 1rem; line-height: 1.5; font-weight: 600; }
+  strong, b { font-weight: 600; }
   p { max-width: 70ch; }
   code { font-family: var(--font-sans); font-size: 0.95em; overflow-wrap: anywhere; }
   summary { cursor: pointer; width: fit-content; }
   :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
   button:not(:disabled) { cursor: pointer; }
-  @media (width >= 40rem) { h1 { font-size: 1.75rem; } }
+  @media (width >= 40rem) { h1 { font-size: 2.25rem; } }
 }
 
 @layer components {
@@ -26,6 +27,8 @@
 
   /* Kính mờ: trắng bán trong suốt trên nền nhạt nên chữ foreground và muted-foreground vẫn đủ tương phản. */
   .glass { background: color-mix(in srgb, var(--color-card) 65%, transparent); border: 1px solid color-mix(in srgb, var(--color-card) 80%, transparent); box-shadow: var(--shadow-glass); backdrop-filter: blur(20px); }
+  /* kính nằm trong kính chỉ là một lớp trắng hơn, không làm mờ và đổ bóng lần nữa */
+  .glass .glass { box-shadow: none; backdrop-filter: none; }
   .lift { transition: border-color .2s, box-shadow .2s; }
   .lift:hover { border-color: var(--color-card); box-shadow: var(--shadow-lift); }
   .tile { border: 1px solid color-mix(in srgb, var(--color-card) 45%, transparent); box-shadow: var(--shadow-glass); color: var(--color-foreground); }

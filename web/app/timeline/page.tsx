@@ -41,9 +41,8 @@ function Browse({ org, canOpen }: { org: string; canOpen: boolean }) {
 
   return (
     <>
-      <PageHead title="Dòng thời gian bệnh nhân" />
-      {patients && patients.length > 0 && (
-        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <PageHead title="Dòng thời gian bệnh nhân" about="Mọi lượt khám của một bệnh nhân: nhãn, dự đoán của mô hình và các mốc." side={patients && patients.length > 0 && (
+        <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex max-w-full min-w-0 flex-wrap items-center gap-2 text-sm font-medium">Bệnh nhân
             <NativeSelect value={picked ?? ""} onChange={(e) => setPicked(e.target.value)}>
               {picked && !patients.some((p) => p.case_id === picked) && <option value={picked}>Ca {picked}</option>}
@@ -52,7 +51,7 @@ function Browse({ org, canOpen }: { org: string; canOpen: boolean }) {
           </label>
           {patients.length === 100 && <span className="note">100 người có nhiều lượt khám nhất</span>}
         </div>
-      )}
+      )} />
       {patients?.length === 0 && !picked && <Notice>Đơn vị này không có bệnh nhân nào khám từ hai lượt trở lên, hoặc bộ dữ liệu không có mã bệnh nhân.</Notice>}
       {error ? <Problem error={error} /> : null}
       {!error && (!patients || (picked && !data)) && <Loading className="h-96" />}

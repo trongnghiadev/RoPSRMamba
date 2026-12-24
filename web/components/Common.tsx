@@ -3,12 +3,16 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function PageHead({ title, about, back }: { title: string; about?: React.ReactNode; back?: React.ReactNode }) {
+/** `side`: bộ chọn áp dụng cho cả trang, nằm bên phải tiêu đề. */
+export function PageHead({ title, about, back, side }: { title: string; about?: React.ReactNode; back?: React.ReactNode; side?: React.ReactNode }) {
   return (
-    <div className="mb-6">
-      {back && <div className="mb-2 text-sm">{back}</div>}
-      <h1>{title}</h1>
-      {about && <p className="mt-2 text-muted-foreground">{about}</p>}
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+      <div className="min-w-0">
+        {back && <div className="mb-1 text-sm">{back}</div>}
+        <h1>{title}</h1>
+        {about && <p className="note mt-1">{about}</p>}
+      </div>
+      {side}
     </div>
   );
 }
@@ -43,11 +47,5 @@ export function Loading({ className = "h-40", text = "Đang tải…" }: { class
   return <div role="status"><span className="sr-only">{text}</span><Skeleton className={className} /></div>;
 }
 
-export function Metric({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="note">{name}</dt>
-      <dd className="num mt-1 text-2xl leading-[1.3] font-semibold [&_small]:text-sm [&_small]:font-normal [&_small]:text-muted-foreground">{children}</dd>
-    </div>
-  );
-}
+/** Một điều đã biết và tên của nó. Đặt trong `dl`. */
+export const Fact = ({ name, children }: { name: string; children: React.ReactNode }) => <div className="min-w-0"><dt className="note mb-1">{name}</dt><dd>{children}</dd></div>;

@@ -7,6 +7,13 @@ export const pct = (x: number) => `${vi({ maximumFractionDigits: 0 }).format(x *
 /** Tỉ lệ khác 0 không được làm tròn thành 0%, và chưa đủ thì không thành 100%. */
 export const share = (x: number) => (x > 0 && x < 0.01 ? "< 1%" : x > 0.99 && x < 1 ? "> 99%" : pct(x));
 
+/** Điểm đứng cạnh ngưỡng: thêm chữ số khi làm tròn khiến hai số khác nhau trông như bằng nhau. */
+export function beside(x: number, limit?: number | null) {
+  let n = 0;
+  while (typeof limit === "number" && n < 4 && x !== limit && dec(x * 100, n) === dec(limit * 100, n)) n++;
+  return n ? `${dec(x * 100, n)}%` : share(x);
+}
+
 // API trả giờ UTC không kèm múi giờ; ngày khám chỉ có nghĩa ở mức ngày nên hiển thị đúng ngày đã ghi
 export function day(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split("-");

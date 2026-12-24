@@ -1,21 +1,24 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Notice, Origin, RopBadge } from "@/components/Common";
+import { Fact, Notice, Origin, RopBadge } from "@/components/Common";
+import { Card } from "@/components/Glass";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { day, dec, pct } from "@/lib/format";
+import { day, dec, share } from "@/lib/format";
 import { imageLabel, ropOf } from "@/lib/image";
+import { useWidth } from "@/lib/width";
 import { EVENTS, labelText, positions, ropScore, rowOf, ROWS, type Timeline, type Visit } from "@/lib/timeline";
 
-const W = 860, L = 190, R = 40, T = 44, STEP = 30, PRED = T + ROWS.length * STEP + 22, H = PRED + 64;
+const LEAST = 680, L = 190, R = 40, T = 44, STEP = 30, PRED = T + ROWS.length * STEP + 22, H = PRED + 64;
 
 const mark = (t: Timeline, v: Visit, i: number) => (t.axis === "pma" ? `${dec(v.pma_weeks!)} tuần` : t.axis === "exam_date" ? day(v.exam_date) : `Lượt ${i + 1}`);
-const score = (i: Visit["images"][number]) => { const p = ropScore(i); return p === null ? "—" : pct(p); };
+const score = (i: Visit["images"][number]) => { const p = ropScore(i); return p === null ? "—" : share(p); };
 const predicted = (v: Visit) => v.prediction ? `${v.prediction.rop ? "Có ROP" : "Không ROP"} (${v.prediction.images_rop}/${v.prediction.images} ảnh)` : "Chưa có dự đoán";
 const prediction = (v: Visit) => `${predicted(v)}${v.prediction?.simulated ? ", giả lập" : ""}`;
 
 export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?: boolean }) {
   const [on, setOn] = useState(0);
+  const [box, W] = useWidth(LEAST, LEAST);
   const xs = positions(t).map((p) => L + 16 + p * (W - L - R - 16));
   const y = (row: number) => T + (row + 0.5) * STEP;
   const index = (id: string) => t.visits.findIndex((v) => v.case_id === id);
@@ -34,50 +37,55 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
       {t.warnings.map((w) => (
         <Notice key={w.from_case_id} kind="warning">Dự đoán chuyển từ có ROP sang không ROP giữa lượt {index(w.from_case_id) + 1} và lượt {index(w.to_case_id) + 1} mà chưa ghi điều trị. Nên xem lại{w.simulated ? " (dự đoán giả lập)" : ""}; ROP nhẹ có thể tự thoái triển.</Notice>
       ))}
-      <figure className="glass rounded-lg p-4">
-        <div className="overflow-x-auto"><svg className="plot min-w-[680px]" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Nhãn và dự đoán của ${t.visits.length} lượt khám`}>
-          {ROWS.map((r, i) => <g key={r}><line x1={L} x2={W - R + 16} y1={y(i)} y2={y(i)} className="grid-line" /><text x={L - 12} y={y(i) + 4} textAnchor="end">{i < 5 ? `Giai đoạn ${r}` : r}</text></g>)}
-          <text x={L - 12} y={PRED + 4} textAnchor="end">Mô hình dự đoán</text>
-          <line x1={L} x2={W - R + 16} y1={PRED} y2={PRED} className="grid-line" />
-          <rect className="picked" x={xs[on] - 12} y={T} width={24} height={PRED - T + 16} />
-          {t.events.map((e, i) => {
-            const x = xs[index(e.case_id)], end = x > W * 0.7;
-            return <g key={e.type}><line className="event" x1={x} x2={x} y1={14 + i * 13} y2={PRED - 14} /><text className="ink" x={x + (end ? -5 : 5)} y={12 + i * 13} textAnchor={end ? "end" : "start"}>{EVENTS[e.type] ?? e.type}</text></g>;
-          })}
-          {t.visits.map((a, i) => {
-            const b = t.visits[i + 1], ra = rowOf(a);
-            return b && ra !== 7 && rowOf(b) !== 7 ? <line key={i} className="trend" x1={xs[i]} y1={y(ra)} x2={xs[i + 1]} y2={y(rowOf(b))} /> : null;
-          })}
-          {t.visits.map((a, i) => {
-            const p = a.prediction;
-            return (
-              <g key={a.case_id} role="button" tabIndex={0} aria-pressed={on === i} className={on === i ? "visit on" : "visit"}
-                aria-label={`Lượt ${i + 1}, ${mark(t, a, i)}: nhãn ${labelText(a)}; dự đoán ${prediction(a)}`}
-                onClick={() => setOn(i)}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOn(i); } }}>
-                <title>{`Lượt ${i + 1}: ${labelText(a)}`}</title>
-                <rect className="hit" x={xs[i] - 12} y={T} width={24} height={PRED - T + 16} fill="transparent" />
-                <circle cx={xs[i]} cy={y(rowOf(a))} r={6} className={rowOf(a) === 7 ? "mark unknown" : a.label.rop ? "mark" : "mark clear"} />
-                {p ? <rect x={xs[i] - 6} y={PRED - 6} width={12} height={12} rx={2} className={p.rop ? "mark" : "mark clear"} /> : <text x={xs[i]} y={PRED + 4} textAnchor="middle">–</text>}
-              </g>
-            );
-          })}
-          {shown.map((i) => <text key={i} x={xs[i]} y={PRED + 34} textAnchor="middle">{mark(t, t.visits[i], i)}</text>)}
-        </svg></div>
-        <figcaption className="note mt-3 flex flex-wrap gap-x-5 gap-y-1">
-          <Key round>Nhãn có ROP</Key><Key round kind="clear">Nhãn không ROP</Key><Key round kind="unknown">Nhãn chưa rõ</Key>
-          <Key>Dự đoán có ROP</Key><Key kind="clear">Dự đoán không ROP</Key>
-        </figcaption>
-      </figure>
+      <div className="grid gap-5 xl:grid-cols-[72fr_28fr] xl:gap-4">
+        <Card flat><figure>
+          <div role="region" aria-label="Hình nhãn và dự đoán theo lượt khám" tabIndex={0} ref={box} className="overflow-x-auto"><svg className="plot min-w-[680px]" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Nhãn và dự đoán của ${t.visits.length} lượt khám`}>
+            {ROWS.map((r, i) => <g key={r}><line x1={L} x2={W - R + 16} y1={y(i)} y2={y(i)} className="grid-line" /><text x={L - 12} y={y(i) + 4} textAnchor="end">{i < 5 ? `Giai đoạn ${r}` : r}</text></g>)}
+            <text x={L - 12} y={PRED + 4} textAnchor="end">Mô hình dự đoán</text>
+            <line x1={L} x2={W - R + 16} y1={PRED} y2={PRED} className="grid-line" />
+            <rect className="picked" x={xs[on] - 12} y={T} width={24} height={PRED - T + 16} />
+            {t.events.map((e, i) => {
+              const x = xs[index(e.case_id)], end = x > W * 0.7;
+              return <g key={e.type}><line className="event" x1={x} x2={x} y1={14 + i * 13} y2={PRED - 14} /><text className="ink" x={x + (end ? -5 : 5)} y={12 + i * 13} textAnchor={end ? "end" : "start"}>{EVENTS[e.type] ?? e.type}</text></g>;
+            })}
+            {t.visits.map((a, i) => {
+              const b = t.visits[i + 1], ra = rowOf(a);
+              return b && ra !== 7 && rowOf(b) !== 7 ? <line key={i} className="trend" x1={xs[i]} y1={y(ra)} x2={xs[i + 1]} y2={y(rowOf(b))} /> : null;
+            })}
+            {t.visits.map((a, i) => {
+              const p = a.prediction;
+              return (
+                <g key={a.case_id} role="button" tabIndex={0} aria-pressed={on === i} className={on === i ? "visit on" : "visit"}
+                  aria-label={`Lượt ${i + 1}, ${mark(t, a, i)}: nhãn ${labelText(a)}; dự đoán ${prediction(a)}`}
+                  onClick={() => setOn(i)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOn(i); } }}>
+                  <title>{`Lượt ${i + 1}: ${labelText(a)}`}</title>
+                  <rect className="hit" x={xs[i] - 12} y={T} width={24} height={PRED - T + 16} fill="transparent" />
+                  <circle cx={xs[i]} cy={y(rowOf(a))} r={6} className={rowOf(a) === 7 ? "mark unknown" : a.label.rop ? "mark" : "mark clear"} />
+                  {p ? <rect x={xs[i] - 6} y={PRED - 6} width={12} height={12} rx={2} className={p.rop ? "mark" : "mark clear"} /> : <text x={xs[i]} y={PRED + 4} textAnchor="middle">–</text>}
+                </g>
+              );
+            })}
+            {shown.map((i) => <text key={i} x={xs[i]} y={PRED + 34} textAnchor="middle">{mark(t, t.visits[i], i)}</text>)}
+          </svg></div>
+          <figcaption className="note mt-3 flex flex-wrap gap-x-5 gap-y-1">
+            <Key round>Nhãn có ROP</Key><Key round kind="clear">Nhãn không ROP</Key><Key round kind="unknown">Nhãn chưa rõ</Key>
+            <Key>Dự đoán có ROP</Key><Key kind="clear">Dự đoán không ROP</Key>
+          </figcaption>
+        </figure></Card>
+        {v && (
+          <Card flat turn={1} aria-labelledby="visit">
+            <h2 id="visit">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
+            <p className="sr-only" aria-live="polite">Đang xem lượt {on + 1}. Nhãn: {labelText(v)}. Dự đoán: {prediction(v)}.</p>
+            <dl className="mt-3 grid gap-x-10 gap-y-4 sm:max-xl:grid-cols-3">
+              <Fact name="Nhãn của bộ dữ liệu"><RopBadge value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</RopBadge></Fact>
+              <Fact name="Mô hình dự đoán"><div className="flex flex-wrap items-center gap-2">{v.prediction ? <RopBadge value={v.prediction.rop}>{predicted(v)}</RopBadge> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</div></Fact>
+              <Fact name="Máy chụp">{v.device ?? "Không ghi"}</Fact>
+            </dl>
+          </Card>
+        )}
+      </div>
       {v && (
-        <section className="space-y-3 pt-2">
-          <h2>Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
-          <p className="sr-only" aria-live="polite">Đang xem lượt {on + 1}. Nhãn: {labelText(v)}. Dự đoán: {prediction(v)}.</p>
-          <dl className="flex flex-wrap gap-x-10 gap-y-3">
-            <div><dt className="note mb-1">Nhãn của bộ dữ liệu</dt><dd><RopBadge value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</RopBadge></dd></div>
-            <div><dt className="note mb-1">Mô hình dự đoán</dt><dd className="flex flex-wrap items-center gap-2">{v.prediction ? <RopBadge value={v.prediction.rop}>{predicted(v)}</RopBadge> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</dd></div>
-            <div><dt className="note mb-1">Máy chụp</dt><dd>{v.device ?? "Không ghi"}</dd></div>
-          </dl>
           <Table label={`Ảnh của lượt ${on + 1}`}>
             <TableHeader><tr><TableHead>Ảnh</TableHead><TableHead>Mắt</TableHead><TableHead>Nhãn</TableHead><TableHead>Dự đoán</TableHead><TableHead num>Điểm có ROP (chưa hiệu chỉnh{v.prediction?.simulated ? ", giả lập" : ""})</TableHead><TableHead>Lưu ý</TableHead></tr></TableHeader>
             <TableBody>{v.images.map((m) => (
@@ -91,7 +99,6 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
               </TableRow>
             ))}</TableBody>
           </Table>
-        </section>
       )}
       <details>
         <summary className="link text-sm">Mọi lượt khám dạng bảng</summary>
