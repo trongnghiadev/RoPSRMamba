@@ -21,7 +21,7 @@ Dữ liệu mẫu cho kho vận hành MongoDB của đề tài (`DE_TAI_HE_THONG
 | `predictions` | 10.750 | Giả lập | Xác suất của 4 mô hình + ensemble, Grad-CAM key, `drift_score`, `ood_flag` |
 | `models` | 2 | Giả lập | `0.0.9-sim` (retired), `0.1.0-sim` (active) |
 | `sync_state` | 5 | — | Watermark `null` (chưa đồng bộ sang lakehouse) |
-| `privacy_ledger` | 2 | Giả lập | Ngân sách ε theo người dùng và tháng (đề tài §6.15.3): `epsilon_budget` 2,0; tháng 11 dùng 0,7, tháng 12 dùng 1,0; mỗi truy vấn ghi mẫu, ε, các đơn vị được tính |
+| `privacy_ledger` | 2 | Giả lập | Ngân sách ε theo người dùng và tháng (đề tài §6.15.3): `epsilon_budget` 2,0; tháng 11 dùng 0,7, tháng 12 dùng 1,0 (lịch sử giả lập, ε của `cases_by_month` khi đó là 0,2; API nay dùng 0,5); mỗi truy vấn ghi mẫu, ε, các đơn vị được tính |
 | `image_vectors` | 10.958 | Giả lập | Một vector float32 512 chiều mỗi ảnh (BSON vector, subtype 9) cho tìm ca tương tự (§6.15.4). `backbone_version: sim-random-0`: ngẫu nhiên, ảnh cùng `dup_group` có vector gần nhau; thay bằng embedding thật ở tuần 9 |
 
 Tổng khoảng 58 MB JSON (riêng `image_vectors` 34 MB), nhỏ hơn nhiều so với giới hạn 512 MB của Atlas M0.
