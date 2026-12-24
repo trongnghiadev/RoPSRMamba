@@ -1,4 +1,4 @@
-import { against, shares, status } from "@/lib/drift";
+import { against, headline, times, shares, status } from "@/lib/drift";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, loadSession, message, request, saveSession } from "@/lib/api";
 import { day, ticks } from "@/lib/format";
@@ -126,6 +126,9 @@ test("drift: chỉ nói không có cảnh báo khi cửa sổ mới nhất đo �
   expect(d(0.1, [], 8 * 86400)).toMatchObject({ kind: "neutral", text: expect.stringMatching(/^8 ngày qua không có ảnh nào được so/) });
   expect(d(0.1, ["brightness"], 8 * 86400)).toMatchObject({ kind: "warning", text: expect.stringMatching(/8 ngày qua/) });
   expect(status({ watched: true, window: 100, consecutive: 2, images: 3, since: 0, last: 0, closed: 1, alert: [], features: {}, windows: [] }, 60).text).toMatch(/Không còn lịch sử/);
+  expect(headline("Đang báo về cỡ ảnh: ảnh mới khác.")).toEqual(["Đang báo về cỡ ảnh", "Ảnh mới khác."]);
+  expect(headline("Không có cảnh báo, xong lúc 14:05 25/12/2026.")).toEqual(["Không có cảnh báo, xong lúc 14:05 25/12/2026", ""]);
+  expect([times(0.5, 0.5), times(0.6, 0.5), times(1.7, 0.5), times(13.29, 0.2)]).toEqual(["không vượt ngưỡng", "vượt ngưỡng", "gấp 3,4 lần ngưỡng", "gấp 66 lần ngưỡng"]);
   expect(against(0.503, 0.5)).toEqual(["0,503", "0,5"]);
   expect(against(1.234, 0.5)).toEqual(["1,23", "0,5"]);
 });

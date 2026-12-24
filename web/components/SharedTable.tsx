@@ -11,7 +11,7 @@ const SHAPE: Record<string, [string, string]> = { rop_rate_by_ga_bw: ["ga_weeks"
 export function SharedTable({ table: t, title, note }: { table: Table; title: string; note?: string | null }) {
   const hidden = t.cells.filter((c) => c.hidden).length;
   return (
-    <Card flat turn={3} className="space-y-4">
+    <Card flat className="space-y-4">
       <h2 className="flex flex-wrap items-center gap-3">{title}{t.year ? `, ${t.year}` : ""} <Origin of="noisy" /></h2>
       {note && <Notice kind="warning">{note}</Notice>}
       <p className="note" aria-live="polite">

@@ -14,6 +14,9 @@ export function beside(x: number, limit?: number | null) {
   return n ? `${dec(x * 100, n)}%` : share(x);
 }
 
+/** Ngưỡng viết đủ chữ số, để không trông nhỏ hơn hay lớn hơn điểm đứng cạnh nó. */
+export const bar = (limit: number) => `${dec(limit * 100, 4)}%`;
+
 // API trả giờ UTC không kèm múi giờ; ngày khám chỉ có nghĩa ở mức ngày nên hiển thị đúng ngày đã ghi
 export function day(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split("-");

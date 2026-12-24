@@ -61,7 +61,7 @@ Mỗi ô đi từ màu 1 tới màu 2. Chữ trên bốn ô sáng luôn là `for
 
 | Tên | Mã | Dùng cho |
 |---|---|---|
-| `cyan-1` | `#38bdf8` | số vận hành bình thường, cung tròn, biểu tượng ở trang đầu |
+| `cyan-1` | `#38bdf8` | số vận hành bình thường, cung tròn, thanh ngang của `Meter` |
 | `cyan-2` | `#2dd4bf` | cuối dải xanh |
 | `coral-1` | `#fb7185` | lỗi và cảnh báo drift; không bao giờ là kết quả ROP |
 | `coral-2` | `#f97316` | cuối dải san hô, điểm sáng khi có cảnh báo |
@@ -117,7 +117,7 @@ Bốn màu `cam-*` phải giống `COLORS` trong `services/inference/gradcam.py`
 
 ### Tương phản đo được
 
-Chữ cần từ 4,5 lần, hình và viền cần từ 3 lần. Số dưới đây làm tròn xuống. Ngoại lệ: phần đầy của cung tròn và thanh tỉ lệ so với rãnh chỉ khoảng 1,5 tới 1,7 lần ở dải xanh, nên giá trị luôn được ghi bằng chữ ngay cạnh.
+Chữ cần từ 4,5 lần, hình và viền cần từ 3 lần. Số dưới đây làm tròn xuống. Ngoại lệ: phần đầy của cung tròn và thanh tỉ lệ so với rãnh chỉ khoảng 1,5 tới 2,1 lần ở dải xanh, nên giá trị luôn được ghi bằng chữ ngay cạnh.
 
 | Chữ hoặc hình | Trên nền | Tỉ lệ |
 |---|---|---|
@@ -151,12 +151,14 @@ Font Inter, ba độ đậm 400, 500, 600, đóng gói trong bản build. Không
 |---|---|---|---|
 | Tên trang (`h1`) | 1,875rem; từ 640px là 2,25rem | 500 | `PageHead`; trang trực tiếp đặt `h1` thẳng vào lưới |
 | Con số chính của trang | 3,75rem | 500 | `text-6xl font-medium tracking-tight` |
-| Số trong cung tròn | 2,5rem | 500 | `Dial` |
-| Số trong ô | 1,75rem; độ trễ 1,5rem vì dài hơn | 500 | `Tile`, `Metric` |
+| Số trong cung tròn, số dư ε | 2,5rem | 500 | `Dial`; trang thống kê chung |
+| Câu trả lời của trang (`h2`) | 1,75rem | 500 | trạng thái drift, lượt khám đang chọn, thẻ đầu ở trang đầu |
+| Số trong ô | 1,75rem; độ trễ 1,5rem vì dài hơn | 500 | `Tile` |
 | Số trong nút khoảng xem | 1,125rem | 500 | trang trực tiếp |
 | Tiêu đề khối lớn (`h2`) | 1,25rem | 600 | `h2` thường |
 | Tiêu đề thẻ nhỏ (`h2`) | 1rem | 600 | `CardTitle` |
-| Tên ô số (`h3`, `dt`) | 0,875rem | 500 | `Tile`, `Metric` |
+| Tên ô số (`h3`) | 0,875rem | 500 | `Tile` |
+| Thanh điều hướng | 0,9375rem; từ 1280px tới 1439px là 0,875rem và bỏ biểu tượng | 500 | `Shell` |
 | Chữ thường | 1rem | 400 | mặc định, mỗi dòng tối đa 70 ký tự |
 | Chữ phụ, bảng, nút | 0,875rem | 400 tới 600 | `.note`, `Table`, `Button` |
 | Nhãn kết quả ROP, chữ phụ của bảng nhiệt | 0,8125rem | 400 tới 500 | `RopBadge` |
@@ -202,14 +204,18 @@ Góc của khối bên trong luôn nhỏ hơn góc của khối bọc ngoài. N�
 | `.tile .tile-sky` | dải xanh nhạt | chi phí |
 | `.tile-wave` | dải đá xám ngả ấm, chữ trắng | thẻ sóng ở trang trực tiếp |
 | `.part-cyan`, `.part-coral`, `.part-lavender` | dải ngang | phần đã đầy của thanh tỉ lệ |
+| `.spend` | sọc chéo đậm trên trắng | phần ngân sách sắp bị trừ, khi xem trước |
 
-Ô chuyển sắc dành cho số cần thấy từ xa ở trang trực tiếp. Các trang khác dùng kính; nhiều nhất là vòng tròn xanh nhỏ quanh biểu tượng.
+Ô chuyển sắc dành cho số cần thấy từ xa ở trang trực tiếp. Các trang khác dùng kính. Riêng khối trạng thái của trang drift đổi nền `warning-soft` khi đang có cảnh báo.
 
 ## 6. Bố cục
 
 - Khung trang rộng tối đa 1504px, như nhau ở mọi trang để thanh điều hướng không nhảy khi chuyển trang.
 - Từ trên xuống: thanh điều hướng, tên trang, nội dung, dòng cuối trang. Dòng cuối luôn là "Dữ liệu công khai đã khử định danh, người dùng mô phỏng. Không dùng để chẩn đoán."
-- Từ 1280px, trang hai cột chia 28% và 72%. Drift và thống kê chung để cột hẹp bên trái cho cung tròn và số tóm tắt. Dòng thời gian để cột hẹp bên phải cho lượt đang chọn. Trang trực tiếp và trang ảnh có ba cột, phần chính ở giữa.
+- Câu trả lời đứng trước, bằng chứng đứng ngay cạnh, cách tính đứng cuối trang.
+- Khối không chia đều. Mỗi trang có một khối trội hơn hẳn: rộng hơn, hoặc chữ to hơn. Tránh hàng ba thẻ giống nhau.
+- Tỉ lệ cột từ 1280px: drift 42 và 58, thống kê chung 38 và 62, chọn ảnh để tải 28 và 72, dòng thời gian 30 và 70 ở hàng dưới hình, trang đầu 36 và 64. Trang ảnh chia đôi từ 768px, ảnh chiếm 55; từ 1280px ảnh chiếm 45 vì đã đủ lớn. Trang trực tiếp có ba cột, phần chính ở giữa.
+- Thứ tự trong mã trùng thứ tự nhìn thấy, không đảo bằng CSS.
 - Trang trực tiếp vừa một màn hình 1440 × 900. Trang khác được cuộn dọc. Không trang nào cuộn ngang; bảng và biểu đồ rộng thì cuộn trong khung của mình.
 
 | Mốc | Chiều rộng | Thay đổi |
@@ -227,10 +233,10 @@ Trên màn hình nhỏ, trạng thái đứng đầu, đoạn giải thích dài
 
 | Tên | Dùng cho | Ghi chú |
 |---|---|---|
-| `Card` | mọi thẻ | `kind`: `glass` (mặc định) hoặc `tile tile-…`. `turn`: thứ tự hiện ra. `flat`: khối lớn chứa bảng, biểu đồ, biểu mẫu; lề rộng hơn và không nổi lên khi trỏ vào |
+| `Card` | mọi thẻ | `kind`: `glass` (mặc định), `tile tile-…`, hoặc `bg-warning-soft` cho trạng thái drift đang báo. `turn`: thứ tự hiện ra. `flat`: khối lớn chứa bảng, biểu đồ, biểu mẫu; lề rộng hơn và không nổi lên khi trỏ vào |
 | `CardTitle` | tiêu đề thẻ nhỏ | là `h2` cỡ 1rem |
-| `Metric` | một con số có tên | nằm trong `dl`; phần phụ đặt trong `<small>` |
 | `Dial` | một giá trị trên thang có hai đầu rõ ràng | `mark` vẽ vạch ngưỡng. `label` đọc đủ giá trị, thang và ngưỡng. Ở nhịp dự đoán, đầu thang là số tròn trên phút cao nhất nên có thể đổi |
+| `Meter` | một phần của tổng, vẽ thành thanh ngang | cửa sổ đang gom, ngân sách ε. `spend` vẽ sọc phần sắp mất đi |
 | `Num` | số cập nhật liên tục | chạy từ số cũ tới số mới trong 0,6 giây |
 | `Eye` | hình minh họa | trang nào dùng cũng ghi "Hình minh họa" bên dưới |
 
@@ -279,7 +285,7 @@ Trên màn hình cảm ứng, nút, ô chọn và ô nhập cao ít nhất 44px.
 
 Mỗi trang là một viên thuốc cao 44px gồm biểu tượng và tên. Trang hiện tại nền `nav`, chữ trắng, có `aria-current`. Chỉ hiện trang tài khoản có quyền; API mới là nơi chặn quyền. Tên, biểu tượng, mô tả và quyền của từng trang khai báo một lần ở `lib/pages.ts`.
 
-Biểu tượng lấy từ Lucide, 16px trong nút và thanh điều hướng, 20px ở trang đầu và nút mở menu. Biểu tượng đứng một mình phải có `aria-label`; đứng cạnh chữ thì `aria-hidden`.
+Biểu tượng lấy từ Lucide, 16px trong nút và thanh điều hướng, 20px ở nút mở menu và chuỗi truy vết, 24px ở trang đầu, riêng thẻ đầu 32px. Từ 1280px tới 1439px thanh điều hướng chỉ còn chữ để vừa một hàng. Biểu tượng đứng một mình phải có `aria-label`; đứng cạnh chữ thì `aria-hidden`.
 
 ## 8. Biểu đồ
 
@@ -287,7 +293,9 @@ Không dùng thư viện biểu đồ. Biểu đồ có trục vẽ bằng SVG v
 
 | Câu hỏi | Hình | Ở đâu |
 |---|---|---|
-| Đã được bao nhiêu trên tổng? | cung tròn | nhịp dự đoán, cửa sổ đang gom, ngân sách ε, điểm có ROP |
+| Đang ở đâu trên thang? | cung tròn | nhịp dự đoán, điểm có ROP |
+| Đã được bao nhiêu trên tổng? | thanh ngang | cửa sổ đang gom, ngân sách ε |
+| Vượt ngưỡng bao nhiêu lần, khi mỗi thứ có ngưỡng riêng? | thanh ngang chung một vạch ngưỡng | so ba đặc trưng của drift |
 | Thay đổi thế nào theo thời gian? | đường | PSI theo cửa sổ, ảnh theo phút |
 | Hai phân bố khác nhau ra sao? | cột ngang và vạch so sánh | drift |
 | Hai chiều cùng lúc? | bảng nhiệt | thống kê chung |
@@ -340,8 +348,14 @@ Trong dòng thời gian, hình tròn là nhãn của bộ dữ liệu, hình vu�
 | Trỏ vào thẻ nhỏ | lên 2px trong 0,2 giây, bóng đậm hơn |
 | Số đổi | 0,6 giây, chỉ giữa hai số thật |
 | Cung tròn, thanh tỉ lệ | 0,5 tới 0,7 giây |
+| Đường PSI, đường nối các lượt khám | được vẽ ra một lần khi mở: đường PSI 0,9 giây, mỗi đoạn nối 0,35 giây và lần lượt |
+| Đổi cửa sổ, đổi lượt khám | vệt chọn trượt sang chỗ mới trong 0,35 giây, thanh phân bố đổi độ dài trong 0,5 giây |
+| Xem trước phần ε bị trừ | sọc hiện trong 0,3 giây khi trỏ hoặc chuyển tiêu điểm vào một bảng |
+| Đổi giữa ảnh và Grad-CAM | ảnh mới hiện dần trong 0,3 giây |
 | Điểm sáng, vệt quét | lặp để trang trí; chỉ ở trang trực tiếp và có nút tạm dừng |
 | Vòng xoay "Đang xử lý", "Đang chạy" | lặp tới khi xong; báo việc đang chạy nên không có nút tạm dừng |
+
+Vật chuyển động phải là thứ vừa đổi, để người xem thấy thao tác của mình tác động vào đâu.
 
 Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển hay phóng to, chuyển động lặp dừng, số nhảy thẳng tới giá trị mới. Chuyển động lặp để trang trí nào cũng phải có nút tạm dừng.
 
@@ -350,7 +364,7 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 - Tiếng Việt, câu ngắn, xưng "bạn". Nút là động từ: "Chọn ảnh", "Xem bảng (trừ 0,5 ε)". Nút tốn ngân sách ghi giá ngay trên nút.
 - Báo lỗi nói chuyện gì xảy ra và làm gì tiếp. Mã lỗi lạ, chưa có câu riêng, chỉ nằm trong ngoặc sau câu tiếng Việt để tra cứu. Không đổ lỗi cho người dùng.
 - Thuật ngữ giữ nguyên: ROP, drift, PSI, Grad-CAM, p50, p95, ε. Trang dùng nhiều thuật ngữ (drift, thống kê chung, trực tiếp) có câu giải thích ngay trên trang.
-- Số theo kiểu Việt Nam qua `lib/format.ts`: `int` "1.234", `dec` "0,5", `pct` "28%", `share` cho tỉ lệ ("< 1%", "> 99%"), `beside` cho điểm đứng cạnh ngưỡng, `day` và `date` "25/12/2026", `clock` "14:05".
+- Số theo kiểu Việt Nam qua `lib/format.ts`: `int` "1.234", `dec` "0,5", `pct` "28%", `share` cho tỉ lệ ("< 1%", "> 99%"), `beside` cho điểm đứng cạnh ngưỡng, `bar` cho chính ngưỡng đó (viết đủ chữ số), `day` và `date` "25/12/2026", `clock` "14:05".
 - Không có số thì ghi "—" hoặc "Không ghi". Ô bị ẩn vì riêng tư ghi "ẩn". Ước tính thì ghi "khoảng" hoặc "ước tính".
 - Đơn vị đi cùng số: "3,1 giây", "512 px", "± 2 điểm %".
 
@@ -367,13 +381,13 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 
 | Trang | Bố cục từ 1280px |
 |---|---|
-| Trang đầu `/` | trái: lời chào và con mắt; phải: lưới thẻ, mỗi thẻ một trang, cả thẻ bấm được. Khi chưa đăng nhập, bên phải là bảng tài khoản mô phỏng |
+| Trang đầu `/` | trái: lời chào và con mắt; phải: thẻ đầu chiếm cả hàng và chữ to, các thẻ sau nhỏ hơn, cả thẻ bấm được. Khi chưa đăng nhập, bên phải là bảng tài khoản mô phỏng |
 | Tải ảnh `/upload/` | hai khối chồng nhau: chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi) và ảnh đã tải |
 | Phát lại trực tiếp `/live/` | ba cột: nhịp và tỉ lệ; con mắt, số chính và ba ô; vận hành và thẻ sóng |
-| Drift `/drift/` | trạng thái ở trên cùng; trái: cửa sổ đang gom và số tóm tắt; phải: mỗi đặc trưng một khối gồm biểu đồ và bảng phân bố |
-| Dòng thời gian `/timeline/` | bộ chọn bệnh nhân cạnh tên trang; trái: hình các lượt; phải: lượt đang chọn; dưới: bảng ảnh của lượt đó |
-| Chi tiết ảnh `/image/` | ba cột: điểm và nhãn; ảnh; truy vết. Dưới cùng là dải tám ảnh tương tự |
-| Thống kê chung `/shared/` | trái: ngân sách ε; phải: ba thẻ chọn bảng rồi tới bảng kết quả |
+| Drift `/drift/` | hàng đầu: trạng thái viết to bên trái, PSI so với ngưỡng của mọi đặc trưng bên phải. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |
+| Dòng thời gian `/timeline/` | bộ chọn bệnh nhân cạnh tên trang; hình các lượt chiếm cả hàng; dưới: lượt đang chọn bên trái, ảnh của lượt đó bên phải, hai nút để sang lượt trước và lượt sau |
+| Chi tiết ảnh `/image/` | trái: ảnh, đứng yên khi cuộn; phải: dự đoán, thông tin ảnh, chuỗi truy vết với điều còn thiếu nằm đúng ở mắt xích của nó, mã băm thu gọn. Dưới cùng là dải tám ảnh tương tự |
+| Thống kê chung `/shared/` | trái: ngân sách ε; phải: danh sách bảng. Bảng kết quả chiếm cả hàng bên dưới |
 
 ## 15. Thêm một trang mới
 

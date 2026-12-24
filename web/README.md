@@ -52,7 +52,7 @@ npm --prefix web run dev
 
 **[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) mô tả đầy đủ màu, chữ, khoảng cách, component, biểu đồ, trạng thái và mẫu từng trang.** Đọc trước khi thêm hay sửa giao diện. Vài điều hay cần nhất:
 
-- Phong cách kính mờ trên nền sáng, dùng chung `Card`, `Dial`, `Metric` ở `components/Glass.tsx`. Chữ trên các ô sáng luôn là màu `foreground`, vì chữ trắng không đủ tương phản; chỉ thẻ sóng tối màu dùng chữ trắng.
+- Phong cách kính mờ trên nền sáng, dùng chung `Card`, `Dial`, `Meter` ở `components/Glass.tsx`. Chữ trên các ô sáng luôn là màu `foreground`, vì chữ trắng không đủ tương phản; chỉ thẻ sóng tối màu dùng chữ trắng.
 - Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
 - Tailwind và shadcn/ui. Component gốc ở `components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.

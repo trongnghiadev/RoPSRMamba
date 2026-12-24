@@ -285,7 +285,7 @@ test("drift: Redis lỗi thì báo, không nói là không lệch", async () => 
 
 test("drift: chưa đủ ảnh thì nói rõ, không vẽ biểu đồ trống", async () => {
   open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 0, windows: [] })) });
-  expect(await screen.findByText(/mới có 37 trên 100 ảnh/)).toBeTruthy();
+  expect(await screen.findByText(/^Mới có 37 trên 100 ảnh/)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });
 
@@ -365,4 +365,88 @@ test("drift: nói rõ đặc trưng nào không được theo dõi, và không n
   open(<DriftPage />, { "/orgs/o/drift": watching(["brightness", "blur_lapvar", "resolution"]) });
   await screen.findByRole("combobox");
   expect(screen.queryByText(/^Không theo dõi/)).toBeNull();
+});
+
+test("drift: đặc trưng đang báo đứng đầu, rồi tới đặc trưng vượt ngưỡng; thiếu số đo thì không ghi là dưới ngưỡng", async () => {
+  const names = ["brightness", "blur_lapvar", "resolution"], w = win(0.1);
+  open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 1, alert: ["resolution"], features: Object.fromEntries(names.map((f) => [f, feature])),
+    windows: [{ ...w, psi: { brightness: null, blur_lapvar: 1.7, resolution: 5 }, alert: ["resolution"], counts: Object.fromEntries(names.map((f) => [f, [40, 30, 30]])) }] })) });
+  await screen.findByRole("heading", { name: "Đang có cảnh báo drift về cỡ ảnh" });
+  expect(screen.getAllByRole("heading", { level: 2 }).slice(2).map((h) => h.textContent)).toEqual(["Cỡ ảnh", "Độ nét", "Độ sáng"]);
+  const row = (n: string) => screen.getByRole("link", { name: n }).closest("li")!.textContent;
+  expect(row("Cỡ ảnh")).toMatch(/gấp 10 lần ngưỡng.*đang báo/);
+  expect(row("Độ nét")).toMatch(/gấp 3,4 lần ngưỡng \(PSI 1,7, ngưỡng 0,5\)$/);
+  expect(row("Độ sáng")).toMatch(/không đủ số đo$/);
+  expect(screen.getByText(/Nên kiểm tra máy chụp và cách chụp/)).toBeTruthy();
+  expect(screen.getByText(/trang này không đo dự đoán sai bao nhiêu/)).toBeTruthy();
+  for (const a of screen.getAllByRole("link", { name: /^(Cỡ ảnh|Độ nét|Độ sáng)$/ })) expect(document.querySelector(a.getAttribute("href")!)).toBeTruthy();
+});
+
+test("ảnh: điều còn thiếu nằm đúng mắt xích, mã lạ nêu ở đầu, mắt xích đủ thì không bị đánh dấu thiếu", async () => {
+  const lineage = { complete: false, problems: ["data_version_not_found", "ma_la"], prediction: { id: "p", created_at: null }, model: { id: "m:1" }, data_version: null, image: { sha256: "ab", source: "s", ingested_at: null, in_training_set: false } };
+  openImage({ "/images/i1/lineage": () => reply(lineage) }, { "/images/i1/lineage": () => reply(lineage) });
+  const step = async (n: RegExp) => (await screen.findByRole("heading", { level: 3, name: n })).closest("li")!.textContent;
+  expect(await step(/^Dữ liệu huấn luyện: thiếu/)).toMatch(/Không có bản ghi của phiên bản dữ liệu/);
+  expect(await step(/^Mô hình: đủ/)).toMatch(/m:1/);
+  expect(await step(/^Ảnh gốc/)).toMatch(/Ảnh này không nằm trong tập huấn luyện/);
+  expect(screen.getByText(/Chuỗi truy vết còn thiếu hoặc không khớp ở dữ liệu huấn luyện\./).textContent).toMatch(/ma_la/);
+});
+
+test("timeline: nút lượt trước và lượt sau đổi lượt, dừng ở hai đầu", async () => {
+  open(<TimelinePage />, { "/orgs/o/patients": () => reply([{ case_id: "a", visits: 2, ga_weeks: 27 }]), "/cases/a/": () => reply({ ...timeline(visit("a", "Máy A")), visits: [visit("a", "Máy A"), visit("b", "Máy B")] }) });
+  const go = (n: string) => screen.findByRole("button", { name: n }), stuck = async (n: string) => (await go(n)).getAttribute("aria-disabled");
+  expect(await stuck("Xem lượt trước")).toBe("true");
+  fireEvent.click(await go("Xem lượt trước"));
+  expect(screen.getByText("Máy A")).toBeTruthy();
+  fireEvent.click(await go("Xem lượt sau"));
+  expect(screen.getByText("Máy B")).toBeTruthy();
+  expect(await stuck("Xem lượt sau")).toBe("true");
+  fireEvent.click(await go("Xem lượt sau"));
+  expect(screen.getByText("Máy B")).toBeTruthy();
+});
+
+test("shared: trỏ vào bảng thì xem trước phần ε bị trừ; không đủ thì nói rõ; rời ra thì hết", async () => {
+  const t = (id: string, epsilon: number) => ({ id, title: id, epsilon, needs_year: false, note: null });
+  open(<SharedPage />, { "/stats/shared": () => reply({ epsilon_remaining: 0.5, epsilon_budget: 2, templates: [t("nhỏ", 0.3), t("lớn", 0.8)] }) });
+  const row = (await screen.findByRole("heading", { name: "nhỏ" })).closest("li")!, spend = () => (document.querySelector(".spend") as HTMLElement).style.width;
+  expect(spend()).toBe("0%");
+  fireEvent.pointerEnter(row);
+  expect(screen.getByText(/^Còn 0,2 ε sau bảng này/)).toBeTruthy();
+  expect(spend()).toBe("15%");
+  fireEvent.pointerLeave(row);
+  expect(spend()).toBe("0%");
+  const [, big] = screen.getAllByRole("button", { name: /Xem bảng/ });
+  fireEvent.focus(big);
+  expect(document.getElementById(big.getAttribute("aria-describedby")!)!.textContent).toMatch(/^Không đủ ε/);
+  expect(spend()).toBe("0%");
+  fireEvent.pointerEnter(row);
+  fireEvent.pointerLeave(row);          // chuột đi qua hàng khác không xóa phần xem trước của hàng đang có tiêu điểm
+  expect(screen.getByText(/^Không đủ ε cho bảng này/)).toBeTruthy();
+});
+
+test("drift: so với ngưỡng luôn là cửa sổ mới nhất, kể cả khi đang xem phân bố của cửa sổ cũ", async () => {
+  open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 12, windows: [win(0.9), win(0.2)] })) });
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "11" } });
+  const card = screen.getByRole("heading", { name: "Đặc trưng nào lệch ở cửa sổ 12" }).closest("section")!;
+  expect(card.textContent).toMatch(/không vượt ngưỡng \(PSI 0,2, ngưỡng 0,5\)/);
+});
+
+test("ảnh: điểm và ngưỡng lẻ không làm câu so sánh tự mâu thuẫn", async () => {
+  for (const [ensemble, want] of [[0.422, "42,2%Điểm dưới ngưỡng 42,37%."], [0.4237, "42%Điểm từ ngưỡng 42,37% trở lên."], [0.9, "90%Điểm từ ngưỡng 42,37% trở lên."]] as const) {
+    openImage({}, { "/images/i1/prediction": () => reply({ ...pred, probs: { ensemble }, threshold: 0.4237 }) });
+    const said = await screen.findByText(/^Điểm (dưới|từ) ngưỡng/);
+    expect(screen.getByText("điểm có ROP").previousElementSibling!.textContent! + said.textContent).toContain(want);
+    expect(screen.getByText("Chưa hiệu chỉnh")).toBeTruthy();
+    cleanup();
+  }
+});
+
+test.each([["simulated_prediction", "Dự đoán"], ["input_checksum_unknown", "Dự đoán"], ["model_not_found", "Mô hình"], ["model_file_mismatch", "Mô hình"], ["preprocess_version_mismatch", "Mô hình"], ["training_code_unknown", "Mô hình"],
+  ["data_version_mismatch", "Dữ liệu huấn luyện"], ["data_version_not_found", "Dữ liệu huấn luyện"], ["training_preprocess_mismatch", "Dữ liệu huấn luyện"], ["data_checksum_unknown", "Dữ liệu huấn luyện"], ["data_code_unknown", "Dữ liệu huấn luyện"]])("truy vết: %s nằm ở mắt xích %s", async (code, name) => {
+  const lineage = { complete: false, problems: [code], prediction: { id: "p" }, model: null, data_version: null, image: { sha256: "ab", source: "s", ingested_at: null, in_training_set: null } };
+  openImage({}, { "/images/i1/lineage": () => reply(lineage) });
+  expect(await screen.findByRole("heading", { level: 3, name: `${name}: thiếu hoặc không khớp` })).toBeTruthy();
+  expect(screen.getAllByRole("heading", { level: 3, name: /: đủ$/ })).toHaveLength(3);
+  expect(screen.getByText(/Không xác định được ảnh có trong tập huấn luyện/)).toBeTruthy();
+  expect(screen.queryByText(code)).toBeNull();
 });

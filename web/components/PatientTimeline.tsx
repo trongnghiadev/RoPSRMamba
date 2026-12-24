@@ -1,15 +1,17 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Fact, Notice, Origin, RopBadge } from "@/components/Common";
 import { Card } from "@/components/Glass";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { day, dec, share } from "@/lib/format";
 import { imageLabel, ropOf } from "@/lib/image";
 import { useWidth } from "@/lib/width";
 import { EVENTS, labelText, positions, ropScore, rowOf, ROWS, type Timeline, type Visit } from "@/lib/timeline";
 
-const LEAST = 680, L = 190, R = 40, T = 44, STEP = 30, PRED = T + ROWS.length * STEP + 22, H = PRED + 64;
+const LEAST = 680, L = 190, R = 40, T = 44, STEP = 28, PRED = T + ROWS.length * STEP + 22, H = PRED + 64;
 
 const mark = (t: Timeline, v: Visit, i: number) => (t.axis === "pma" ? `${dec(v.pma_weeks!)} tuần` : t.axis === "exam_date" ? day(v.exam_date) : `Lượt ${i + 1}`);
 const score = (i: Visit["images"][number]) => { const p = ropScore(i); return p === null ? "—" : share(p); };
@@ -29,28 +31,22 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
   const simulated = t.visits.some((x) => x.prediction?.simulated);
   return (
     <div className="space-y-4">
-      <p className="note">
-        {t.axis === "pma" ? "Trục ngang là tuổi thai hiệu chỉnh (PMA)." : t.axis === "exam_date" ? "Trục ngang là ngày khám." : "Ngày khám của bộ dữ liệu này là giả lập, nên hình chỉ giữ thứ tự các lượt."}
-        {" "}{t.model_version ? `Dự đoán của mô hình ${t.model_version}${simulated ? ", là dự đoán giả lập" : ""}.` : "Chưa có mô hình đang dùng."}
-        {!t.eye_known && " Bộ dữ liệu không ghi mắt trái hay phải, nên mốc và cảnh báo so cả lượt khám."}
-      </p>
       {t.warnings.map((w) => (
         <Notice key={w.from_case_id} kind="warning">Dự đoán chuyển từ có ROP sang không ROP giữa lượt {index(w.from_case_id) + 1} và lượt {index(w.to_case_id) + 1} mà chưa ghi điều trị. Nên xem lại{w.simulated ? " (dự đoán giả lập)" : ""}; ROP nhẹ có thể tự thoái triển.</Notice>
       ))}
-      <div className="grid gap-5 xl:grid-cols-[72fr_28fr] xl:gap-4">
-        <Card flat><figure>
+      <Card flat><figure>
           <div role="region" aria-label="Hình nhãn và dự đoán theo lượt khám" tabIndex={0} ref={box} className="overflow-x-auto"><svg className="plot min-w-[680px]" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Nhãn và dự đoán của ${t.visits.length} lượt khám`}>
             {ROWS.map((r, i) => <g key={r}><line x1={L} x2={W - R + 16} y1={y(i)} y2={y(i)} className="grid-line" /><text x={L - 12} y={y(i) + 4} textAnchor="end">{i < 5 ? `Giai đoạn ${r}` : r}</text></g>)}
             <text x={L - 12} y={PRED + 4} textAnchor="end">Mô hình dự đoán</text>
             <line x1={L} x2={W - R + 16} y1={PRED} y2={PRED} className="grid-line" />
-            <rect className="picked" x={xs[on] - 12} y={T} width={24} height={PRED - T + 16} />
+            <rect key={W} className="picked" style={{ transform: `translateX(${xs[on] - 12}px)` }} x={0} y={T} width={24} height={PRED - T + 16} />
             {t.events.map((e, i) => {
               const x = xs[index(e.case_id)], end = x > W * 0.7;
               return <g key={e.type}><line className="event" x1={x} x2={x} y1={14 + i * 13} y2={PRED - 14} /><text className="ink" x={x + (end ? -5 : 5)} y={12 + i * 13} textAnchor={end ? "end" : "start"}>{EVENTS[e.type] ?? e.type}</text></g>;
             })}
             {t.visits.map((a, i) => {
               const b = t.visits[i + 1], ra = rowOf(a);
-              return b && ra !== 7 && rowOf(b) !== 7 ? <line key={i} className="trend" x1={xs[i]} y1={y(ra)} x2={xs[i + 1]} y2={y(rowOf(b))} /> : null;
+              return b && ra !== 7 && rowOf(b) !== 7 ? <line key={i} className="trend draw" pathLength={1} style={{ animationDuration: ".35s", animationDelay: `${Math.min(i * 0.12, 0.12 + (i / t.visits.length) * 1.2)}s` }} x1={xs[i]} y1={y(ra)} x2={xs[i + 1]} y2={y(rowOf(b))} /> : null;
             })}
             {t.visits.map((a, i) => {
               const p = a.prediction;
@@ -68,24 +64,35 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
             })}
             {shown.map((i) => <text key={i} x={xs[i]} y={PRED + 34} textAnchor="middle">{mark(t, t.visits[i], i)}</text>)}
           </svg></div>
-          <figcaption className="note mt-3 flex flex-wrap gap-x-5 gap-y-1">
+          <figcaption className="mt-3 space-y-2">
+          <div className="note flex flex-wrap gap-x-5 gap-y-1">
             <Key round>Nhãn có ROP</Key><Key round kind="clear">Nhãn không ROP</Key><Key round kind="unknown">Nhãn chưa rõ</Key>
             <Key>Dự đoán có ROP</Key><Key kind="clear">Dự đoán không ROP</Key>
+          </div>
+          <p className="note">
+            {t.axis === "pma" ? "Trục ngang là tuổi thai hiệu chỉnh (PMA)." : t.axis === "exam_date" ? "Trục ngang là ngày khám." : "Ngày khám của bộ dữ liệu này là giả lập, nên hình chỉ giữ thứ tự các lượt."}
+            {" "}{t.model_version ? `Dự đoán của mô hình ${t.model_version}${simulated ? ", là dự đoán giả lập" : ""}.` : "Chưa có mô hình đang dùng."}
+            {!t.eye_known && " Bộ dữ liệu không ghi mắt trái hay phải, nên mốc và cảnh báo so cả lượt khám."}
+          </p>
           </figcaption>
-        </figure></Card>
-        {v && (
+      </figure></Card>
+      {v && (
+        <div className="grid items-start gap-5 *:min-w-0 xl:grid-cols-[30fr_70fr] xl:gap-4">
           <Card flat turn={1} aria-labelledby="visit">
-            <h2 id="visit">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 id="visit" className="!text-[1.75rem] !leading-tight !font-medium tracking-tight">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
+              <div className="flex shrink-0 gap-2">
+                <Button variant="outline" size="icon" className="aria-disabled:cursor-default aria-disabled:opacity-60" aria-label="Xem lượt trước" aria-disabled={on === 0} onClick={() => setOn(Math.max(0, on - 1))}><ChevronLeft aria-hidden="true" /></Button>
+                <Button variant="outline" size="icon" className="aria-disabled:cursor-default aria-disabled:opacity-60" aria-label="Xem lượt sau" aria-disabled={on === t.visits.length - 1} onClick={() => setOn(Math.min(t.visits.length - 1, on + 1))}><ChevronRight aria-hidden="true" /></Button>
+              </div>
+            </div>
             <p className="sr-only" aria-live="polite">Đang xem lượt {on + 1}. Nhãn: {labelText(v)}. Dự đoán: {prediction(v)}.</p>
-            <dl className="mt-3 grid gap-x-10 gap-y-4 sm:max-xl:grid-cols-3">
+            <dl className="mt-4 grid gap-x-10 gap-y-4 sm:max-xl:grid-cols-3">
               <Fact name="Nhãn của bộ dữ liệu"><RopBadge value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</RopBadge></Fact>
               <Fact name="Mô hình dự đoán"><div className="flex flex-wrap items-center gap-2">{v.prediction ? <RopBadge value={v.prediction.rop}>{predicted(v)}</RopBadge> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</div></Fact>
               <Fact name="Máy chụp">{v.device ?? "Không ghi"}</Fact>
             </dl>
           </Card>
-        )}
-      </div>
-      {v && (
           <Table label={`Ảnh của lượt ${on + 1}`}>
             <TableHeader><tr><TableHead>Ảnh</TableHead><TableHead>Mắt</TableHead><TableHead>Nhãn</TableHead><TableHead>Dự đoán</TableHead><TableHead num>Điểm có ROP (chưa hiệu chỉnh{v.prediction?.simulated ? ", giả lập" : ""})</TableHead><TableHead>Lưu ý</TableHead></tr></TableHeader>
             <TableBody>{v.images.map((m) => (
@@ -99,6 +106,7 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
               </TableRow>
             ))}</TableBody>
           </Table>
+        </div>
       )}
       <details>
         <summary className="link text-sm">Mọi lượt khám dạng bảng</summary>
