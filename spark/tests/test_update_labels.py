@@ -45,7 +45,7 @@ def test_apply_filters_by_old_value_and_touches_only_labels():
             return type("R", (), {"modified_count": len(ops) - 1})      # một document đã đổi trong lúc chạy
     im, now = Images(), datetime(2026, 1, 1, tzinfo=timezone.utc)
     assert apply(im, plan({"a": NEW, "b": NEW}, {"a": OLD, "b": OLD}), lambda: now, batch=2) == 1
-    assert im.ops[0]._filter == {"_id": "a", "labels.raw": {"DG": 9}, "labels.unified": U_OLD, "exclude_reason": None, "qc.flags": []}
+    assert im.ops[0]._filter == {"_id": "a", "labels.raw": {"DG": 9}, "labels.unified": U_OLD, "exclude_reason": None, "qc.flags": [], "status": None}
     assert im.ops[0]._doc == {"$set": {"labels.unified": U_NEW, "updated_at": now}}
 
 
@@ -92,3 +92,11 @@ def test_reason_for_dg13_is_the_same_everywhere():
     for p in ("tools/build_seed.py", "spark/repair/rules.py", "spark/queries/check_answers.py", "experiments/e19_local.py"):
         with open(os.path.join(root, p), encoding="utf-8") as f:
             assert '"held_out_toxoplasma_DG13"' in f.read(), p
+    for p in ("spark/repair/rules.yaml", "spark/repair/rules.py", "spark/jobs/j11_health.py", "tools/license_cards.py"):
+        with open(os.path.join(root, p), encoding="utf-8") as f:
+            assert "R03_toxoplasma_dg13" in f.read(), p
+
+
+def test_a_status_change_stops_the_run():
+    with pytest.raises(SystemExit):
+        plan({"a": {**NEW, "status": "excluded"}}, {"a": {**OLD, "status": "ingested"}})

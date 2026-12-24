@@ -15,13 +15,14 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED = os.path.join(ROOT, "seed", "rop_ops", "images.ndjson")
+DATASETS = os.path.join(ROOT, "seed", "rop_ops", "datasets.ndjson")
 FIELDS = ("labels.raw", "labels.unified", "exclude_reason", "qc.flags")
 
 
 def pick(doc):
-    """{đường dẫn: giá trị} của các trường được phép đổi."""
+    """{đường dẫn: giá trị} của các trường được phép đổi, kèm `status` để so (không ghi)."""
     out = {}
-    for path in FIELDS:
+    for path in (*FIELDS, "status"):
         v = doc
         for k in path.split("."):
             v = (v or {}).get(k)
@@ -40,6 +41,9 @@ def plan(new, old):
     missing = set(new) - set(old)
     if missing:
         raise SystemExit(f"{len(missing)} ảnh của seed không có trên MongoDB: nạp seed trước")
+    moved = [i for i in new if new[i]["status"] != old[i]["status"]]
+    if moved:
+        raise SystemExit(f"{len(moved)} ảnh có `status` khác seed: loại hay nhận lại ảnh phải làm riêng, script này không đổi `status`")
     return sorted(((i, old[i], new[i]) for i in new if new[i] != old[i]), key=lambda x: x[0])
 
 
@@ -67,14 +71,27 @@ def apply(images, changes, clock, batch=500):
     return done
 
 
+def sync_datasets(datasets, now, dry_run, path=DATASETS):
+    """Mô tả bảng mã nhãn (`label_scheme`) ở danh mục nguồn; các trường khác giữ nguyên."""
+    with open(path, encoding="utf-8") as f:
+        docs = [json.loads(line) for line in f]
+    for d in docs:
+        q = {"_id": d["_id"], "label_scheme": {"$ne": d["label_scheme"]}}
+        if datasets.count_documents(q):
+            print(f"  datasets {d['_id']}: label_scheme -> {d['label_scheme']}")
+            if not dry_run:
+                datasets.update_one(q, {"$set": {"label_scheme": d["label_scheme"], "updated_at": now}})
+
+
 def main():
     from pymongo import MongoClient
     with MongoClient(os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")) as cl:
         images = cl[os.environ.get("MONGO_DB", "rop_ops")].images
-        old = {d["_id"]: pick(d) for d in images.find({}, dict.fromkeys(FIELDS, 1))}
+        old = {d["_id"]: pick(d) for d in images.find({}, dict.fromkeys((*FIELDS, "status"), 1))}
         changes = plan(read_seed(), old)
         for (field, o, n), count in sorted(changed_fields(changes).items(), key=str):
             print(f"  {field}: {o} -> {n}: {count} ảnh")
+        sync_datasets(cl[os.environ.get("MONGO_DB", "rop_ops")].datasets, datetime.now(timezone.utc), "--dry-run" in sys.argv)
         if "--dry-run" in sys.argv:
             print(f"chạy thử: {len(changes)} ảnh sẽ đổi")
             return

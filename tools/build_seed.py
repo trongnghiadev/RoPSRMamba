@@ -45,7 +45,7 @@ def nn(v):
 DATASETS = {
  "ostrava": dict(title="Retinal Image Dataset of Infants and ROP (RIDIRP)", version="kaggle-v4", license="CC0-1.0 (mô tả ghi: chỉ dùng phi thương mại)",
                  license_short="CC0/NC", url="https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop",
-                 label_scheme="DG 0–12 (+13 không định nghĩa), plus form 0/2", ingest_folder="images_stack_without_captions"),
+                 label_scheme="DG 0–12 (+13 Toxoplasma, chỉ ghi trong bài gốc), plus form 0/2", ingest_folder="images_stack_without_captions"),
  "shenzhen": dict(title="Shenzhen ROP fundus dataset", version="figshare-25514449-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
                   url="https://doi.org/10.6084/m9.figshare.25514449", label_scheme="Normal, Stage1–3, laser scars"),
  "farfum": dict(title="FARFUM-RoP", version="figshare-c6721269-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
