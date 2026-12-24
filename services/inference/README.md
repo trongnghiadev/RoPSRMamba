@@ -9,7 +9,7 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 - **Giao trùng không sao:** `predictions` upsert theo (`image_id`, `model_version`), đã có dự đoán của đúng tệp mô hình thì dùng lại. `jobs.results` có mỗi ảnh một phần tử; tiến độ và trạng thái tính lại từ đó trong cùng một lệnh. Lỗi đến muộn không ghi đè kết quả đã có.
 - **Lỗi dữ liệu** (ảnh hỏng, ảnh cách ly, mô hình không phục vụ được) ghi vào job, không thử lại. Job có ảnh lỗi thì `failed`, dự đoán của các ảnh khác vẫn dùng được.
 - **Lỗi hệ thống** trả tin lại cho hàng đợi. Lần giao thứ ba ghi thêm `internal_error` vào job, tin vẫn vào DLQ; chạy lại từ DLQ thì job được sửa. Nếu lần cuối hàm bị giết vì hết giờ thì không kịp ghi, job đứng ở `running` hoặc `queued`. API chết giữa lúc tạo job và gửi hàng đợi cũng để lại job `queued`.
-- **Quét job kẹt:** gọi hàm với `{"task": "sweep"}` (theo lịch, chưa có trong CDK). Job không đổi quá 60 phút thì các ảnh chưa có kết quả được ghi `timed_out` (hoặc lý do cụ thể hơn, như `image_not_available`); ảnh đã có dự đoán vẫn tính là xong. Mỗi lần tối đa 100 job, bỏ qua job giả lập. Tin đến muộn vẫn sửa được job. 60 phút phải dài hơn ba lần visibility timeout của hàng đợi; hàng đợi ùn lâu hơn thế thì job còn sống bị báo `failed` cho tới khi tin được xử lý.
+- **Quét job kẹt:** gọi hàm với `{"task": "sweep"}` (mỗi giờ, lịch ở stack `RopInference`). Job không đổi quá 60 phút thì các ảnh chưa có kết quả được ghi `timed_out` (hoặc lý do cụ thể hơn, như `image_not_available`); ảnh đã có dự đoán vẫn tính là xong. Mỗi lần tối đa 30 job, bỏ qua job giả lập. Tin đến muộn vẫn sửa được job. 60 phút phải dài hơn ba lần visibility timeout của hàng đợi; hàng đợi ùn lâu hơn thế thì job còn sống bị báo `failed` cho tới khi tin được xử lý.
 - **Chỉ mô hình đơn đã đăng ký.** `probs.ensemble` là xác suất đem phục vụ, với mô hình đơn thì bằng xác suất của nó. Ngưỡng 0,5 và `calibrated: false` là tạm, chốt sau khi đo test.
 - **Truy ngược:** mỗi dự đoán giữ `onnx_sha256`, `data_version`, `preprocess_version`, `silver_sha256`.
 - `low_confidence` hiện chỉ dựa trên cờ chất lượng ảnh (`too_dark`, `fov_not_found`), chưa có drift.
@@ -50,7 +50,7 @@ Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất
 - ONNX Runtime mặc định gửi telemetry về Microsoft; image tắt bằng `ORT_DISABLE_TELEMETRY=1`.
 - Ảnh hỏng trả về `error`. Yêu cầu sai, lỗi S3 hoặc mô hình không khớp thì ném lỗi.
 
-Chưa có: SNS, đẩy image lên ECR, stack CDK (hàng đợi với `maxReceiveCount` 3 và `ReportBatchItemFailures`). Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`, role API cần `sqs:SendMessage`.
+Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`), chưa deploy. Chưa có: SNS, image trên ECR. Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`.
 
 Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
 

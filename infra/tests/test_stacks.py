@@ -455,3 +455,105 @@ def test_pipeline_logs_and_tracing(pipeline):
 def test_pipeline_nag_clean(pipeline):
     app, *_ = pipeline
     app.synth()
+
+
+# ---------- RopInference ----------
+
+DIGEST = "sha256:" + "a" * 64
+
+
+def inference_app(**ctx):
+    app, *_ = synth(**ctx)
+    return app, Template.from_stack(app.node.find_child("RopInference"))
+
+
+@pytest.fixture(scope="module")
+def inference():
+    return inference_app(inferenceImage=DIGEST)
+
+
+def test_inference_first_deploy_has_no_function():
+    """Lần deploy đầu chưa có image trong ECR: chỉ có kho và hàng đợi."""
+    _, t = inference_app(inferenceImage=None)          # cdk.json có thể đã ghi digest
+    assert len(resources(t, "AWS::ECR::Repository")) == 1 and len(resources(t, "AWS::SQS::Queue")) == 2
+    for kind in ("AWS::Lambda::Function", "AWS::Lambda::EventSourceMapping", "AWS::Events::Rule"):
+        assert resources(t, kind) == {}
+
+
+@pytest.mark.parametrize("bad", ["latest", "0.1", "sha256:abc", DIGEST.upper()])
+def test_inference_image_must_be_a_digest(bad):
+    with pytest.raises(ValueError, match="inferenceImage"):
+        inference_app(inferenceImage=bad)
+
+
+def test_inference_queue_matches_the_worker(inference):
+    from services.inference import worker
+    qs = {v["Properties"]["QueueName"]: v["Properties"] for v in resources(inference[1], "AWS::SQS::Queue").values()}
+    main, dlq = qs["rop-inference"], qs["rop-inference-dlq"]
+    fn = next(iter(resources(inference[1], "AWS::Lambda::Function").values()))["Properties"]
+    assert main["RedrivePolicy"]["maxReceiveCount"] == worker.MAX_RECEIVE
+    assert main["VisibilityTimeout"] >= 6 * fn["Timeout"]
+    # job chỉ bị coi là kẹt sau khi hết mọi lần giao
+    assert worker.MAX_RECEIVE * main["VisibilityTimeout"] < worker.STALE.total_seconds()
+    assert main["SqsManagedSseEnabled"] and dlq["SqsManagedSseEnabled"] and dlq["MessageRetentionPeriod"] == 14 * 24 * 3600
+    denies = [s for v in resources(inference[1], "AWS::SQS::QueuePolicy").values()
+              for s in v["Properties"]["PolicyDocument"]["Statement"]]
+    assert len(denies) == 2 and all(s["Effect"] == "Deny" and s["Condition"]["Bool"]["aws:SecureTransport"] == "false" for s in denies)
+
+
+def test_inference_function(inference):
+    fns = list(resources(inference[1], "AWS::Lambda::Function").values())
+    assert len(fns) == 1
+    fn = fns[0]["Properties"]
+    assert fn["PackageType"] == "Image" and flat(fn["Code"]["ImageUri"]).endswith("@" + DIGEST)
+    assert fn["Timeout"] == 120 and fn["Architectures"] == ["x86_64"]
+    cfg = next(iter(resources(inference[1], "AWS::Lambda::EventInvokeConfig").values()))["Properties"]
+    assert (cfg["MaximumRetryAttempts"], cfg["MaximumEventAgeInSeconds"]) == (1, 1800)
+    assert fn["MemorySize"] == 3008 and "rop-inference" in flat(fn["Role"])
+    env = fn["Environment"]["Variables"]
+    assert set(env) == {"BUCKET", "MONGO_URI_PARAM", "MONGO_DB", "REDIS_URL_PARAM"}
+    src = "".join(open(f"../services/inference/{f}.py", encoding="utf-8").read() for f in ("worker", "handler"))
+    assert set(re.findall(r'environ\["(\w+)"\]', src)) - {"LAKE_DIR"} <= set(env)         # biến bắt buộc của mã
+    # tên tham số phải nằm trong vùng role đọc được
+    assert env["MONGO_URI_PARAM"].startswith("/rop/inference/") and env["REDIS_URL_PARAM"].startswith("/rop/redis/")
+    esm = next(iter(resources(inference[1], "AWS::Lambda::EventSourceMapping").values()))["Properties"]
+    assert esm["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+    assert esm["BatchSize"] == 5 and esm["ScalingConfig"]["MaximumConcurrency"] == 3
+
+
+def test_inference_sweep_schedule(inference):
+    r = next(iter(resources(inference[1], "AWS::Events::Rule").values()))["Properties"]
+    assert r["ScheduleExpression"] == "rate(1 hour)" and r["State"] == "ENABLED"
+    assert json.loads(r["Targets"][0]["Input"]) == {"task": "sweep"}
+    p = [v["Properties"] for v in resources(inference[1], "AWS::Lambda::Permission").values()]
+    assert [x["Principal"] for x in p] == ["events.amazonaws.com"] and p[0]["SourceArn"]
+
+
+def test_inference_grants(inference):
+    """API chỉ được gửi tin; hàm chỉ đọc hàng đợi chính. Không tạo role mới, không có dấu *."""
+    acts = {}
+    for v in resources(inference[1], "AWS::IAM::Policy").values():
+        for s in v["Properties"]["PolicyDocument"]["Statement"]:
+            for a in as_list(s["Action"]):
+                acts.setdefault(v["Properties"]["Roles"][0], set()).add(a)
+            assert all("InferenceQueue" in flat(r) and "*" not in flat(r) for r in as_list(s["Resource"]))
+    assert acts["rop-api"] == {"sqs:SendMessage"}
+    assert {"sqs:ReceiveMessage", "sqs:DeleteMessage"} <= acts["rop-inference"] and "sqs:SendMessage" not in acts["rop-inference"]
+    assert set(acts) == {"rop-api", "rop-inference"} and resources(inference[1], "AWS::IAM::Role") == {}
+
+
+def test_inference_repository(inference):
+    r = next(iter(resources(inference[1], "AWS::ECR::Repository").values()))["Properties"]
+    assert r["ImageTagMutability"] == "IMMUTABLE" and r["ImageScanningConfiguration"] == {"ScanOnPush": True}
+    rules = json.loads(r["LifecyclePolicy"]["LifecyclePolicyText"])["rules"]
+    assert [x["selection"]["tagStatus"] for x in rules] == ["untagged"]        # không được tự xóa image hàm đang dùng
+    pull = [s for s in r["RepositoryPolicyText"]["Statement"] if s["Principal"] == {"Service": "lambda.amazonaws.com"}]
+    assert pull and "ecr:BatchGetImage" in pull[0]["Action"]
+
+
+def test_inference_alarm_and_nag(inference):
+    app, t = inference
+    al = next(iter(resources(t, "AWS::CloudWatch::Alarm").values()))["Properties"]
+    assert al["Threshold"] == 1 and "BudgetAlerts" in flat(al["AlarmActions"][0])
+    assert not [v["Type"] for v in resources(t).values() if any(v["Type"].startswith(f) for f in FORBIDDEN)]
+    app.synth()
