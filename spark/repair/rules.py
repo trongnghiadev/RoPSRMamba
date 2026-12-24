@@ -65,7 +65,7 @@ def r02(w, ctx):
 def r03(w, ctx):
     cond = F.col("label_raw") == "DG13"
     n = w.where(cond).select("sha256").distinct().count()
-    w, ch = _quarantine(w, cond, "undefined_label_code_DG13")
+    w, ch = _quarantine(w, cond, "held_out_toxoplasma_DG13")
     return w, ch, n
 
 
@@ -159,7 +159,7 @@ def r12(w, ctx):
     return w, ch, hit.select("sha256").distinct().count()
 
 
-RULES = {"R01_label_conflict_exact_dup": r01, "R02_cross_source_dup": r02, "R03_undefined_label_dg13": r03,
+RULES = {"R01_label_conflict_exact_dup": r01, "R02_cross_source_dup": r02, "R03_toxoplasma_dg13": r03,
          "R04_png_named_jpg": r04, "R05_metadata_out_of_range": r05, "R06_sex_mismatch": r06, "R07_pma_from_table": r07,
          "R08_caption_overlay": r08, "R09_exif_identifiers": r09, "R10_neo_mask_not_binary": r10,
          "R11_possible_twins": r11, "R12_no_patient_id": r12}

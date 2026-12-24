@@ -9,7 +9,7 @@ fields: [rop_binary, rop_stage, aggressive_rop, plus_status, treated, other_path
 sources:
   ostrava:
     plus_from: {PF0: normal, PF2: plus}
-    allow_unmapped: [DG13]            # mã không có trong bảng mã của bộ (R03 cách ly)
+    allow_unmapped: [DG13]            # viêm hắc võng mạc do Toxoplasma: chưa gán nhãn, giữ ngoài các tập (R03)
     labels:
       DG0:  {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: none}            # physio
       DG1:  {rop_binary: 0, rop_stage: 0, aggressive_rop: false, treated: false, other_pathology: none}  # ROP0

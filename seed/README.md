@@ -47,17 +47,17 @@ Lấy từ tệp gốc và từ các bảng kê `data/raw/*/_inspect/`.
 
 | Nguồn | → `rop_binary` / `rop_stage` | Khác |
 |---|---|---|
-| Ostrava | DG0 physio, DG1 ROP0 → 0; DG2–4 → 1, GĐ 1–3; DG8 AP-ROP → 1, `aggressive_rop` | DG9 *status post ROP* → mọi trường `null` trừ `plus_status` (nguồn không nói đã điều trị hay tự thoái triển); DG10–12 → 0 + `other_pathology`; PF0/2 → `plus_status` normal/plus; **DG13 → loại** |
+| Ostrava | DG0 physio, DG1 ROP0 → 0; DG2–4 → 1, GĐ 1–3; DG8 AP-ROP → 1, `aggressive_rop` | DG9 *status post ROP* → mọi trường `null` trừ `plus_status` (nguồn không nói đã điều trị hay tự thoái triển); DG10–12 → 0 + `other_pathology`; PF0/2 → `plus_status` normal/plus; **DG13 (Toxoplasma) → loại, chưa gán nhãn** |
 | Shenzhen | Normal → 0; Stage1–3 → 1, GĐ 1–3 | laser scars → `treated`, `rop_binary: null` |
 | ROP-VL | Normal → 0; Stage 1–5 → 1, GĐ 1–5; A-ROP → 1, `aggressive_rop` | Laser-treated → `treated`, `rop_binary: null` |
 | FARFUM-RoP | `null` (nhãn plus không suy ra có/không ROP) | 1/2/3 → `plus_status` normal/pre-plus/plus (**chưa xác nhận**, cờ `plus_mapping_unverified`) |
 | HVDROPDB | ROP → 1, Normal → 0 (phần phân loại) | Ảnh chỉ thuộc phần phân đoạn: nhãn `null` |
 
-Đổi ánh xạ thì sửa cả `spark/labels/label_map.yaml` lẫn `tools/build_seed.py`, dựng lại dump rồi chạy `python tools/update_labels.py`: script chỉ đổi `labels.unified` trên MongoDB, giữ `split`, `dup_group` và mô hình đã ghi.
+Đổi ánh xạ thì sửa cả `spark/labels/label_map.yaml` lẫn `tools/build_seed.py`, dựng lại dump rồi chạy `python tools/update_labels.py`: script chỉ đổi nhãn, lý do loại và cờ QC của ảnh trên MongoDB, giữ `split`, `dup_group` và mô hình đã ghi.
 
 ### Lỗi dữ liệu đã biết, ghi thành trạng thái và cờ
 - **`status: excluded` (138 ảnh):**
-  - 114 ảnh mã DG13 không có định nghĩa.
+  - 114 ảnh mã DG13 (viêm hắc võng mạc do Toxoplasma, 1 bệnh nhân): không phải ROP, giữ ngoài vì cách chia tập đã chốt trước khi tra được nghĩa mã.
   - 24 ảnh trùng tuyệt đối mà mang nhãn mâu thuẫn: Ostrava 19 (bệnh nhân 40/41), Shenzhen 3, HVDROPDB 1, ROP-VL 1.
 - **`dup_group`:**
   - Gồm ảnh trùng tuyệt đối và gần trùng.

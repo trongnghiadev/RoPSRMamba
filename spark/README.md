@@ -76,13 +76,13 @@ Ghi chú: đếm bệnh nhân/ca chỉ theo `images.patient_key` sẽ thiếu b�
 
 Không sửa bronze; mỗi quy tắc chỉ đổi cột ở silver và ghi từng thay đổi vào `dq.repairs` (`run_id`, `repair_version`, quy tắc, bản ghi, trường, trước, sau). Ba cách xử lý: sửa khi biết giá trị đúng, đánh cờ khi nghi ngờ, cách ly (`status = excluded` kèm lý do) khi không biết. Không quy tắc nào đổi nhãn.
 
-Kết quả chạy trên prototype (rr-0.1, 12/12 khớp data contract, 9.818 dòng thay đổi):
+Kết quả chạy trên prototype (rr-0.2, 12/12 khớp data contract, 9.818 dòng thay đổi):
 
 | Quy tắc | Cách xử lý | Bị ảnh hưởng | Ảnh được dùng trước → sau |
 |---|---|---:|---|
 | R01 ảnh trùng tuyệt đối khác nhãn | cách ly | 24 ảnh | 10.958 → 10.934 |
 | R02 trùng giữa Shenzhen và ROP-VL | gộp `dup_group`; cặp khác nhãn cách ly | 22 cặp (4 khác nhãn) | 10.934 → 10.926 |
-| R03 mã DG13 | cách ly | 114 ảnh | 10.926 → 10.812 |
+| R03 mã DG13 (Toxoplasma, giữ ngoài các tập) | cách ly | 114 ảnh | 10.926 → 10.812 |
 | R04 PNG mang đuôi `.jpg` | sửa định dạng | 536 tệp | |
 | R05 metadata ngoài khoảng | `null` + cờ | 4 bệnh nhân | |
 | R06 giới tính lệch | lấy theo bảng + cờ | 1 lượt khám | |

@@ -45,7 +45,7 @@ def nn(v):
 DATASETS = {
  "ostrava": dict(title="Retinal Image Dataset of Infants and ROP (RIDIRP)", version="kaggle-v4", license="CC0-1.0 (mô tả ghi: chỉ dùng phi thương mại)",
                  license_short="CC0/NC", url="https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop",
-                 label_scheme="DG 0–12 (+13 không định nghĩa), plus form 0/2", ingest_folder="images_stack_without_captions"),
+                 label_scheme="DG 0–12 (+13 Toxoplasma, chỉ ghi trong bài gốc), plus form 0/2", ingest_folder="images_stack_without_captions"),
  "shenzhen": dict(title="Shenzhen ROP fundus dataset", version="figshare-25514449-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
                   url="https://doi.org/10.6084/m9.figshare.25514449", label_scheme="Normal, Stage1–3, laser scars"),
  "farfum": dict(title="FARFUM-RoP", version="figshare-c6721269-v2", license="CC-BY-4.0", license_short="CC-BY-4.0",
@@ -72,7 +72,7 @@ recs = []   # one per file (before sha256 collapse)
 
 # ------------------------------------------------------------------ Ostrava
 DG = {0: "physio", 1: "ROP0", 2: "ROP1", 3: "ROP2", 4: "ROP3", 5: "ROP4A", 6: "ROP4B", 7: "ROP5", 8: "AP-ROP",
-      9: "st.p.ROP", 10: "hamartoma", 11: "hemorrhage", 12: "hypoplasia n.II"}
+      9: "st.p.ROP", 10: "hamartoma", 11: "hemorrhage", 12: "hypoplasia n.II", 13: "toxoplasma"}
 DEV = {1: "Clarity RetCam 3", 2: "Phoenix ICON", 3: "Natus RetCam Envision"}
 om = pd.read_csv(os.path.join(RAW, "ostrava", "_inspect", "manifest.csv"), dtype={"patient": str, "series": str})
 ox = pd.read_excel(os.path.join(RAW, "ostrava", "extracted", "infant_retinal_database_info.xlsx"))
@@ -89,15 +89,15 @@ for r in om.itertuples():
     # "Status post ROP": the source does not say whether the eye was treated or ROP regressed on its own
     elif dg == 9: u = unified(None, None, None, "plus" if pf == 2 else "normal", None, None)
     elif dg in (10, 11, 12): u = unified(0, None, False, "plus" if pf == 2 else "normal", False, DG[dg])
-    else: u = unified()
+    else: u = unified()          # DG13, toxoplasmosis chorioretinitis: held out, the split was fixed before its meaning was known
     recs.append(dict(source="ostrava", source_path=f"images_stack_without_captions/{r.file}", sha256=hashlib.sha256(b).hexdigest(),
                      bytes=len(b), fmt="jpeg", width=r.width, height=r.height, device=DEV[int(x.dev)], eye=None,
                      patient_key=f"ostrava:{pid:03d}", exam_key=f"ostrava:{pid:03d}:S{ser:02d}",
                      patient=dict(sex=x.sex, ga_weeks=float(x.ga), birth_weight_g=int(x.bw)), pma_weeks=float(x.pa), exam_date=None,
                      raw={"DG": dg, "DG_name": DG.get(dg, "undefined"), "PF": pf, "D": int(x.dev), "S": ser},
                      unified=u, brightness=r.brightness, blur=r.blur_lapvar,
-                     flags=(["undefined_label_code"] if dg == 13 else []) + (["has_exif_device_xml"] if r.exif_n else []),
-                     exclude=("undefined_label_code_DG13" if dg == 13 else None)))
+                     flags=(["held_out_label_code"] if dg == 13 else []) + (["has_exif_device_xml"] if r.exif_n else []),
+                     exclude=("held_out_toxoplasma_DG13" if dg == 13 else None)))
 
 # ------------------------------------------------------------------ Shenzhen
 sm = pd.read_csv(os.path.join(RAW, "shenzhen", "_inspect", "manifest.csv"))

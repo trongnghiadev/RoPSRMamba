@@ -40,7 +40,7 @@ for src in ("ostrava", "shenzhen", "rop_vl", "farfum", "hvdropdb"):
 for d in db.datasets.find({}, {"name": 1, "num_cases": 1}):
     check(f"Q1 {d['name']} số ca khám (khảo sát)", q1[d["name"]]["cases"], d["num_cases"])
 check("Q1 tổng số ảnh khác nhau", sum(r["images"] for r in q1.values()), ref["A02_all"]["value"])
-dg13 = db.images.count_documents({"source": "ostrava", "exclude_reason": "undefined_label_code_DG13"})
+dg13 = db.images.count_documents({"source": "ostrava", "exclude_reason": "held_out_toxoplasma_DG13"})
 check("Q1 ostrava ảnh mã DG13", dg13, ref["A05_ostrava"]["value"])
 
 # Q4 — trùng lặp

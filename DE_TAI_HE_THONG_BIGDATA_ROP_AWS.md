@@ -14,7 +14,7 @@
 
 ## 1. Lý do chọn đề tài
 
-1. **Dữ liệu ROP công khai phân tán và không đồng nhất:** khác thiết bị, độ phân giải, định dạng, quy ước nhãn (giai đoạn 0–5, plus/pre-plus, nhị phân), cấu trúc thư mục; có thể trùng ảnh giữa các bộ. Ví dụ từ khảo sát (`KHAO_SAT_BO_DU_LIEU_ROP.md`, đã tải và kiểm tra cả 5 bộ): Ostrava (Séc, 6.004 ảnh, 13 mã chẩn đoán, 3 máy, có ID bệnh nhân), Shenzhen (TQ, 1.099 ảnh, 5 lớp, có ID bệnh nhân), ROP-VL (TQ, 2.020 ảnh, 8 lớp gồm GĐ4–5), FARFUM-RoP (Iran, 1.533 ảnh, chỉ nhãn plus), HVDROPDB (Ấn Độ, ROP/Normal + mask phân đoạn) — ít nhất 6 loại camera, 4 quốc gia, 5 quy ước nhãn, license từ CC0 (kèm ghi chú phi thương mại) đến CC BY 4.0. Kiểm tra thực tế đã phát hiện ảnh trùng mang nhãn mâu thuẫn, mã nhãn không định nghĩa, metadata sai, ảnh trùng giữa hai bộ — tức dữ liệu **cần được sửa có kiểm chứng**, không chỉ gộp lại. Bài toán trước hết là **tích hợp dữ liệu đa nguồn** (variety, veracity), không phải thiết kế mạng mới.
+1. **Dữ liệu ROP công khai phân tán và không đồng nhất:** khác thiết bị, độ phân giải, định dạng, quy ước nhãn (giai đoạn 0–5, plus/pre-plus, nhị phân), cấu trúc thư mục; có thể trùng ảnh giữa các bộ. Ví dụ từ khảo sát (`KHAO_SAT_BO_DU_LIEU_ROP.md`, đã tải và kiểm tra cả 5 bộ): Ostrava (Séc, 6.004 ảnh, 13 mã chẩn đoán, 3 máy, có ID bệnh nhân), Shenzhen (TQ, 1.099 ảnh, 5 lớp, có ID bệnh nhân), ROP-VL (TQ, 2.020 ảnh, 8 lớp gồm GĐ4–5), FARFUM-RoP (Iran, 1.533 ảnh, chỉ nhãn plus), HVDROPDB (Ấn Độ, ROP/Normal + mask phân đoạn) — ít nhất 6 loại camera, 4 quốc gia, 5 quy ước nhãn, license từ CC0 (kèm ghi chú phi thương mại) đến CC BY 4.0. Kiểm tra thực tế đã phát hiện ảnh trùng mang nhãn mâu thuẫn, mã nhãn mà thẻ dữ liệu không ghi nghĩa, metadata sai, ảnh trùng giữa hai bộ — tức dữ liệu **cần được sửa có kiểm chứng**, không chỉ gộp lại. Bài toán trước hết là **tích hợp dữ liệu đa nguồn** (variety, veracity), không phải thiết kế mạng mới.
 2. **Nghiên cứu AI y khoa thường thiếu hạ tầng tái lập được:** không biết mô hình huấn luyện trên phiên bản dữ liệu nào, có rò rỉ bệnh nhân giữa train/test không, ảnh trùng có bị tính hai lần không.
 3. **Kiến trúc tham chiếu thường dùng dịch vụ đắt** (SageMaker GPU endpoint, HealthImaging, EMR cluster chạy liên tục). Đề tài chứng minh có thể đạt các thuộc tính cốt lõi — lưu trữ bền vững, ACID trên data lake, xử lý phân tán, phiên bản hóa, suy luận co giãn — với chi phí nằm trong AWS Free Tier, và **đo** cái giá phải trả.
 
@@ -466,7 +466,7 @@ Cùng mã job chạy trên prototype và trên AWS, chỉ khác cấu hình cata
 |---|---|---|---|
 | Ảnh trùng tuyệt đối mang nhãn mâu thuẫn | 24 ảnh (Ostrava 19 — bệnh nhân 40/41, Shenzhen 3, HVDROPDB 1, ROP-VL 1) | Cách ly cả nhóm; giữ trong `dq` để báo cáo | J4 |
 | Ảnh trùng giữa nguồn (Shenzhen ↔ ROP-VL) | 22 cặp, 4 cặp khác nhãn, 8 cặp khác mắt | Gộp chung `dup_group`, chỉ giữ một bản cho huấn luyện; cặp khác nhãn cách ly | J4 |
-| Mã nhãn không có định nghĩa (Ostrava DG13) | 114 ảnh, 1 bệnh nhân | Cách ly đến khi tra được định nghĩa | J2 |
+| Mã nhãn thẻ dữ liệu không ghi (Ostrava DG13; bài gốc định nghĩa là viêm hắc võng mạc do Toxoplasma) | 114 ảnh, 1 bệnh nhân | Cách ly; giữ ngoài các tập vì cách chia đã chốt | J2 |
 | Ảnh PNG mang đuôi `.jpg` (Shenzhen) | 536 tệp | Sửa: định dạng lấy theo magic bytes, không theo đuôi | ingest |
 | Metadata ngoài khoảng hợp lý (FARFUM cân nặng 29 g/27 g, tuổi thai 16/9 tuần; Shenzhen cân nặng 0 và trống) | 2 + 2 bệnh nhân | Đặt `null` + cờ; không suy đoán giá trị | J2 |
 | Giới tính không khớp giữa tên tệp và bảng (Ostrava bệnh nhân 108) | 1 lượt khám | Lấy theo bảng metadata, cờ `source_inconsistency` | J2 |
@@ -588,7 +588,7 @@ Năm tính năng dưới đây dựa trên những gì đã có (dump MongoDB, p
 **Nội dung thẻ:**
 - **Quy mô thật vs công bố:** số ảnh, bệnh nhân, nhãn trong tệp tải về so với bài báo gốc. Số công bố nhập tay vào bảng `ref.published_counts`, kèm trích dẫn.
 - **Trùng lặp:** trùng trong bộ, trùng với bộ khác, trùng mang nhãn mâu thuẫn, trùng giữa các ID bệnh nhân khác nhau.
-- **Nhãn:** mã không định nghĩa, phân bố nhãn, nhóm quá nhỏ.
+- **Nhãn:** mã mà thẻ dữ liệu không ghi nghĩa, phân bố nhãn, nhóm quá nhỏ.
 - **Metadata:** giá trị ngoài khoảng hợp lý, thiếu, mâu thuẫn giữa tên tệp và bảng.
 - **Chất lượng ảnh** theo thiết bị.
 - **Thông tin định danh gián tiếp:** EXIF, chữ in đè.
@@ -705,7 +705,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 |---|---|
 | Thu thập | Đã tải và kiểm tra 5/5 bộ chính: Ostrava, Shenzhen, FARFUM-RoP, ROP-VL, HVDROPDB. Tải tự động chỉ được với Mendeley; Figshare và Kaggle phải tải bằng trình duyệt → `ropctl ingest` cần chế độ "tệp đã tải tay" |
 | Quy mô | 11.141 tệp → **10.958 ảnh khác nhau** (SHA256) → 10.820 dùng được sau cách ly trong dump mẫu (138 ảnh), 10.812 sau khi chạy đủ 12 quy tắc sửa (146 ảnh); 2.710 lượt khám; dung lượng giữ lại ≈ 6,3 GB |
-| Chất lượng dữ liệu | 24 ảnh trùng mâu thuẫn nhãn; 114 ảnh mã nhãn không định nghĩa; 22 ảnh trùng giữa Shenzhen ↔ ROP-VL (4 cặp khác nhãn); metadata ngoài khoảng ở 4 bệnh nhân; EXIF chứa ngày khám/serial máy ở 2.507 ảnh (chi tiết §6.12) |
+| Chất lượng dữ liệu | 24 ảnh trùng mâu thuẫn nhãn; 114 ảnh mang mã bệnh khác ROP mà thẻ dữ liệu không ghi nghĩa (DG13); 22 ảnh trùng giữa Shenzhen ↔ ROP-VL (4 cặp khác nhãn); metadata ngoài khoảng ở 4 bệnh nhân; EXIF chứa ngày khám/serial máy ở 2.507 ảnh (chi tiết §6.12) |
 | Khử trùng lặp | dHash/tương quan ảnh thu nhỏ cho rất nhiều cặp trùng giả giữa các ảnh đáy mắt; tương quan chi tiết mạch máu vùng trung tâm tách rõ cặp trùng (≥ 0,82) và không trùng (≤ 0,3) → cơ sở cho thiết kế `J4_dedup` và tập chuẩn của E2 |
 | Phân bố nhãn | Ostrava có 6.004 ảnh nhưng chỉ 18 bệnh nhân ROP; AP-ROP chỉ 1 bệnh nhân → số ảnh lớn không đồng nghĩa với đa dạng; ảnh hưởng tới A2, A6 và chia tập |
 | MongoDB | Dump mẫu 13 collection (≈ 24 MB, < 5% giới hạn M0) qua toàn bộ kiểm tra validator, tham chiếu chéo, phân quyền; chưa nạp vào máy chủ thật |

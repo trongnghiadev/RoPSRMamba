@@ -10,7 +10,7 @@
 
 | # | Bộ dữ liệu | Ảnh / bệnh nhân | Nhãn | ID bệnh nhân | Tệp tải (✅) | Dung lượng (✅) | License trên trang tải (✅) | Khả dụng |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **Ostrava (RIDIRP)** (đã tải và kiểm tra, §2.1) | 6.004 / 188 (ROP thật 18 bệnh nhân) | 13 mã chẩn đoán (0–12; dữ liệu có thêm mã 13 không định nghĩa) + plus form | **Có** | [Kaggle](https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop) v4: `images/`, `images_stack/`, `images_stack_without_captions/`, `infant_retinal_database_info.csv/.xlsx` (cần tài khoản Kaggle để tải) | 8,02 GB (3 bản sao của cùng bộ ảnh) | **CC0** — nhưng mô tả ghi "free-for-non-commercional usage" (xem §2.1) | ✅ Công khai |
+| 1 | **Ostrava (RIDIRP)** (đã tải và kiểm tra, §2.1) | 6.004 / 188 (ROP thật 18 bệnh nhân) | 13 mã chẩn đoán (0–12; dữ liệu có thêm mã 13, viêm hắc võng mạc do Toxoplasma, chỉ ghi trong bài gốc) + plus form | **Có** | [Kaggle](https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop) v4: `images/`, `images_stack/`, `images_stack_without_captions/`, `infant_retinal_database_info.csv/.xlsx` (cần tài khoản Kaggle để tải) | 8,02 GB (3 bản sao của cùng bộ ảnh) | **CC0** — nhưng mô tả ghi "free-for-non-commercional usage" (xem §2.1) | ✅ Công khai |
 | 2 | **Shenzhen** (đã tải và kiểm tra, §2.2) | 1.099 / 483 | Normal, ROP GĐ1–3, sẹo laser | **Có** (trong `zip information.xlsx`) | [Figshare 25514449](https://doi.org/10.6084/m9.figshare.25514449) v2: `ROP dataset.zip` + `zip information.xlsx` | 193,74 MB | **CC BY 4.0** | ✅ Công khai, tải trực tiếp |
 | 3 | **FARFUM-RoP** (đã tải và kiểm tra, §2.3) | 1.533 / 68 | Bản công khai chỉ có nhãn 1/2/3 (normal/pre-plus/plus, cần xác nhận); không có stage | **Có** | [Figshare collection 6721269](https://doi.org/10.6084/m9.figshare.c.6721269.v2) v2: 70 mục = 68 tệp `patientNN.rar` + `Dataset_Labels.xlsx` + `Dataset_Details.xlsx` | ví dụ `patient01.rar` 52,63 MB; tổng chưa cộng | **CC BY 4.0** (đã xem trên mục `patient01.rar`) | ✅ Công khai, tải từng tệp |
 | 4 | **HVDROPDB** (đã tải và kiểm tra, §2.4) | Phân loại: 185 tệp nhưng **chỉ 164 ảnh khác nhau** (bệnh nhân: không có thông tin) + phân đoạn 300 cặp ảnh/mask | ROP/Normal; mask OD/mạch/ridge | **Không có** | [Mendeley xw5xc7xrmp v3](https://data.mendeley.com/datasets/xw5xc7xrmp/3): `HVDROPDB_RetCam_Neo_Classification.rar` 198 MB, `HVDROPDB_RetCam_Neo_Segmentation.zip` 326 MB | 524 MB | **CC BY 4.0** | ✅ Công khai, tải trực tiếp |
@@ -52,7 +52,7 @@ Tải bằng trình duyệt (nút Download trên Kaggle, không cần API token)
 | 10 | hamartoma | 72 | 2 |
 | 11 | xuất huyết | 1.061 | 35 |
 | 12 | thiểu sản thần kinh II | 48 | 2 |
-| 13 | **không có trong bảng mã** | 114 | 1 (bệnh nhân 55) |
+| 13 | viêm hắc võng mạc do Toxoplasma (Bảng 10 bài gốc; thẻ cột trên Kaggle không ghi mã này) | 114 | 1 (bệnh nhân 55) |
 
 - Plus form: 5.375 ảnh PF0, 629 ảnh PF2; **không có PF1 (pre-plus)**. Plus chỉ xuất hiện ở AP-ROP, ROP2, ROP1.
 - **Hệ quả:** tuy 6.004 ảnh, ROP thật (DG 1–4, 8) chỉ có **18 bệnh nhân** (đếm hợp; cộng theo từng mã ở bảng trên ra 30 vì một trẻ có thể đổi mã giữa các lượt khám; thêm nhóm status post ROP là 20); AP-ROP và ROP3 gần như là một/hai bệnh nhân → khi chia theo bệnh nhân, các lớp này có thể **không có mặt ở tập kiểm tra**; số ảnh lớn không phản ánh độ đa dạng. Một nửa số ảnh là bình thường, 1/6 là xuất huyết (bệnh khác ROP) → cần quyết định gộp vào `rop_binary = 0` hay tách nhãn `other_pathology`.
@@ -61,7 +61,7 @@ Tải bằng trình duyệt (nút Download trên Kaggle, không cần API token)
 **Lỗi và rủi ro:**
 - **Bệnh nhân 40 và 41** (cùng giới, GA, BW, cùng các mốc PA — có lẽ sinh đôi) có **19 ảnh giống hệt nhau từng byte**, một bên nhãn DG12 (thiểu sản thần kinh II), bên kia DG0 (bình thường) → ảnh bị gán nhầm cho cả hai trẻ, nhãn mâu thuẫn; phải loại hoặc đối soát.
 - 14 cặp bệnh nhân trùng giới + GA + BW (nhiều khả năng sinh đôi, ví dụ 43/139: một trẻ AP-ROP, trẻ kia ROP0→ROP2→status post ROP) → nên chia tập theo cặp.
-- Mã DG13 không có định nghĩa → loại khỏi tập huấn luyện cho đến khi tra được bài báo.
+- Mã DG13 là bệnh khác ROP. Lúc chia tập chưa tra được nghĩa nên 114 ảnh này bị loại; nay giữ ngoài, vì nhận vào rồi chia lại sẽ đổi tập của 1.756 trong 8.003 ảnh đang dùng.
 - **EXIF:** 974 ảnh máy D3 còn nguyên khối XML RetCam (GUID bệnh nhân, ngày giờ khám, serial máy; không có tên) — giống FARFUM.
 - **Không trùng** với Shenzhen, HVDROPDB, ROP-VL, FARFUM-RoP (tương quan mạch máu tối đa 0,24).
 - License: trang Kaggle ghi **CC0**, phần mô tả ghi "free-for-non-commercional usage" → **xử lý như chỉ dùng phi thương mại**, ghi cả hai trong `LICENSE_AND_CITATION.md`.
@@ -204,7 +204,7 @@ Tải tay (Figshare chặn tải tự động) vào `data/raw/rop_vl/ROP-VL.zip`
 | Việc | Cách làm |
 |---|---|
 | Shenzhen (§2.2) và HVDROPDB (§2.4): **đã tải và kiểm tra**. Ghi chú về cách tải | **21/12/2026: tải tự động Shenzhen thất bại, tải tay bằng trình duyệt thì được** — Figshare trả `202 Accepted` rỗng (trang thử thách chống bot) cho `curl`, và `403 Forbidden` cho trình duyệt tự động (cả "Download all" lẫn từng tệp). Cần **tải bằng trình duyệt thường**, đặt vào `data/raw/shenzhen/`, rồi kiểm tra tên tệp, đếm ảnh, mở `zip information.xlsx`. Hệ quả cho pipeline: lệnh `ropctl ingest` không thể dựa vào tải tự động từ Figshare; nên hỗ trợ chế độ "tệp đã tải tay" (đọc từ thư mục cục bộ rồi `aws s3 sync`), hoặc thử Figshare API chính thức có token |
-| Ostrava | **Đã xong** (§2.1); còn tra nghĩa mã DG13 trong bài báo Sci Data 2024 |
+| Ostrava | **Đã xong** (§2.1); mã DG13 đã tra trong bài báo Sci Data 2024 |
 | FARFUM-RoP | **Đã xong** (§2.3); còn đối chiếu nghĩa nhãn 1/2/3 với bài báo |
 | ROP-VL | **Đã xong** (§2.5) |
 | Macretina | Theo dõi bản công khai chính thức |

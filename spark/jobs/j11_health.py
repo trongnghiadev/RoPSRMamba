@@ -22,7 +22,7 @@ SPLIT = (0.8, 0.1, 0.1)  # chia theo ảnh như các bài báo gốc
 RULE_GROUP = {
     "R01_label_conflict_exact_dup": ("trung_lap", "trùng tuyệt đối khác nhãn (tệp)"),
     "R02_cross_source_dup": ("trung_lap", "trùng với bộ khác (tệp)"),
-    "R03_undefined_label_dg13": ("nhan", "mã nhãn không định nghĩa (tệp)"),
+    "R03_toxoplasma_dg13": ("nhan", "bệnh khác ROP, giữ ngoài các tập (tệp)"),
     "R05_metadata_out_of_range": ("metadata", "giá trị ngoài khoảng hợp lý (tệp)"),
     "R06_sex_mismatch": ("metadata", "tên tệp mâu thuẫn bảng (tệp)"),
     "R11_possible_twins": ("metadata", "nghi sinh đôi dùng chung ảnh/nhóm (tệp)"),
@@ -186,15 +186,14 @@ def grade(df):
         conflict, dup = v("trung_lap", "trùng tuyệt đối khác nhãn"), v("trung_lap", "trùng tuyệt đối trong bộ")
         out.append((s, "trung_lap", "nghiêm trọng" if conflict else "cần lưu ý" if dup or v("trung_lap", "trùng với") else "tốt",
                     f"{conflict:.0f} tệp trùng khác nhãn, {dup:.0f} tệp thừa"))
-        undef, small = v("nhan", "mã nhãn không"), v("nhan", "nhãn có <")
+        held, small = v("nhan", RULE_GROUP["R03_toxoplasma_dg13"][1]), v("nhan", "nhãn có <")
         small_na = d[(d.group == "nhan") & d.metric.str.startswith("nhãn có <")].value.isna().all()
-        if undef:
-            out.append((s, "nhan", "nghiêm trọng", f"{undef:.0f} tệp mã không định nghĩa"))
-        elif small_na:
+        if small_na:
             out.append((s, "nhan", "chưa đánh giá được", "không có ID bệnh nhân để xét nhóm quá nhỏ"))
         else:
-            out.append((s, "nhan", "cần lưu ý" if small else "tốt",
-                        f"0 tệp mã không định nghĩa, {small:.0f} nhãn quá nhỏ"))
+            out.append((s, "nhan", "cần lưu ý" if held or small else "tốt",
+                        (f"{held:.0f} tệp mang mã bệnh khác ROP mà thẻ dữ liệu không ghi nghĩa, " if held else "")
+                        + f"{small:.0f} nhãn quá nhỏ"))
         noid = v("metadata", "không có ID")
         bad = v("metadata", "giá trị ngoài") + v("metadata", "tên tệp mâu thuẫn") + v("metadata", "nghi sinh đôi")
         out.append((s, "metadata", "nghiêm trọng" if noid else "cần lưu ý" if bad else "tốt",
