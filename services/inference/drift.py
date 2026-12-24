@@ -4,8 +4,9 @@ Cùng cách tính với spark/drift/online.py (`Detector`), nhưng nhiều hàm 
 "đã đếm ảnh này chưa → cộng → đủ cửa sổ thì tính PSI" nằm trong một script Lua, Redis chạy trọn vẹn từng lần.
 
 - Mỗi ảnh đếm một lần trong SEEN_TTL dù giao lại hay chạy lại bằng mô hình khác; QC không phụ thuộc mô hình.
-- Trạng thái báo giữ tới khi cửa sổ kế tiếp đóng. Đổi mốc so sánh (`id` khác) thì đếm lại từ đầu.
-- Redis lỗi hoặc đơn vị chưa có mốc: trả None, dự đoán vẫn chạy và không gắn cờ.
+- Trạng thái báo giữ tới khi cửa sổ kế tiếp đóng. Mỗi mốc có key riêng: đổi mốc thì đếm lại từ đầu, và hai phiên bản hàm chạy
+  xen nhau lúc deploy không xóa số đếm của nhau.
+- Redis lỗi hoặc đơn vị chưa có mốc: trả None. Lỗi khác thì ném ra, worker.py ghi log và dự đoán vẫn chạy.
 """
 import hashlib
 import json
@@ -21,17 +22,14 @@ STATE_TTL = 30 * 86400           # đơn vị ngừng gửi ảnh lâu thì bỏ
 # KEYS: trạng thái, đánh dấu ảnh. ARGV: mốc (JSON), ô của ảnh {đặc trưng: ô} (JSON), SEEN_TTL, STATE_TTL
 LUA = """
 local cfg, bins = cjson.decode(ARGV[1]), cjson.decode(ARGV[2])
-if redis.call('HGET', KEYS[1], 'id') ~= cfg.id then
-  redis.call('DEL', KEYS[1])
-  redis.call('HSET', KEYS[1], 'id', cfg.id)
-end
 local function alert() return cjson.decode(redis.call('HGET', KEYS[1], 'alert') or '{}') end
 if not redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[3]) then
   return cjson.encode({counted = false, closed = false, alert = alert()})
 end
-redis.call('EXPIRE', KEYS[1], ARGV[4])
 for f, b in pairs(bins) do redis.call('HINCRBY', KEYS[1], 'c:' .. f .. ':' .. b, 1) end
-if redis.call('HINCRBY', KEYS[1], 'n', 1) < cfg.window then
+local n = redis.call('HINCRBY', KEYS[1], 'n', 1)
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+if n < cfg.window then
   return cjson.encode({counted = true, closed = false, alert = alert()})
 end
 local psi, on = {}, {}
@@ -74,17 +72,21 @@ class Monitor:
         for org, o in baseline["orgs"].items():
             cfg = {"window": baseline["window"], "consecutive": baseline["consecutive"],
                    "features": {f: {"counts": o["reference"][f]["counts"], "threshold": t} for f, t in o["thresholds"].items()}}
-            cfg["id"] = hashlib.sha256(json.dumps([cfg, o["reference"]], sort_keys=True).encode()).hexdigest()[:16]
-            self.orgs[org] = o["reference"], list(o["thresholds"]), json.dumps(cfg)
+            for f in o["thresholds"]:
+                r = o["reference"][f]
+                if len(r["counts"]) != (len(r["names"]) if "names" in r else len(r["edges"]) + 1):
+                    raise ValueError(f"mốc drift {org}/{f}: số ô không khớp")
+            key = hashlib.sha256(json.dumps([cfg, o["reference"]], sort_keys=True).encode()).hexdigest()[:12]
+            self.orgs[org] = o["reference"], list(o["thresholds"]), json.dumps(cfg), f"drift:{{{org}}}:{key}"
 
     def observe(self, org, image_id, qc):
         """Đếm một ảnh, trả danh sách đặc trưng đang báo của đơn vị (rỗng là bình thường), None là không theo dõi được."""
         if org not in self.orgs or not qc:
             return None
-        ref, features, cfg = self.orgs[org]
+        ref, features, cfg, key = self.orgs[org]
         row = {**qc, RESOLUTION: resolution(qc["width"], qc["height"])}
         bins = {f: bin_of(ref, f, row[f]) for f in features}
-        out = self.cache.script(LUA, [f"drift:{{{org}}}", f"drift:{{{org}}}:seen:{image_id}"], [cfg, json.dumps(bins), SEEN_TTL, STATE_TTL])
+        out = self.cache.script(LUA, [key, f"{key}:seen:{image_id}"], [cfg, json.dumps(bins), SEEN_TTL, STATE_TTL])
         if out is None:
             return None
         out = json.loads(out)

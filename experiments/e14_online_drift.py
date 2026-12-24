@@ -213,10 +213,11 @@ def run(reps=1000, n=1000):
 
 
 def export(w=100, n=1000):
-    """Tham chiếu riêng và ngưỡng hiệu chỉnh của từng đơn vị có ảnh huấn luyện, như cột "riêng, hiệu chỉnh"."""
+    """Tham chiếu riêng và ngưỡng hiệu chỉnh, như cột "riêng, hiệu chỉnh". Tham chiếu phải đúng máy mà đơn vị đang dùng: lấy cả ba máy
+    của Ostrava thì luồng chỉ có một máy bị báo suốt. Kịch bản của đề tài là luồng RetCam 3 nên lấy máy đó; đơn vị đổi máy thật thì xuất lại."""
     train = load()[1]
     out = {"qc_version": QC_VERSION, "window": w, "consecutive": 2, "orgs": {}}
-    for source, name in (("ostrava", "Ostrava cả ba máy"), ("rop_vl", "ROP-VL")):
+    for source, name in (("ostrava", "Ostrava RetCam 3"), ("rop_vl", "ROP-VL")):
         mine = pick(train, *NAMES[name])
         out["orgs"][f"org_{source}"] = {"reference": build_reference(mine), "thresholds": calibrate(np.random.default_rng(0), mine, w, n, 1000)}
         print(source, len(mine), "ảnh", out["orgs"][f"org_{source}"]["thresholds"])

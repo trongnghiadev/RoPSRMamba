@@ -95,7 +95,11 @@ def predict(db, msg, infer, drift=None):
     p = out["models"][0]["prob"]
     flags = sorted({*out["flags"], *(img.get("qc") or {}).get("flags", [])} & QUALITY_FLAGS)
     # đếm trước khi ghi: ghi lỗi thì tin được giao lại, Redis đã nhớ ảnh nên không đếm hai lần
-    shifted = drift.observe(img["org_id"], image_id, out.get("qc")) if drift else None
+    shifted = None
+    try:
+        shifted = drift and drift.observe(img["org_id"], image_id, out.get("qc"))
+    except Exception:                                              # theo dõi hỏng không được chặn dự đoán
+        log.exception("không theo dõi được drift của ảnh %s", image_id)
     if shifted:
         flags.append("drift")
     at = now()

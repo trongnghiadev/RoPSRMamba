@@ -31,6 +31,7 @@ log.setLevel(logging.INFO)
 
 IMAGE_KEY = re.compile(r"objects/bronze/[0-9a-f]{64}\.(jpg|png|tif)")
 _models = _db = _cache = _drift = None
+_drift_retry = 0.0
 _cold = True
 
 
@@ -43,14 +44,14 @@ def runtime():
 
 
 def monitor(cache, read):
-    """Bộ theo dõi drift theo mốc ở DRIFT_BASELINE (key trong bucket); không đặt thì tắt. Mốc hỏng chỉ tắt theo dõi, không chặn dự đoán."""
+    """Bộ theo dõi drift theo mốc ở DRIFT_BASELINE (key trong bucket); không đặt thì tắt. Không nạp được thì chạy tiếp không theo dõi, năm phút sau thử lại."""
     key = os.environ.get("DRIFT_BASELINE")
     if not key:
         return None
     try:
         return drift.Monitor(cache, json.loads(read(key)))
     except Exception:
-        log.exception("không nạp được mốc drift %s, tắt theo dõi drift", key)
+        log.exception("không nạp được mốc drift %s, tạm không theo dõi drift", key)
         return None
 
 
@@ -130,16 +131,16 @@ def infer(event, models):
 
 
 def lambda_handler(event, context):
-    global _cold, _db, _cache, _drift
+    global _cold, _db, _cache, _drift, _drift_retry
     if "Records" in event or event.get("task") == "sweep":
         if _db is None:
             _db, _cache = worker.connect(), worker.connect_cache()
         if "Records" not in event:
             return worker.sweep(_db, _cache)
-        if _drift is None:
-            _drift = monitor(_cache, lambda key: runtime().store.read(key)) or False
+        if _drift is None and time.monotonic() >= _drift_retry:
+            _drift, _drift_retry = monitor(_cache, lambda key: runtime().store.read(key)), time.monotonic() + 300
         return worker.handle(event, _db, _cache, lambda e: infer(e, runtime()), lambda e: explain(e, runtime()),
-                             lambda *a: runtime().store.write(*a), _drift or None)
+                             lambda *a: runtime().store.write(*a), _drift)
     cold, _cold = _cold, False
     m = runtime()
     before = m.downloads

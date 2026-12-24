@@ -31,6 +31,8 @@ REF = build_reference({"brightness": [r["brightness"] for r in TRAIN], "blur_lap
 THR = {"brightness": 1.2, "blur_lapvar": 1.2, "resolution": 0.2}
 BASE = {"qc_version": QC_VERSION, "window": W, "consecutive": 2, "orgs": {"o": {"reference": REF, "thresholds": THR}}}
 
+KEY = Monitor(None, BASE).orgs["o"][3]
+
 
 @pytest.fixture
 def cache():
@@ -59,7 +61,7 @@ def test_same_result_as_the_detector(cache):
         got = m.observe("o", f"i{k}", r)
         if out:
             now = sorted(out["alert"])
-            psi = json.loads(cache.r.hget("drift:{o}", "psi"))
+            psi = json.loads(cache.r.hget(KEY, "psi"))
             assert psi == pytest.approx(out["psi"], rel=1e-9)
         assert got == now
         seen.add(tuple(got))
@@ -71,7 +73,7 @@ def test_redelivery_counts_once(cache):
     data = rows(W - 1)
     feed(m, data)
     feed(m, data)
-    assert cache.r.hget("drift:{o}", "n") == str(W - 1) and cache.r.hget("drift:{o}", "windows") is None
+    assert cache.r.hget(KEY, "n") == str(W - 1) and cache.r.hget(KEY, "windows") is None
 
 
 def test_parallel_functions_lose_nothing(cache):
@@ -79,7 +81,7 @@ def test_parallel_functions_lose_nothing(cache):
     ms = [Monitor(Cache(URL, timeout=5), BASE) for _ in range(4)]
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(lambda k: ms[k % 4].observe("o", f"i{k // 2}", data[k // 2]), range(2 * len(data))))     # mỗi ảnh giao hai lần
-    s = cache.r.hgetall("drift:{o}")
+    s = cache.r.hgetall(KEY)
     assert (s["windows"], s["n"], s["alert"]) == ("10", "7", '{"brightness":true}')
     for f in THR:
         assert sum(int(v) for k, v in s.items() if k.startswith(f"c:{f}:")) == 7
@@ -94,17 +96,19 @@ def test_units_are_separate(cache):
     assert m.observe("chua_co_moc", "x", TRAIN[0]) is None and m.observe("o", "x", None) is None
 
 
-def test_new_baseline_starts_over(cache):
-    feed(Monitor(cache, BASE), rows(2 * W, 40))
+def test_each_baseline_has_its_own_counters(cache):
+    """Hai phiên bản hàm chạy xen nhau lúc deploy: không xóa số đếm của nhau."""
     b = copy.deepcopy(BASE)
     b["orgs"]["o"]["reference"]["brightness"]["edges"][0] -= 1              # chỉ ngưỡng ô đổi, số đếm giữ nguyên
-    assert Monitor(cache, b).observe("o", "moi", TRAIN[0]) == []
-    assert cache.r.hget("drift:{o}", "n") == "1"
+    old, new = Monitor(cache, BASE), Monitor(cache, b)
+    feed(old, rows(2 * W, 40))
+    assert new.observe("o", "moi", TRAIN[0]) == [] and old.observe("o", "moi", TRAIN[0]) == ["brightness"]
+    assert cache.r.hget(KEY, "n") == cache.r.hget(new.orgs["o"][3], "n") == "1"
 
 
 def test_state_expires(cache):
     feed(Monitor(cache, BASE), rows(1))
-    assert cache.r.ttl("drift:{o}") > 0 and cache.r.ttl("drift:{o}:seen:i0") > 0
+    assert cache.r.ttl(KEY) > 0 and cache.r.ttl(KEY + ":seen:i0") > 0
 
 
 def test_log_only_when_the_alert_changes(cache, caplog):
@@ -118,6 +122,27 @@ def test_log_only_when_the_alert_changes(cache, caplog):
 def test_redis_down_is_not_an_alert():
     assert Monitor(Cache("redis://localhost:1/0"), BASE).observe("o", "a", TRAIN[0]) is None
     assert Monitor(Cache(""), BASE).observe("o", "a", TRAIN[0]) is None
+
+
+def test_broken_state_is_reported_without_breaking_the_cache(cache):
+    cache.r.set(KEY, "khong phai hash")
+    with pytest.raises(redis.ResponseError):
+        Monitor(cache, BASE).observe("o", "a", TRAIN[0])
+    assert cache.usable
+
+
+def test_bad_bins_are_refused():
+    b = copy.deepcopy(BASE)
+    b["orgs"]["o"]["reference"]["brightness"]["counts"].pop()
+    with pytest.raises(ValueError):
+        Monitor(None, b)
+
+
+def test_monitoring_error_does_not_block_the_prediction(db, cache):  # noqa: F811
+    job(db, "a")
+    cache.r.set(KEY, "khong phai hash")
+    assert not worker.handle({"Records": [msg("a")]}, db, cache, Infer(qc=TRAIN[0]), drift=Monitor(cache, BASE))["batchItemFailures"]
+    assert db.predictions.find_one()["flags"] == []
 
 
 def test_other_qc_version_is_refused():
@@ -158,7 +183,7 @@ def test_failed_write_does_not_count_twice(db, cache, monkeypatch):  # noqa: F81
     inf = Infer(qc=TRAIN[0])
     assert worker.handle({"Records": [msg("a")]}, db, cache, inf, drift=m)["batchItemFailures"]
     assert not worker.handle({"Records": [msg("a", 2)]}, db, cache, inf, drift=m)["batchItemFailures"]
-    assert db.predictions.count_documents({}) == 1 and cache.r.hget("drift:{o}", "n") == "1"
+    assert db.predictions.count_documents({}) == 1 and cache.r.hget(KEY, "n") == "1"
 
 
 def test_measured_on_the_original_image(tmp_path):
@@ -197,5 +222,10 @@ def test_lambda_uses_the_baseline(db, cache, tmp_path, monkeypatch):  # noqa: F8
     for name in ("_db", "_cache", "_drift"):
         monkeypatch.setattr(handler, name, None)
     job(db, "ab")
-    assert handler.lambda_handler({"Records": [msg("a"), msg("b")]}, None) == {"batchItemFailures": []}
-    assert cache.r.hget("drift:{o}", "n") == "2"
+    monkeypatch.setattr(handler, "_drift_retry", 0.0)
+    (tmp_path / "b.json").rename(tmp_path / "cho")                         # lỗi đọc tạm thời
+    assert handler.lambda_handler({"Records": [msg("a")]}, None) == {"batchItemFailures": []}
+    (tmp_path / "cho").rename(tmp_path / "b.json")
+    monkeypatch.setattr(handler, "_drift_retry", 0.0)                      # hết thời gian chờ
+    assert handler.lambda_handler({"Records": [msg("b")]}, None) == {"batchItemFailures": []}
+    assert cache.r.hget(KEY, "n") == "1"
