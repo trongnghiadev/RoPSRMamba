@@ -26,7 +26,7 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 - Redis lỗi, mốc hỏng hoặc đơn vị chưa có mốc thì dự đoán vẫn chạy, không có cờ. Không có cờ vì vậy không có nghĩa là không có drift.
 - Mỗi cửa sổ đóng xong lưu một dòng trong Redis (60 cửa sổ gần nhất, hết hạn sau 30 ngày không có ảnh), đọc qua `GET /orgs/{org}/drift` và trang Drift. Mốc mới thì lịch sử bắt đầu lại; trong lúc hai phiên bản hàm chạy xen nhau, trang có thể nhảy qua lại giữa hai mốc.
 - Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Có `ALERT_TOPIC_ARN` thì gửi thêm một thông báo SNS (đơn vị, đặc trưng, PSI, ngưỡng; không có mã ảnh hay thông tin bệnh nhân). Gửi lỗi thì ghi log, và ảnh đến sau 5 phút sẽ gửi lại; đơn vị không gửi ảnh nữa thì thông báo đó không đi. Có thể có thông báo trùng, hoặc thông báo kết thúc của một lần báo chưa từng tới. Đổi mốc khi đang báo, 30 ngày không có ảnh, hoặc Redis mất dữ liệu thì trạng thái bắt đầu lại, nên không có thông báo kết thúc. `ropctl replay` không gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
-- Chưa theo dõi độ tin cậy dự đoán. Tỉ lệ báo nhầm và độ trễ phát hiện: phần E14 trong `experiments/README.md`.
+- Không theo dõi độ tin cậy dự đoán: đã đo, nó không bắt thêm được lỗi ảnh nào đáng kể. Thông báo drift có thể đến từ việc nhóm bệnh nhân đổi, không phải máy chụp hỏng. Ảnh mất màu thì hiện không số đo nào phát hiện được. Tỉ lệ báo nhầm và độ trễ phát hiện: phần E14 trong `experiments/README.md`.
 
 ## Bộ đếm trực tiếp
 
