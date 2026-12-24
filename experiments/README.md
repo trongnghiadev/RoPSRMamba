@@ -542,6 +542,65 @@ Giới hạn:
 - Cách lấy mốc được chọn sau khi xem kết quả trên chính các luồng này, chưa có dữ liệu mới để kiểm lại.
 - Không theo dõi cỡ ảnh thì bỏ lỡ thay đổi chỉ nằm ở cỡ ảnh. Ảnh cũ hơn mốc nhiều có thể bị báo, nhất là ảnh trước 2015.
 
+### Có nên theo dõi thêm độ tin cậy dự đoán
+
+`e14_confidence.py`. Câu hỏi: đếm thêm độ tin cậy max(p, 1 − p) của DenseNet-121 (mô hình được chọn) theo cửa sổ 100 ảnh có giúp gì không. Mô hình tự tin quá mức
+trên ảnh đã học, nên mốc và ngưỡng lấy từ ảnh val, luồng là ảnh test. Thêm một sự cố mà số đo QC không thấy được: ảnh mất màu.
+
+```powershell
+python -m experiments.e14_confidence predict   # khoảng 5.000 ảnh, 30–40 phút trên CPU; cần onnxruntime, data/raw, dump seed
+python -m experiments.e14_confidence run       # khoảng 1 phút; cần work/stats/final_eval và xác suất out-of-fold
+```
+
+Luật đặt trước khi đo: chỉ bật nếu báo nhầm của cả bộ không quá 5 % ở mọi luồng, ít nhất một sự cố được phát hiện nhiều hơn 10 điểm phần trăm, và
+không sự cố nào kém đi quá 5 điểm. **Kết quả: không bật**, vì mức tăng lớn nhất ở một sự cố ảnh chỉ là 4 điểm (mất màu). Báo nhầm của cả bộ là 0 %
+(RetCam 3), 0,5 % (RetCam Envision), 0,4 % (ROP-VL) và 50 % (Phoenix ICON), bằng đúng của riêng QC: thêm độ tin cậy không thêm báo nhầm. Tỉ lệ phát hiện trong 1.000 ảnh, luồng RetCam 3 của Ostrava, 1.000 lần mỗi ô:
+
+| Sự cố | QC (đang dùng) | Độ tin cậy | QC + độ tin cậy | Độ tin cậy, ngưỡng tốt nhất* |
+|---|---|---|---|---|
+| Đổi sang Phoenix ICON, Forus Neo | 100 % | 100 % | 100 % | 100 % |
+| Đổi sang RetCam 3 của FARFUM | 100 % | 51 % | 100 % | 100 % |
+| Đổi sang RetCam Envision | 100 % | 2 % | 100 % | 28 % |
+| Tối 50 % | 100 % | 4 % | 100 % | 49 % |
+| Tối 20 % | 97 % | 0 % | 97 % | 17 % |
+| Mờ, sigma 2 | 100 % | 1 % | 100 % | 24 % |
+| Mờ, sigma 0,5 | 49 % | 0 % | 49 % | 3 % |
+| Mất màu | 0 % | 4 % | 4 % | 54 % |
+| Chỉ còn lượt khám có ROP, ảnh không lỗi (3 bệnh nhân) | 1 % | 97 % | 97 % | 100 % |
+| Chỉ còn lượt khám không ROP, ảnh không lỗi | 0 % | 0 % | 0 % | 2 % |
+
+\* Ngưỡng chỉnh ngay trên luồng test để báo nhầm 5 %: cận trên, không dùng thật được. Cột này và bảng dưới thêm vào sau khi thấy kết quả đầu.
+
+Trên ROP-VL chỉ thử đổi máy và đổi tỉ lệ bệnh, chưa thử tối, mờ, mất màu. Độ tin cậy không phát hiện thêm lần đổi máy nào và báo chậm hơn QC. Chỉ còn
+lượt khám có ROP thì cả hai hầu như không báo (0 % và 1 %); chỉ còn lượt khám không ROP thì cả hai báo 100 % (74 ảnh, 53 bệnh nhân).
+
+Kết luận của mô hình trên chính các ảnh hỏng đó (424 ảnh, 20 bệnh nhân, ngưỡng 0,5):
+
+| Ảnh | AUC | Đổi kết luận | Độ nhạy | Độ đặc hiệu |
+|---|---|---|---|---|
+| Gốc | 0,914 | – | 79 % | 89 % |
+| Tối 50 % | 0,884 | 7,5 % | 71 % | 87 % |
+| Tối 20 % | 0,913 | 4,2 % | 81 % | 88 % |
+| Mờ, sigma 2 | 0,863 | 17,9 % | 55 % | 93 % |
+| Mờ, sigma 0,5 | 0,915 | 2,6 % | 82 % | 87 % |
+| Mất màu | 0,877 | 7,5 % | 70 % | 86 % |
+
+- **Với ngưỡng lấy được từ val, độ tin cậy không cho biết mô hình đang sai.** Mờ sigma 2 làm độ nhạy giảm từ 79 % còn 55 %, nhưng độ tin cậy giảm quá ít để báo (|logit| trung vị 3,4 còn 2,9).
+- **Nó có thể báo khi chỉ bệnh nhân đổi, ảnh không lỗi.** Ô 97 % chỉ dựa trên 3 bệnh nhân, nên chưa tách được "tỉ lệ bệnh đổi" khỏi "ít bệnh nhân, ảnh
+  giống nhau", và ROP-VL không lặp lại điều này. Đây không phải sự cố ảnh nên không tính vào luật ở trên.
+- **QC đang dùng cũng có nhược điểm đó:** ở ROP-VL, chỉ còn lượt khám không ROP thì QC báo 100 %. Có thông báo drift không có nghĩa là máy chụp hỏng.
+- **Mất màu vẫn là lỗ hổng:** mô hình có dấu hiệu kém đi mà không số đo nào báo. Muốn bắt thì nên đo thẳng màu của ảnh; việc này chưa làm.
+- Mốc out-of-fold của train, vốn nhiều ảnh hơn val, không dùng được: báo nhầm 84–100 % ở cả bốn luồng, có lẽ vì độ tin cậy của năm mô hình out-of-fold khác nhau nhiều và khác mô hình đem dùng.
+
+Giới hạn:
+- Val của mỗi máy Ostrava chỉ có 10–21 bệnh nhân nên ngưỡng rộng (0,65 ở RetCam 3). Độ tin cậy vì vậy không báo nhầm, nhưng cũng kém nhạy; có thêm bệnh
+  nhân để đặt ngưỡng thì nên đo lại. Val cũng đã dùng để chọn epoch, nên mốc có thể hơi lạc quan.
+- Bảng kết luận trên ảnh hỏng chỉ có 3 bệnh nhân có ROP trong 20, nên độ nhạy rất bất định. Lấy mẫu lại theo bệnh nhân (khoảng 95 %), AUC giảm 0,004–0,116 khi mờ
+  sigma 2 và 0,014–0,054 khi tối 50 %; khi mất màu thì từ giảm 0,070 đến tăng 0,015, tức chưa chắc có giảm.
+- Luồng Phoenix ICON chỉ gồm ảnh test (11 bệnh nhân) thì riêng QC đã báo nhầm 50 % số lần: ảnh test tối hơn train (độ sáng trung vị 70 so với 85).
+  Trên val và test gộp lại (mục đầu E14) là 2 %. Mốc đang xuất không theo dõi luồng này.
+- Chỉ đo với DenseNet-121, chưa đo độ bất đồng giữa các mô hình.
+
 ### So PSI với KS, MMD và kiểm theo ngày
 
 `e14_compare.py`, cùng cách phát lại, tham chiếu riêng, 5 seed. Mỗi seed hiệu chỉnh lại ngưỡng (1.000 lần phát lại trên train), đo báo nhầm

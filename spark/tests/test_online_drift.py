@@ -175,3 +175,88 @@ def test_export_uses_the_latest_training_images(by_date, tmp_path, monkeypatch):
     det = Detector(vl["reference"], vl["thresholds"])
     out = [det.add({"brightness": 200.0, "blur_lapvar": 60.0, "resolution": f"{i}x{i}"}) for i in range(200)]
     assert "brightness" in out[-1]["alert"] and "resolution" not in out[-1]["psi"]
+
+
+# --- độ tin cậy dự đoán (experiments/e14_confidence.py) ---
+
+@pytest.fixture
+def confidence():
+    pytest.importorskip("cv2")
+    from experiments import e14_confidence
+    return e14_confidence
+
+
+def test_confidence_psi_matches_detector_definition(confidence):
+    rng = np.random.default_rng(0)
+    old, new = rng.gamma(3, 2, 500), rng.gamma(3, 3, 250)
+    ref = confidence.reference(old)
+    assert ref["counts"].sum() == 500 and len(ref["counts"]) == 10
+    got = confidence.psi_of(ref, new, np.arange(250), 100)                     # 50 ảnh cuối chưa đủ cửa sổ
+    want = [psi_counts(ref["counts"], np.histogram(new[i:i + 100], [-np.inf, *ref["edges"], np.inf])[0]) for i in (0, 100)]
+    assert np.allclose(got, want)
+
+
+def test_losing_colour_is_invisible_to_quality_features(confidence):
+    import cv2
+    img = np.random.default_rng(0).integers(0, 256, (64, 64, 3), np.uint8)
+    grey = confidence.damage(img, "gray")
+    assert (grey[..., 0] == grey[..., 2]).all() and not (img == grey).all()
+    a, b = (cv2.cvtColor(x, cv2.COLOR_BGR2GRAY) for x in (img, grey))
+    assert np.abs(a.astype(int) - b).max() <= 1
+    assert confidence.damage(img, "dark50").mean() < 0.55 * img.mean()
+
+
+def scored(n=60):
+    """Bảng như `table`: RetCam 3 Ostrava (train, val, test) và các nguồn thay thế."""
+    import pandas as pd
+    rows = [("ostrava", "Clarity RetCam 3", s) for s in ("train", "val", "test")]
+    rows += [("ostrava", "Phoenix ICON", s) for s in ("train", "test")] + [("hvdropdb", "Forus 3nethra Neo", s) for s in ("train", None)]
+    out = []
+    for source, device, split in rows:
+        for k in range(n):
+            out.append({"image_id": f"{source}-{device}-{split}-{k}", "source": source, "device": device, "split": split, "case_id": f"{device}-{split}-{k // 3}",
+                        "patient_key": f"{device}-{split}-{k // 6}", "conf": np.nan if split == "train" else 1.0 + k, "rop": float(k < 9) if split == "test" else np.nan})
+    return pd.DataFrame(out)
+
+
+def test_incidents_never_use_training_images(confidence, tmp_path, monkeypatch):
+    import pandas as pd
+    monkeypatch.setattr(confidence, "OUT", str(tmp_path))
+    every = scored()
+    base = every[(every.device == "Clarity RetCam 3") & (every.split == "test")]
+    z = pd.DataFrame([{"image_id": i, "kind": k, "z": 7.0} for i in base.image_id for k in confidence.KINDS])
+    pd.DataFrame([{"image_id": i, "kind": k, "brightness": 1.0, "blur_lapvar": 2.0} for i in base.image_id for k in confidence.KINDS if k != "gray"]).to_parquet(tmp_path / "damaged.parquet")
+    got = confidence.incidents("RetCam 3", every, z, base.assign(brightness=50.0, blur_lapvar=30.0))
+    assert not any((g.split == "train").any() or g.conf.isna().any() for g in got.values())
+    assert len(got["đổi sang Forus Neo"]) == 60 and set(got["đổi sang Phoenix ICON"].split) == {"test"}
+    assert (got["tối 50 %"].conf == 7).all() and (got["tối 50 %"].brightness == 1).all()
+    assert (got["mất màu"].conf == 7).all() and (got["mất màu"].brightness == 50).all()
+    sick, well = (got[f"chỉ còn lượt khám {k} (không phải lỗi ảnh)"] for k in ("có ROP", "không ROP"))
+    assert len(sick) == 9 and len(well) == 51 and not set(sick.case_id) & set(well.case_id)
+
+
+def test_harm_reads_signed_logits(confidence, tmp_path, monkeypatch):
+    monkeypatch.setattr(confidence, "OUT", str(tmp_path))
+    every = scored(20)
+    ids = every[(every.device == "Clarity RetCam 3") & (every.split == "test")].image_id.tolist()     # 9 ảnh đầu có ROP
+    lines = [f"{i},none,{1 if k < 9 else -1}" for k, i in enumerate(ids)]
+    lines += [f"{i},{kind},{0 if kind == 'gray' else (-1 if k < 9 else 1)}" for kind in confidence.KINDS for k, i in enumerate(ids)]
+    (tmp_path / "logits_x.csv").write_text("\n".join(lines), encoding="utf-8")
+    h = confidence.harm(every).set_index("ảnh")
+    assert h.loc["none", ["AUC", "đổi kết luận", "độ nhạy", "độ đặc hiệu"]].tolist() == [1, 0, 1, 1]
+    assert h.loc["blur2", ["AUC", "đổi kết luận", "độ nhạy", "độ đặc hiệu"]].tolist() == [0, 1, 0, 0]
+    assert h.loc["gray", "AUC"] == 0.5 and h.loc["gray", "đổi kết luận"] == 11 / 20    # bằng điểm tính một nửa; logit 0 là "có ROP"
+
+
+def test_confidence_threshold_splits_by_patient_and_has_a_floor(confidence, monkeypatch):
+    from experiments import e14_online_drift as e14
+    d, seen, real = scored(120).query("device == 'Clarity RetCam 3' and split == 'val'"), [], e14.group
+    monkeypatch.setattr(e14, "group", lambda x: seen.append(set(x.patient_key)) or real(x))
+    refs = []
+    monkeypatch.setattr(confidence, "reference", lambda v, f=confidence.reference: refs.append(set(v)) or f(v))
+    t = confidence.threshold(np.random.default_rng(0), d, w=50, n=200, splits=3, reps=2)
+    assert t >= e14.FLOOR and len(seen) == 3
+    for live, ref in zip(seen, refs):
+        assert not live & set(d.patient_key[d.conf.isin(ref)])
+    monkeypatch.setattr(e14, "FLOOR", 99)
+    assert confidence.threshold(np.random.default_rng(0), d, w=50, n=200, splits=1, reps=1) == 99
