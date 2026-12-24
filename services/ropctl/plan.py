@@ -37,16 +37,16 @@ def unit(*parts):
     return int.from_bytes(hashlib.sha256(":".join(map(str, parts)).encode()).digest()[:8], "big") / 2 ** 64
 
 
-def schedule(cases, images, orgs, speed, sample=1.0, limit=None, device=None, seed=0):
+def schedule(cases, images, orgs, speed, sample=1.0, limit=None, device=None, seed=0, since=None):
     """cases, images: document của dump (`exam_date` đã là chuỗi so được). `limit`: số ảnh đầu của mỗi đơn vị.
-    `device`: {đơn vị: tên máy} chỉ lấy ảnh của máy đó."""
+    `device`: {đơn vị: tên máy} chỉ lấy ảnh của máy đó. `since`: {đơn vị: "YYYY-MM-DD"} bỏ ca khám trước ngày đó."""
     by_case = {}
     for i in images:
         if i["org_id"] in orgs and i["status"] == "ingested" and i["device"] == (device or {}).get(i["org_id"], i["device"]):
             by_case.setdefault(i["case_id"], []).append(i)
     out = []
     for org in orgs:
-        mine = [c for c in cases if c["org_id"] == org and c["_id"] in by_case]
+        mine = [c for c in cases if c["org_id"] == org and c["_id"] in by_case and c["exam_date"] >= (since or {}).get(org, "")]
         rank = {d: k for k, d in enumerate(sorted({c["exam_date"] for c in mine}))}
         rows = []
         for c in mine:

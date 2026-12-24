@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import time
+from datetime import date
 
 SOURCES = ("ostrava", "shenzhen", "farfum", "hvdropdb", "rop_vl")
 NEW_CAMERA = "Forus 3nethra Neo"
@@ -44,6 +45,14 @@ def pair(x):
     return f"org_{k}", v
 
 
+def day(x):
+    try:
+        org, v = pair(x)
+        return org, date.fromisoformat(v).isoformat()
+    except (ValueError, argparse.ArgumentTypeError):
+        raise argparse.ArgumentTypeError("dạng <nguồn>=YYYY-MM-DD") from None
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="ropctl", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     r = p.add_subparsers(dest="cmd", required=True).add_parser("replay", help="phát lại lượt khám theo thời gian")
@@ -52,6 +61,7 @@ def main(argv=None):
     r.add_argument("--images", type=int, help="số ảnh đầu của mỗi đơn vị (mặc định: tất cả)")
     r.add_argument("--sample", type=share, default=0.2, help="tỉ lệ ảnh gửi suy luận")
     r.add_argument("--device", type=pair, action="append", default=[], help='chỉ lấy ảnh của một máy, ví dụ "ostrava=Clarity RetCam 3"')
+    r.add_argument("--since", type=day, action="append", default=[], help='bỏ ca khám trước ngày này, ví dụ "rop_vl=2015-01-01"')
     r.add_argument("--incident", choices=("camera", "dark", "blur"), help=f"camera: đổi sang ảnh {NEW_CAMERA}; dark, blur: làm hỏng ảnh")
     r.add_argument("--incident-org", choices=SOURCES, default="ostrava")
     r.add_argument("--incident-at", type=int, default=300, help="sự cố bắt đầu ở ảnh thứ mấy của đơn vị")
@@ -66,12 +76,15 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.workers < 1 or (a.images is not None and a.images < 1):
         p.error("--workers và --images phải từ 1")
+    extra = {o.removeprefix("org_") for o, _ in a.since} - set(a.orgs)
+    if extra:
+        p.error(f"--since có đơn vị không nằm trong --orgs: {', '.join(sorted(extra))}")
 
     from services.ropctl.plan import schedule, with_incident
     images = read(f"{a.seed_dir}/images.ndjson")
     cases = [{**c, "exam_date": c["exam_date"]["$date"]} for c in read(f"{a.seed_dir}/cases.ndjson")]
     orgs = [f"org_{s}" for s in dict.fromkeys(a.orgs)]
-    items = schedule(cases, images, orgs, a.speed, a.sample, a.images, dict(a.device))
+    items = schedule(cases, images, orgs, a.speed, a.sample, a.images, dict(a.device), since=dict(a.since))
     if not items:
         p.error("không có ảnh nào khớp")
     if a.incident:

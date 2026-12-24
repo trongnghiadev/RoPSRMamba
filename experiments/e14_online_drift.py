@@ -9,7 +9,7 @@
   (HVDROPDB, khác bệnh viện, lấy có hoàn lại từ 160 ảnh), hoặc ảnh bị làm tối, mờ nhân tạo.
     python3 -m experiments.e14_online_drift prepare       (cần lakehouse cục bộ và data/raw)
     python3 -m experiments.e14_online_drift run
-    python3 -m experiments.e14_online_drift export        (mốc và ngưỡng cho services/inference/drift.py)
+    python3 -m experiments.e14_online_drift export        (mốc và ngưỡng cho services/inference/drift.py; cần e14_by_date prepare)
 """
 import argparse
 import json
@@ -101,9 +101,9 @@ def alerts(p, thr):
     return hit
 
 
-def calibrate(rng, train, w, n, reps, fixed_ref=None, splits=200):
+def calibrate(rng, train, w, n, reps, fixed_ref=None, splits=200, features=FEATURES):
     """Ngưỡng riêng từng đặc trưng: phân vị sao cho cả bộ đặc trưng báo ở khoảng 5 % lần phát lại không sự cố."""
-    pats, peaks = train.patient_key.unique(), {f: [] for f in FEATURES}
+    pats, peaks = train.patient_key.unique(), {f: [] for f in features}
     for _ in range(splits):
         half = set(rng.permutation(pats)[:len(pats) // 2])
         side = train.patient_key.isin(half)
@@ -111,18 +111,38 @@ def calibrate(rng, train, w, n, reps, fixed_ref=None, splits=200):
         b = binned(ref, g["df"])
         for _ in range(reps // splits):
             p = windows(ref, b, replay(rng, g, n), w)
-            for f in FEATURES:
+            for f in features:
                 peaks[f].append(np.minimum(p[f][1:], p[f][:-1]).max())
     peaks = {f: np.array(v) for f, v in peaks.items()}
     for q in np.arange(0.95, 1, 0.0025):
         thr = {f: float(np.quantile(v, q)) for f, v in peaks.items()}
-        if np.mean(np.any([peaks[f] > thr[f] for f in FEATURES], axis=0)) <= 0.05:
+        if np.mean(np.any([peaks[f] > thr[f] for f in features], axis=0)) <= 0.05:
             break
     return {f: max(v, FLOOR) for f, v in thr.items()}
 
 
 NAMES = {"Ostrava RetCam 3": ("ostrava", "Clarity RetCam 3"), "Ostrava Phoenix ICON": ("ostrava", "Phoenix ICON"),
          "Ostrava cả ba máy": ("ostrava", None), "ROP-VL": ("rop_vl", None)}
+
+
+# ROP-VL đổi cách cắt ảnh trong năm 2014: trước đó ảnh rộng khoảng 620 px, từ 2015 hầu hết trên 1.000 px và cỡ còn dao động vài phần trăm quanh
+# vài mức. Vì vậy mốc là 300 ảnh train gần nhất, không lấy trước 2015, và không theo dõi cỡ ảnh. Giữ 300 ảnh vì mốc càng lớn thì ngưỡng hiệu chỉnh
+# càng chặt, mà mốc từ 2015 với ngưỡng chặt như thế thì chưa thử được trên ảnh đến sau (experiments/e14_by_date.py).
+ROP_VL_SINCE, ROP_VL_LAST = "2015-01-01", 300
+BY_DATE = ["exam_date", "case_id", "source_path"]
+
+
+def with_dates(d):
+    """Thêm `exam_date`, `source_path` của ROP-VL; bỏ nguồn khác."""
+    path = f"{OUT}/rop_vl_dates.parquet"
+    if not os.path.exists(path):
+        raise SystemExit(f"thiếu {path}: chạy python3 -m experiments.e14_by_date prepare trước")
+    return d.merge(pd.read_parquet(path), on="image_id", validate="one_to_one")
+
+
+def recent(d, since=ROP_VL_SINCE, last=ROP_VL_LAST):
+    """`last` ảnh cuối theo ngày khám kể từ `since`."""
+    return d[d.exam_date >= since].sort_values(BY_DATE).tail(last)
 
 
 def pick(x, source, device):
@@ -214,12 +234,13 @@ def run(reps=1000, n=1000):
 
 def export(w=100, n=1000):
     """Tham chiếu riêng và ngưỡng hiệu chỉnh, như cột "riêng, hiệu chỉnh". Tham chiếu phải đúng máy mà đơn vị đang dùng: lấy cả ba máy
-    của Ostrava thì luồng chỉ có một máy bị báo suốt. Kịch bản của đề tài là luồng RetCam 3 nên lấy máy đó; đơn vị đổi máy thật thì xuất lại."""
+    của Ostrava thì luồng chỉ có một máy bị báo suốt. Kịch bản của đề tài là luồng RetCam 3 nên lấy máy đó; đơn vị đổi máy thật thì xuất lại.
+    ROP-VL: ảnh gần nhất (`recent`), chỉ độ sáng và độ nét."""
     train = load()[1]
     out = {"qc_version": QC_VERSION, "window": w, "consecutive": 2, "orgs": {}}
-    for source, name in (("ostrava", "Ostrava RetCam 3"), ("rop_vl", "ROP-VL")):
-        mine = pick(train, *NAMES[name])
-        out["orgs"][f"org_{source}"] = {"reference": build_reference(mine), "thresholds": calibrate(np.random.default_rng(0), mine, w, n, 1000)}
+    for source, mine, features in (("ostrava", pick(train, *NAMES["Ostrava RetCam 3"]), FEATURES), ("rop_vl", recent(with_dates(train)), NUMERIC)):
+        ref, thr = build_reference(mine), calibrate(np.random.default_rng(0), mine, w, n, 1000, features=features)
+        out["orgs"][f"org_{source}"] = {"reference": {f: ref[f] for f in features}, "thresholds": thr}
         print(source, len(mine), "ảnh", out["orgs"][f"org_{source}"]["thresholds"])
     with open(f"{OUT}/baseline.json", "w", encoding="utf-8") as f:
         json.dump(out, f)
