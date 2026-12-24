@@ -631,7 +631,7 @@ Năm tính năng dưới đây dựa trên những gì đã có (dump MongoDB, p
 
 - **Dữ liệu:** chủ yếu Ostrava (188 bệnh nhân, nhiều lượt khám, có PMA thật); Shenzhen và ROP-VL nếu có bệnh nhân khám nhiều lần.
 - **Truy vấn:** Q6 (§6.11, Window `lag` theo `patient_key`).
-- **Thống kê R** (A8, §6.13): mô tả thời điểm ROP xuất hiện theo PMA; đường Kaplan–Meier theo nhóm tuổi thai. Chỉ khoảng 30 bệnh nhân Ostrava có ROP, nên **chỉ mô tả, không kiểm định**, báo cáo khoảng tin cậy rộng.
+- **Thống kê R** (A8, §6.13): mô tả thời điểm ROP xuất hiện theo PMA; đường Kaplan–Meier theo nhóm tuổi thai. Chỉ 18 bệnh nhân Ostrava có ROP, nên **chỉ mô tả, không kiểm định**, báo cáo khoảng tin cậy rộng.
 - **Tính nhất quán của dự đoán:** cảnh báo khi mô hình dự đoán giai đoạn giảm vô lý giữa hai lượt khám liên tiếp mà không có điều trị. Đây vừa là kiểm tra mô hình, vừa là kiểm tra nhãn.
 
 ---
@@ -707,7 +707,7 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | Quy mô | 11.141 tệp → **10.958 ảnh khác nhau** (SHA256) → 10.820 dùng được sau cách ly trong dump mẫu (138 ảnh), 10.812 sau khi chạy đủ 12 quy tắc sửa (146 ảnh); 2.710 lượt khám; dung lượng giữ lại ≈ 6,3 GB |
 | Chất lượng dữ liệu | 24 ảnh trùng mâu thuẫn nhãn; 114 ảnh mã nhãn không định nghĩa; 22 ảnh trùng giữa Shenzhen ↔ ROP-VL (4 cặp khác nhãn); metadata ngoài khoảng ở 4 bệnh nhân; EXIF chứa ngày khám/serial máy ở 2.507 ảnh (chi tiết §6.12) |
 | Khử trùng lặp | dHash/tương quan ảnh thu nhỏ cho rất nhiều cặp trùng giả giữa các ảnh đáy mắt; tương quan chi tiết mạch máu vùng trung tâm tách rõ cặp trùng (≥ 0,82) và không trùng (≤ 0,3) → cơ sở cho thiết kế `J4_dedup` và tập chuẩn của E2 |
-| Phân bố nhãn | Ostrava có 6.004 ảnh nhưng chỉ khoảng 30 bệnh nhân ROP; AP-ROP chỉ 1 bệnh nhân → số ảnh lớn không đồng nghĩa với đa dạng; ảnh hưởng tới A2, A6 và chia tập |
+| Phân bố nhãn | Ostrava có 6.004 ảnh nhưng chỉ 18 bệnh nhân ROP; AP-ROP chỉ 1 bệnh nhân → số ảnh lớn không đồng nghĩa với đa dạng; ảnh hưởng tới A2, A6 và chia tập |
 | MongoDB | Dump mẫu 13 collection (≈ 24 MB, < 5% giới hạn M0) qua toàn bộ kiểm tra validator, tham chiếu chéo, phân quyền; chưa nạp vào máy chủ thật |
 | Prototype cục bộ (22/12/2026) | MongoDB → PySpark → R → API chạy trong Docker. Q1–Q10 đúng 34/34 mục so với `ref.query_answers`; 12/12 quy tắc sửa đúng data contract (10.958 → 10.812 ảnh dùng được); báo cáo R A1–A5; API 16/16 test, vẫn trả đúng khi tắt Redis |
 | E10 (cục bộ) | 10×: đẩy `$match/$project` xuống Mongo 1,43 s so với lọc trong Spark 2,12 s (truy vấn theo nguồn × nhãn); Parquet đã đồng bộ nhanh hơn đẩy xuống 1,9–4,8 lần ở truy vấn quét gần hết collection; ở 1× ba cách không khác nhau rõ (chi tiết `experiments/README.md`) |
@@ -833,7 +833,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 | Phát lại dữ liệu làm vượt hạn mức Lambda, M0 hoặc Redis | Trung bình | Suy luận trên mẫu, giới hạn hệ số tua và reserved concurrency; theo dõi hạn mức trên dashboard; phát lại đầy đủ tối đa 1 lần/tháng |
 | Thẻ sức khỏe bị hiểu là chỉ trích tác giả bộ dữ liệu | Thấp–TB | Liên hệ tác giả trước khi công bố; lời văn trung tính; kèm cách tái hiện từng lỗi |
 | Cơ chế differential privacy cài sai | Trung bình | Dùng thư viện đã kiểm chứng (OpenDP); kiểm thử tấn công E17; chỉ tuyên bố là minh họa kỹ thuật |
-| Dữ liệu dòng thời gian quá ít (≈ 30 bệnh nhân ROP) | Cao | Chỉ mô tả, không kiểm định; nêu rõ giới hạn |
+| Dữ liệu dòng thời gian quá ít (18 bệnh nhân ROP) | Cao | Chỉ mô tả, không kiểm định; nêu rõ giới hạn |
 | Lộ key Colab | Thấp–TB | Quyền hẹp theo prefix, Colab Secrets, xoay vòng, CloudTrail |
 | Phiên bản Spark/Iceberg không khớp giữa EC2 và Glue | Thấp | Ghim Spark 3.5 + Iceberg cùng dòng phiên bản với Glue 5.0 trong Docker image của EC2; test chạy cùng job trên cả hai |
 
@@ -867,7 +867,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 
 ## 14. Quyết định cần chốt
 
-1. Danh sách bộ dữ liệu và kết quả kiểm tra license. Khảo sát ban đầu: `KHAO_SAT_BO_DU_LIEU_ROP.md` — đã mở trang tải, đề xuất 4 bộ chính **Ostrava (RIDIRP), Shenzhen, FARFUM-RoP, ROP-VL** + HVDROPDB làm bộ phụ (đã tải và kiểm tra: chỉ 164 ảnh phân loại khác nhau, không có ID bệnh nhân; giữ cho kiểm tra chéo thiết bị và mask phân đoạn) — tổng ≈ 10.800 ảnh, ≈ 10–13 GB thô; đều công khai, CC BY 4.0 hoặc CC0; Macretina khi có bản công khai. Shenzhen đã tải và kiểm tra (có ID bệnh nhân trong xlsx; 7 cặp ảnh trùng mang ID khác nhau); ROP-VL đã tải và kiểm tra (2.020 ảnh, 8 lớp gồm GĐ4–5, metadata đầy đủ; chỉ 22 ảnh trùng Shenzhen nhưng 4 cặp khác nhãn); Ostrava đã tải và kiểm tra (6.004 ảnh, 188 bệnh nhân, 3 máy; chỉ ~30 bệnh nhân có ROP, AP-ROP chỉ 1 bệnh nhân; ingest bản `images_stack_without_captions/` để bỏ chữ in đè theo máy); tổng 5 bộ ≈ 10.770 ảnh khác nhau, ≈ 6,3 GB sau khi bỏ bản sao; FARFUM-RoP đã tải và kiểm tra (1.533 ảnh RetCam3, 68 bệnh nhân, không trùng; bản công khai chỉ có nhãn plus 1/2/3; EXIF chứa ngày khám và serial máy → xác nhận bước xóa EXIF ở §6.1 là bắt buộc); còn phải tải thử để đếm ảnh và chốt cách xử lý license "non-commercial" của Ostrava.
+1. Danh sách bộ dữ liệu và kết quả kiểm tra license. Khảo sát ban đầu: `KHAO_SAT_BO_DU_LIEU_ROP.md` — đã mở trang tải, đề xuất 4 bộ chính **Ostrava (RIDIRP), Shenzhen, FARFUM-RoP, ROP-VL** + HVDROPDB làm bộ phụ (đã tải và kiểm tra: chỉ 164 ảnh phân loại khác nhau, không có ID bệnh nhân; giữ cho kiểm tra chéo thiết bị và mask phân đoạn) — tổng ≈ 10.800 ảnh, ≈ 10–13 GB thô; đều công khai, CC BY 4.0 hoặc CC0; Macretina khi có bản công khai. Shenzhen đã tải và kiểm tra (có ID bệnh nhân trong xlsx; 7 cặp ảnh trùng mang ID khác nhau); ROP-VL đã tải và kiểm tra (2.020 ảnh, 8 lớp gồm GĐ4–5, metadata đầy đủ; chỉ 22 ảnh trùng Shenzhen nhưng 4 cặp khác nhãn); Ostrava đã tải và kiểm tra (6.004 ảnh, 188 bệnh nhân, 3 máy; chỉ 18 bệnh nhân có ROP, AP-ROP chỉ 1 bệnh nhân; ingest bản `images_stack_without_captions/` để bỏ chữ in đè theo máy); tổng 5 bộ ≈ 10.770 ảnh khác nhau, ≈ 6,3 GB sau khi bỏ bản sao; FARFUM-RoP đã tải và kiểm tra (1.533 ảnh RetCam3, 68 bệnh nhân, không trùng; bản công khai chỉ có nhãn plus 1/2/3; EXIF chứa ngày khám và serial máy → xác nhận bước xóa EXIF ở §6.1 là bắt buộc); còn phải tải thử để đếm ảnh và chốt cách xử lý license "non-commercial" của Ostrava.
 2. Loại tài khoản AWS (trước/sau 15/07/2025) và ngân sách tháng (đề xuất $10, Glue jobs $10 tổng).
 3. Region: `ap-south-1` (Mumbai). Tài khoản nằm trong một AWS Organization có chính sách chỉ mở vùng này; EMR Serverless và IAM Access Analyzer bị chặn ở mọi vùng.
 4. Kho vận hành: MongoDB Atlas M0 (đã chốt); xác nhận dự án chỉ dùng dữ liệu công khai (điều kiện để chấp nhận allowlist mở của M0, §8).

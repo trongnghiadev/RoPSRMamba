@@ -10,7 +10,7 @@
 
 | # | Bộ dữ liệu | Ảnh / bệnh nhân | Nhãn | ID bệnh nhân | Tệp tải (✅) | Dung lượng (✅) | License trên trang tải (✅) | Khả dụng |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **Ostrava (RIDIRP)** (đã tải và kiểm tra, §2.1) | 6.004 / 188 (ROP thật ~30 bệnh nhân) | 13 mã chẩn đoán (0–12; dữ liệu có thêm mã 13 không định nghĩa) + plus form | **Có** | [Kaggle](https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop) v4: `images/`, `images_stack/`, `images_stack_without_captions/`, `infant_retinal_database_info.csv/.xlsx` (cần tài khoản Kaggle để tải) | 8,02 GB (3 bản sao của cùng bộ ảnh) | **CC0** — nhưng mô tả ghi "free-for-non-commercional usage" (xem §2.1) | ✅ Công khai |
+| 1 | **Ostrava (RIDIRP)** (đã tải và kiểm tra, §2.1) | 6.004 / 188 (ROP thật 18 bệnh nhân) | 13 mã chẩn đoán (0–12; dữ liệu có thêm mã 13 không định nghĩa) + plus form | **Có** | [Kaggle](https://www.kaggle.com/datasets/jananowakova/retinal-image-dataset-of-infants-and-rop) v4: `images/`, `images_stack/`, `images_stack_without_captions/`, `infant_retinal_database_info.csv/.xlsx` (cần tài khoản Kaggle để tải) | 8,02 GB (3 bản sao của cùng bộ ảnh) | **CC0** — nhưng mô tả ghi "free-for-non-commercional usage" (xem §2.1) | ✅ Công khai |
 | 2 | **Shenzhen** (đã tải và kiểm tra, §2.2) | 1.099 / 483 | Normal, ROP GĐ1–3, sẹo laser | **Có** (trong `zip information.xlsx`) | [Figshare 25514449](https://doi.org/10.6084/m9.figshare.25514449) v2: `ROP dataset.zip` + `zip information.xlsx` | 193,74 MB | **CC BY 4.0** | ✅ Công khai, tải trực tiếp |
 | 3 | **FARFUM-RoP** (đã tải và kiểm tra, §2.3) | 1.533 / 68 | Bản công khai chỉ có nhãn 1/2/3 (normal/pre-plus/plus, cần xác nhận); không có stage | **Có** | [Figshare collection 6721269](https://doi.org/10.6084/m9.figshare.c.6721269.v2) v2: 70 mục = 68 tệp `patientNN.rar` + `Dataset_Labels.xlsx` + `Dataset_Details.xlsx` | ví dụ `patient01.rar` 52,63 MB; tổng chưa cộng | **CC BY 4.0** (đã xem trên mục `patient01.rar`) | ✅ Công khai, tải từng tệp |
 | 4 | **HVDROPDB** (đã tải và kiểm tra, §2.4) | Phân loại: 185 tệp nhưng **chỉ 164 ảnh khác nhau** (bệnh nhân: không có thông tin) + phân đoạn 300 cặp ảnh/mask | ROP/Normal; mask OD/mạch/ridge | **Không có** | [Mendeley xw5xc7xrmp v3](https://data.mendeley.com/datasets/xw5xc7xrmp/3): `HVDROPDB_RetCam_Neo_Classification.rar` 198 MB, `HVDROPDB_RetCam_Neo_Segmentation.zip` 326 MB | 524 MB | **CC BY 4.0** | ✅ Công khai, tải trực tiếp |
@@ -55,7 +55,7 @@ Tải bằng trình duyệt (nút Download trên Kaggle, không cần API token)
 | 13 | **không có trong bảng mã** | 114 | 1 (bệnh nhân 55) |
 
 - Plus form: 5.375 ảnh PF0, 629 ảnh PF2; **không có PF1 (pre-plus)**. Plus chỉ xuất hiện ở AP-ROP, ROP2, ROP1.
-- **Hệ quả:** tuy 6.004 ảnh, ROP thật (DG 1–4, 8) chỉ có **khoảng 30 bệnh nhân**; AP-ROP và ROP3 gần như là một/hai bệnh nhân → khi chia theo bệnh nhân, các lớp này có thể **không có mặt ở tập kiểm tra**; số ảnh lớn không phản ánh độ đa dạng. Một nửa số ảnh là bình thường, 1/6 là xuất huyết (bệnh khác ROP) → cần quyết định gộp vào `rop_binary = 0` hay tách nhãn `other_pathology`.
+- **Hệ quả:** tuy 6.004 ảnh, ROP thật (DG 1–4, 8) chỉ có **18 bệnh nhân** (đếm hợp; cộng theo từng mã ở bảng trên ra 30 vì một trẻ có thể đổi mã giữa các lượt khám; thêm nhóm sau điều trị là 20); AP-ROP và ROP3 gần như là một/hai bệnh nhân → khi chia theo bệnh nhân, các lớp này có thể **không có mặt ở tập kiểm tra**; số ảnh lớn không phản ánh độ đa dạng. Một nửa số ảnh là bình thường, 1/6 là xuất huyết (bệnh khác ROP) → cần quyết định gộp vào `rop_binary = 0` hay tách nhãn `other_pathology`.
 - 18 bệnh nhân đổi chẩn đoán giữa các lượt khám (ví dụ ROP1 → ROP2 → sau điều trị) → nhãn gắn theo **lượt khám**, không theo bệnh nhân.
 
 **Lỗi và rủi ro:**
@@ -173,7 +173,7 @@ Tải tay (Figshare chặn tải tự động) vào `data/raw/rop_vl/ROP-VL.zip`
 | **Bổ sung khi có bản công khai** | Macretina |
 | **Kiểm thử hệ thống** | COph100 (dedup); phần phân đoạn HVDROPDB/Macretina (cho đề cương RoP-SR-Mamba) |
 
-**Quy mô (đã đo trên tệp thật, 21/12/2026):** Ostrava 6.004 tệp (5.985 ảnh khác nhau), Shenzhen 1.099 (1.092), FARFUM-RoP 1.533, ROP-VL 2.020 (2.019; 22 ảnh trùng Shenzhen), HVDROPDB phân loại 185 (164) → **khoảng 10.770 ảnh khác nhau**, ~2.000 bệnh nhân. Trùng chéo giữa các bộ chỉ có cặp Shenzhen ↔ ROP-VL. Lưu ý số bệnh nhân **có ROP** nhỏ hơn nhiều so với số ảnh (Ostrava chỉ ~30 bệnh nhân ROP trên 188). Dung lượng tải về: Ostrava 7,97 GB (3 bản; một bản 2,6–2,7 GB) + Shenzhen 0,2 + ROP-VL 0,69 + HVDROPDB 0,55 + FARFUM 2,2 GB ≈ **11,6 GB** ở tầng `landing/`, khoảng **6,3 GB** sau khi chỉ giữ một bản Ostrava. Nằm trong hạn mức S3 và ngân sách ở §9 của đề tài.
+**Quy mô (đã đo trên tệp thật, 21/12/2026):** Ostrava 6.004 tệp (5.985 ảnh khác nhau), Shenzhen 1.099 (1.092), FARFUM-RoP 1.533, ROP-VL 2.020 (2.019; 22 ảnh trùng Shenzhen), HVDROPDB phân loại 185 (164) → **khoảng 10.770 ảnh khác nhau**, ~2.000 bệnh nhân. Trùng chéo giữa các bộ chỉ có cặp Shenzhen ↔ ROP-VL. Lưu ý số bệnh nhân **có ROP** nhỏ hơn nhiều so với số ảnh (Ostrava chỉ 18 bệnh nhân ROP trên 188). Dung lượng tải về: Ostrava 7,97 GB (3 bản; một bản 2,6–2,7 GB) + Shenzhen 0,2 + ROP-VL 0,69 + HVDROPDB 0,55 + FARFUM 2,2 GB ≈ **11,6 GB** ở tầng `landing/`, khoảng **6,3 GB** sau khi chỉ giữ một bản Ostrava. Nằm trong hạn mức S3 và ngân sách ở §9 của đề tài.
 
 ### 3.1. Khả năng hợp nhất nhãn
 
