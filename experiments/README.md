@@ -299,13 +299,13 @@ nhất 1,5 lần. **Không tệp INT8 nào đạt, cả bốn mô hình phục v
 
 ## Xác suất out-of-fold và ảnh nghi sai nhãn (train, 24/12/2026)
 
-```powershell
+```bash
 docker exec rop-mongo-1 mongosh --quiet rop_ops --eval 'print("image_id,exam,diagnosis"); db.images.find({split: "train"}).forEach(x => print([x._id, x.case_id, x.source + ":" + (x.labels.raw.DG ?? "")].join(",")))' > work/stats/label_issues/exams.csv
 python -m experiments.label_issues work/lake 2cfb2bfdade1 5ba015e6e057 d886f56272ae d0c4822c6167      # chỉ cần numpy, vài giây
 python -m experiments.label_issues sheet work/lake                                                    # trang xem tay 50 ảnh, cần opencv
 ```
 
-`exams.csv` là tùy chọn, tạo thư mục `work/stats/label_issues` trước. Xác suất lấy từ `colab/train_oof.ipynb` (Tesla T4, 5 phần theo
+Lệnh đầu chạy trong Git Bash (PowerShell 5.1 ghi `>` bằng UTF-16). `exams.csv` là tùy chọn, tạo thư mục `work/stats/label_issues` trước. Xác suất lấy từ `colab/train_oof.ipynb` (Tesla T4, 5 phần theo
 nhóm bệnh nhân): mỗi ảnh train được chấm bởi mô hình chưa từng thấy bệnh nhân đó.
 
 | Mô hình | AUC gộp 5 phần | AUC từng phần 0 / 1 / 2 / 3 / 4 | Ostrava | ROP-VL | HVDROPDB |
@@ -331,7 +331,7 @@ hạn 5 % ảnh bị cờ đặt trước khi chạy.
 **Phần lớn ảnh bị cờ có vẻ không phải nhãn sai:**
 
 - 95 ảnh thuộc ba nhóm bệnh nhân Ostrava có ROP (58, 29 và 8 ảnh). Nhãn Ostrava gán cho cả lượt khám; ở các ảnh đã xem trong ba nhóm này
-  chủ yếu là cực sau, không thấy tổn thương rõ. Không lượt khám nào có quá 75 % ảnh bị cờ, nên đây là khác biệt giữa nhãn lượt khám và nội dung một ảnh.
+  chủ yếu là cực sau, không thấy tổn thương rõ (người xem không phải bác sĩ). Không lượt khám nào của ba nhóm có quá 75 % ảnh bị cờ, nên đây là khác biệt giữa nhãn lượt khám và nội dung một ảnh.
 - 8 ảnh thuộc hai bệnh nhân có chẩn đoán gốc là xuất huyết. Nhãn "không ROP" ở đó đúng theo định nghĩa, mô hình nhầm xuất huyết với ROP.
 - Còn 10 ảnh rời rạc (5 ROP-VL, 3 Ostrava, 2 HVDROPDB) đáng kiểm tra nhãn nhất.
 
