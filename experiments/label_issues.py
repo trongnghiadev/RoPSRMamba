@@ -49,7 +49,7 @@ def read(lake, run):
             raise ValueError(f"{path}: có {len(part)} dòng, json ghi {info['n']}")
         rows += part
         name = info["model"]
-    if len(infos) != info["folds"] or len({r["image_id"] for r in rows}) != len(rows):
+    if not infos or len(infos) != info["folds"] or len({r["image_id"] for r in rows}) != len(rows):
         raise ValueError(f"run {run}: thiếu phần hoặc có ảnh lặp")
     return name, sorted(rows, key=lambda r: r["image_id"])
 
@@ -93,23 +93,25 @@ def by_exam(ids, flag, path):
 
 
 def pick(rows, flagged, n=SHEET, per_group=PER_GROUP, seed=SEED):
-    """Ảnh xem tay, thứ tự ngẫu nhiên: ảnh bị cờ (tối đa `per_group` mỗi nhóm bệnh nhân), còn lại là ảnh không bị cờ rải theo đúng
-    tỉ lệ nguồn × nhãn của phần bị cờ, mỗi nhóm bệnh nhân một ảnh."""
+    """Ảnh xem tay, thứ tự ngẫu nhiên: ảnh bị cờ (tối đa `per_group` mỗi nhóm bệnh nhân) và ảnh đối chứng không bị cờ, rải theo tỉ lệ
+    nguồn × nhãn của phần bị cờ. Đối chứng cũng tối đa `per_group` mỗi nhóm, ưu tiên nhóm chưa lấy; được lấy từ nhóm có cờ, vì Ostrava
+    chỉ có 5 nhóm dương."""
     rng = np.random.default_rng(seed)
     rows = [rows[i] for i in rng.permutation(len(rows))]
-    seen, a, b = collections.Counter(), [], []
+    seen, used, a, b = collections.Counter(), collections.Counter(), [], []
     for r in rows:
         if r["image_id"] in flagged and seen[r["split_group"]] < per_group:
             seen[r["split_group"]] += 1
             a.append(r)
     a = a[:n]
-    rest = [r for r in rows if r["image_id"] not in flagged and r["split_group"] not in seen]
+    rest = [r for r in rows if r["image_id"] not in flagged]
     for want in itertools.islice(itertools.cycle(a), n - len(a)):
-        r = next((r for r in rest if (r["source"], r["rop_binary"]) == (want["source"], want["rop_binary"])), None) or (rest or [None])[0]
-        if r is None:
-            break
-        b.append(r)
-        rest = [x for x in rest if x["split_group"] != r["split_group"]]
+        same = [r for r in rest if (r["source"], r["rop_binary"]) == (want["source"], want["rop_binary"]) and used[r["split_group"]] < per_group]
+        if same:
+            r = min(same, key=lambda r: used[r["split_group"]])
+            used[r["split_group"]] += 1
+            b.append(r)
+            rest.remove(r)
     out = a + b
     return [out[i] for i in rng.permutation(len(out))]
 
@@ -147,7 +149,10 @@ def sheet(lake, seed=SEED):
 
 def main(lake, *runs):
     got = [read(lake, r) for r in runs]
-    names, first = [n for n, _ in got], got[0][1]
+    names = [n for n, _ in got]
+    if len(names) < VOTES or len(set(names)) != len(names):
+        raise ValueError(f"cần ít nhất {VOTES} mô hình khác nhau, có {names}")
+    first = got[0][1]
     for n, rows in got:
         if [[r[k] for k in KEYS] for r in rows] != [[r[k] for k in KEYS] for r in first]:
             raise ValueError(f"{n}: danh sách ảnh, nhãn hoặc cách chia khác {names[0]}")

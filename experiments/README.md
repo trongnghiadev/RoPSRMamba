@@ -315,11 +315,11 @@ nhóm bệnh nhân): mỗi ảnh train được chấm bởi mô hình chưa t�
 | EfficientNet-B0 | 0,969 | 0,999 / 0,987 / 0,930 / 0,968 / 0,988 | 0,960 | 0,984 | 0,988 |
 | MobileNetV3-Large | 0,944 | 0,997 / 0,969 / 0,934 / 0,960 / 0,980 | 0,926 | 0,955 | 0,990 |
 
-AUC này cao hơn val (0,878–0,926) vì là bệnh nhân khác, không phải mô hình tốt hơn; mỗi phần chỉ có một nhóm dương Ostrava. Không dùng
+AUC này cao hơn val (0,878–0,926) nhưng không so trực tiếp được vì khác bệnh nhân; mỗi phần chỉ có một nhóm dương Ostrava. Không dùng
 thay cho số trên test.
 
 Cách đánh cờ: confident learning theo từng mô hình và từng phần, cờ khi ít nhất 3 trong 4 mô hình cho rằng nhãn sai. Quy tắc và giới
-hạn 5 % ảnh bị cờ đặt trước khi chạy.
+hạn 5 % ảnh bị cờ đặt sau khi thấy AUC ở trên, trước khi chạy cờ.
 
 | Số phiếu tối thiểu | Ảnh bị cờ | Bắt được khi lật nhãn từng ảnh |
 |---|---|---|
@@ -328,15 +328,21 @@ hạn 5 % ảnh bị cờ đặt trước khi chạy.
 | **3 (chọn)** | **113 (2,2 %)** | **87,2 %** |
 | 4 | 50 | 75,1 % |
 
-**Phần lớn ảnh bị cờ có vẻ không phải nhãn sai:**
+Recall khi lật nhãn không đều (từ 3 phiếu): ảnh không ROP 90,4 %, ảnh có ROP 80,6 %, riêng ảnh có ROP của Ostrava 75,2 %. Ở nhóm bệnh nhân
+dương lớn nhất (559 ảnh dương), được chấm bởi mô hình học ít ảnh dương hơn, chỉ còn 71,9 %, dưới mục tiêu 80 %.
 
-- 95 ảnh thuộc ba nhóm bệnh nhân Ostrava có ROP (58, 29 và 8 ảnh). Nhãn Ostrava gán cho cả lượt khám; ở các ảnh đã xem trong ba nhóm này
-  chủ yếu là cực sau, không thấy tổn thương rõ (người xem không phải bác sĩ). Không lượt khám nào của ba nhóm có quá 75 % ảnh bị cờ, nên đây là khác biệt giữa nhãn lượt khám và nội dung một ảnh.
-- 8 ảnh thuộc hai bệnh nhân có chẩn đoán gốc là xuất huyết. Nhãn "không ROP" ở đó đúng theo định nghĩa, mô hình nhầm xuất huyết với ROP.
-- Còn 10 ảnh rời rạc (5 ROP-VL, 3 Ostrava, 2 HVDROPDB) đáng kiểm tra nhãn nhất.
+**Phần lớn cờ dồn vào vài bệnh nhân, chưa đủ căn cứ để coi là nhãn sai** (người xem ảnh không phải bác sĩ):
 
-Vì vậy không nên bỏ thẳng ảnh bị cờ khỏi train: việc đó sẽ bỏ ảnh khó và ảnh bệnh khác nhiều hơn là bỏ nhãn sai. Cờ không đổi nhãn nào.
+- 95 ảnh có nhãn ROP thuộc ba nhóm bệnh nhân Ostrava. Nhãn Ostrava gán cho cả lượt khám, không cho từng ảnh.
+  - Hai nhóm 29 và 8 ảnh: chủ yếu là cực sau, không thấy tổn thương rõ. Có thể tổn thương nằm ngoài khung hình.
+  - Nhóm 58 ảnh (chẩn đoán gốc AP-ROP, thuộc nhóm dương lớn nhất): nhiều ảnh có đốm đỏ sẫm, nhiều ảnh là ngoại vi hoặc mờ. Có thể mô hình bỏ sót ROP
+    chứ không phải nhãn sai.
+- 8 ảnh thuộc hai bệnh nhân có chẩn đoán gốc là xuất huyết. Nhãn "không ROP" ở đó đúng theo định nghĩa, có vẻ mô hình nhầm xuất huyết với ROP.
+- 10 ảnh còn lại (5 ROP-VL, 3 Ostrava, 2 HVDROPDB) nên kiểm tra nhãn trước. Hai trong ba ảnh Ostrava cùng một lượt khám ROP giai đoạn 0
+  và cũng thuộc nhóm dương lớn nhất, nên nhóm đó có tổng cộng 60 cờ.
 
-Giới hạn: con số khi lật nhãn lạc quan, vì lỗi thật hay rơi vào ảnh khó và có thể sai cả lượt khám. Nhóm bệnh nhân dương lớn nhất chiếm 60 trong
-113 cờ và được chấm bởi mô hình học ít ảnh dương hơn. Precision chưa đo, cần bác sĩ xem trang 50 ảnh. 24 ảnh trùng mâu thuẫn nhãn không
-dùng để đo được: chúng đã bị cách ly khỏi train, và 19 ảnh Ostrava trong đó mang cùng nhãn ROP ở cả hai bản.
+Vì vậy chưa nên bỏ thẳng ảnh bị cờ khỏi train: nhiều khả năng sẽ mất ảnh khó và ảnh bệnh khác. Cờ không đổi nhãn nào.
+
+Giới hạn: con số khi lật nhãn lạc quan, vì lỗi thật hay rơi vào ảnh khó và có thể sai cả lượt khám. Precision chưa đo, cần bác sĩ xem trang
+50 ảnh (29 ảnh bị cờ, 21 ảnh đối chứng cùng nguồn và nhãn). 24 ảnh trùng mâu thuẫn nhãn không dùng để đo được: chúng đã bị cách ly khỏi
+train, và 19 ảnh Ostrava trong đó đều là "không ROP" ở cả hai bản, chỉ khác bệnh kèm theo.
