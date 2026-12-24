@@ -786,56 +786,70 @@ công khai, không phải tỉ lệ mắc. Chưa chạy qua Athena.
 trễ của Atlas. Phần dùng vector để tìm ảnh trùng đã đo ở E2: vector không thay được pHash và mạch máu.
 
 ```powershell
-python -m experiments.e16_similar labels      # nhãn của ảnh lân cận, 20 giây; cần MongoDB đã có image_vectors
-python -m experiments.e16_similar coverage    # kiểm khoảng 95 %, khoảng 3 phút
-python -m experiments.e16_similar approx      # recall@10 của tìm gần đúng, 20 giây; cần faiss-cpu (đã chạy với 1.16.1)
-python -m experiments.e16_similar latency     # thời gian, khoảng 80 giây; không chạy việc khác cùng lúc
+python -m experiments.e16_similar labels      # nhãn của ảnh lân cận, khoảng 1 phút; cần MongoDB đã có image_vectors
+python -m experiments.e16_similar coverage    # kiểm khoảng 95 %, 2–3 phút
+python -m experiments.e16_similar approx      # recall@10 của tìm gần đúng, 40 giây; cần faiss-cpu (đã chạy với 1.16.1)
+$env:OPENBLAS_NUM_THREADS = "1"; python -m experiments.e16_similar latency   # khoảng 90 giây; không chạy việc khác cùng lúc
 ```
 
-**Ảnh lân cận có cùng nhãn ROP không.** Tìm như API (cùng đơn vị, khác bệnh nhân, 10 ảnh). Mức nền là lấy ngẫu nhiên ảnh có nhãn của bệnh nhân khác;
-"cùng máy" là lấy ngẫu nhiên trong ảnh cùng thiết bị với ảnh lân cận. Trung bình theo bệnh nhân; ± là nửa khoảng 95 %.
+**Ảnh lân cận có cùng nhãn ROP không.** Tìm như API (cùng đơn vị, khác bệnh nhân, 10 ảnh), bỏ thêm ảnh cùng nhóm trùng; ảnh lân cận không có nhãn thì
+không tính vào tỉ lệ. Mức nền là lấy ngẫu nhiên ảnh có nhãn của bệnh nhân khác. Trung bình theo bệnh nhân; ± là nửa khoảng 95 %; p là phép xáo nhãn
+giữa bệnh nhân (999 lần, một phía).
 
-| Đơn vị | Ảnh hỏi | Ảnh / bệnh nhân | Cùng nhãn | Nền | Hơn nền (điểm %) | Hơn nền cùng máy |
+| Đơn vị | Ảnh hỏi | Ảnh / bệnh nhân | Cùng nhãn | Nền | Hơn nền (điểm %) | p |
 |---|---|---|---|---|---|---|
-| Ostrava | có ROP | 1.305 / 18 | 30 % | 23 % | 7 ± 21 | 8 ± 20 |
-| | không ROP | 4.168 / 175 | 85 % | 76 % | 9 ± 11 | 10 ± 12 |
-| Shenzhen | có ROP | 511 / 283 | 91 % | 68 % | 23 ± 4 | như trên |
-| | không ROP | 236 / 130 | 60 % | 31 % | 29 ± 6 | như trên |
-| ROP-VL | có ROP | 1.050 / 617 | 79 % | 63 % | 16 ± 3 | như trên |
-| | không ROP | 623 / 381 | 58 % | 37 % | 21 ± 4 | như trên |
+| Ostrava | có ROP | 1.305 / 18 | 30 % | 23 % | 7 ± 18 | 0,010 |
+| | không ROP | 4.159 / 175 | 85 % | 76 % | 9 ± 12 | 0,001 |
+| Shenzhen | có ROP | 511 / 283 | 91 % | 68 % | 23 ± 4 | 0,001 |
+| | không ROP | 236 / 130 | 60 % | 31 % | 29 ± 7 | 0,001 |
+| ROP-VL | có ROP | 1.050 / 617 | 79 % | 63 % | 16 ± 3 | 0,001 |
+| | không ROP | 623 / 381 | 58 % | 37 % | 21 ± 4 | 0,001 |
 
-Luật đặt trước khi đo: nhãn lân cận đáng để tham khảo nếu ở cả ba đơn vị, cả hai loại ảnh hỏi đều hơn hai mức nền ít nhất 10 điểm và cận dưới trên 0.
-**Không đạt**, vì Ostrava.
+Chỉ Ostrava ghi máy chụp. So với lấy ngẫu nhiên trong ảnh cùng máy với ảnh lân cận, Ostrava hơn 8 ± 18 điểm (có ROP) và 10 ± 12 điểm (không ROP).
+
+Luật: nhãn lân cận đáng để tham khảo nếu ở cả ba đơn vị, cả hai loại ảnh hỏi đều hơn mức nền ít nhất 10 điểm và cận dưới trên 0. **Không đạt**, vì
+Ostrava.
 
 - **Danh sách dùng để xem ảnh giống, không dùng để đoán nhãn.** Ở Ostrava, trung bình cứ 10 ảnh lân cận có nhãn của một ảnh có ROP thì 7 ảnh không ROP.
-- Shenzhen và ROP-VL hơn mức nền rõ, nên vector có mang thông tin về bệnh. Chưa biết vì sao Ostrava khác; chỉ có 18 bệnh nhân có ROP nên cũng chưa kết
-  luận được là không có liên hệ.
-- **Ở Ostrava, 99,9 % ảnh lân cận cùng máy chụp** (nền 34 %): vector phân biệt máy chụp rất mạnh.
+- Shenzhen và ROP-VL hơn mức nền rõ, nhưng hai bộ này không ghi máy chụp nên chưa loại được khả năng mức hơn đó đến từ máy hay cách thu ảnh.
+- Ostrava: phép xáo nhãn cho thấy có liên hệ, nhưng không ước lượng chắc được lớn hay nhỏ. Chỉ có 18 bệnh nhân có ROP và một người chiếm 470 trong 1.305
+  ảnh.
+- Ở Ostrava, trên 99 % ảnh lân cận cùng máy với ảnh hỏi (nền 34–35 %). Mỗi máy ở đây cũng có một cỡ ảnh riêng, nên chưa biết vector phân biệt máy hay
+  khung hình.
 
 **Tìm gần đúng so với tính chính xác.** recall@10 của danh sách cuối cùng, sau khi bỏ ảnh cùng bệnh nhân như API; 300 ảnh hỏi mỗi đơn vị, năm đơn vị.
-HNSW dùng M = 16, efConstruction = 100 và số ứng viên như truy vấn gửi Atlas; đây là phép thử thay thế, không phải kết quả của Atlas.
+Danh sách chuẩn trùng với hàm API đang chạy ở 100/100 lượt đối chiếu. HNSW dùng M = 16, efConstruction = 100 và số ứng viên như truy vấn gửi Atlas; đây là
+phép thử thay thế, không phải kết quả của Atlas. Thời gian đo ở Ostrava, đơn vị lớn nhất, và chỉ gồm bước tìm.
 
-| Cách | recall@10, đơn vị thấp nhất–cao nhất | Lượt dưới 0,95, đơn vị nhiều nhất | p50 / p95 ở 1× (ms) | p50 / p95 ở 10× (ms) |
+| Cách tìm | recall@10, đơn vị thấp nhất–cao nhất | Lượt thiếu ít nhất một ảnh, đơn vị nhiều nhất | p50 / p95 ở 1× (ms) | p50 / p95 ở 10× (ms) |
 |---|---|---|---|---|
-| Đang dùng: đọc vector từ MongoDB rồi tính (Ostrava) | chuẩn so sánh | – | 192 / 251 | chưa đo |
-| Ma trận nằm sẵn trong bộ nhớ | 1 | 0 | 0,7 / 1,9 | 7,7 / 21,7 |
-| FAISS Flat | 1 | 0 | 0,9 / 2,1 | 9,6 / 22,6 |
-| FAISS HNSW, ứng viên như truy vấn Atlas | 1,000 | 0,3 % | 2,3 / 6,5 | 5,8 / 9,5 |
-| FAISS HNSW, ứng viên bằng số kết quả | 0,991–1,000 | 4 % | 0,8 / 1,9 | 4,2 / 6,4 |
-| FAISS IVF, dò 32 cụm | 0,992–0,999 | 3 % | 0,7 / 1,3 | 4,9 / 7,2 |
-| FAISS IVF, dò 8 cụm | 0,938–0,953 | 33 % | 1,0 / 1,7 | 4,6 / 7,0 |
+| Ma trận nạp sẵn (numpy) | 1 | 0 | 1,5 / 2,9 | 13,9 / 19,5 |
+| FAISS Flat | 1 | 0 | 1,9 / 4,1 | 15,9 / 19,8 |
+| FAISS HNSW, ứng viên như truy vấn Atlas | 1,000 | 0,3 % | 3,0 / 40,1 | 3,4 / 37,2 |
+| FAISS HNSW, ứng viên bằng số kết quả | 0,991–1,000 | 4 % | 0,4 / 1,5 | 0,4 / 1,6 |
+| FAISS IVF, dò 32 cụm | 0,992–0,999 | 3 % | 0,6 / 1,6 | 1,8 / 2,8 |
+| FAISS IVF, dò 8 cụm | 0,938–0,953 | 33 % | 0,3 / 0,9 | 0,7 / 1,1 |
 
-- **Ở cỡ hiện tại không cần tìm gần đúng.** Cách đang dùng có p95 dưới 0,3 s ở đơn vị lớn nhất (tiêu chí O16 là dưới 1 s), và gần hết thời gian là đọc
-  vector từ MongoDB, không phải tính.
-- **Phương án dự phòng nên là tính chính xác trên tệp vector nạp sẵn**, không phải HNSW hay IVF: 21 MB, tính 1–2 ms, kết quả đúng tuyệt đối. Ở 10×
-  (211 MB) vẫn khoảng 20 ms. Khi đó phải cập nhật tệp mỗi khi có ảnh mới; API vẫn phải đối chiếu lại với `images` như hiện nay.
-- HNSW đạt ngưỡng recall 0,95 ở mọi đơn vị. IVF dò 8 cụm không đạt.
+Cả lượt tìm của API ở Ostrava, gồm mọi truy vấn MongoDB (120 lượt):
+
+| Cách | p50 / p95 (ms) |
+|---|---|
+| Đang dùng: đọc vector từ MongoDB rồi tính | 175 / 230 |
+| Vector nạp sẵn, tính chính xác | 14 / 23 |
+
+- **Ở cỡ hiện tại, với MongoDB cùng máy, không cần tìm gần đúng.** Cách đang dùng có p95 0,23 s ở đơn vị lớn nhất (tiêu chí O16 là dưới 1 s).
+- Thời gian của cách đang dùng chủ yếu là đọc vector nên tăng theo số ảnh. Nếu tăng đều thì ở 10× sẽ khoảng 2 giây, vượt tiêu chí (suy ra, chưa đo).
+- **Phương án dự phòng: nạp sẵn tệp vector rồi tính chính xác.** Tệp 21 MB, danh sách trùng cách đang dùng ở 60/60 ảnh hỏi. Ở 10× (211 MB), bước tìm vẫn
+  dưới 25 ms. Khi đó phải cập nhật tệp mỗi khi có ảnh mới, và vẫn đối chiếu lại với `images` như hiện nay.
+- Ở 10×, HNSW và IVF có trung vị thấp hơn, nhưng chỉ bớt hơn chục mili giây mà có thể sót ảnh. HNSW đạt ngưỡng recall 0,95 ở mọi đơn vị; IVF dò 8 cụm thì không.
 
 Giới hạn:
+- HNSW dễ đạt recall cao ở cỡ này: số ứng viên trung vị khoảng 1.000 trên 10.820 vector. Bộ lọc theo đơn vị của FAISS cũng không giống cách lọc của Atlas.
 - Thời gian đo trên một máy, một luồng, MongoDB cùng máy. Với Atlas M0, mỗi lượt ở Ostrava phải kéo khoảng 12 MB vector qua mạng nên có thể chậm hơn
   nhiều; chưa đo. Chưa đo trên Lambda.
 - Bản 10× là vector gốc cộng nhiễu nhỏ, chỉ dùng đo thời gian.
-- Khoảng 95 % tính bằng cách bỏ lần lượt từng nhóm bệnh nhân. Cách tính đầu tiên (chỉ lấy mẫu lại bệnh nhân hỏi) cho khoảng quá hẹp nên đã thay sau khi thấy
-  kết quả; kết luận theo luật không đổi. Xáo nhãn giữa bệnh nhân 200 lần thì khoảng mới chứa 0 ở 95–99,5 % số lần.
+- Khoảng 95 % tính bằng cách bỏ lần lượt từng nhóm bệnh nhân (20 nhóm, trung bình 10 cách chia). Cách tính đầu tiên chỉ lấy mẫu lại bệnh nhân hỏi, cho
+  khoảng quá hẹp, nên đã thay sau khi thấy kết quả; theo cả hai cách, Ostrava đều không đạt luật. Xáo nhãn 120 lần (2 cách chia) thì khoảng mới chứa 0 ở
+  94–100 % số lần. Phép kiểm này chỉ nói về trường hợp không có liên hệ, không chứng minh độ rộng ±18 ở Ostrava là đúng.
 - Nhãn ROP có hay không là nhãn thống nhất từ các bộ dữ liệu, mỗi bộ gán theo cách riêng. HVDROPDB không có mã bệnh nhân và FARFUM không có nhãn ROP nên
   không vào bảng đầu.
