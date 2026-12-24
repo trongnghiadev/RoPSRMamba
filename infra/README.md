@@ -14,6 +14,9 @@ CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tà
 | `RopPipeline` (chỉ tạo khi có `-c sparkInstanceId=i-…`) | State machine Step Functions `build_data_version`: bật máy EC2 → raw_files → J1 → J1 Colab → J2 → repair → J3 → J4 → J5 → J6 → J7 → J8 → tắt máy (J3, J4 độc lập nhưng chạy lần lượt vì chung một máy). Mỗi bước chạy `spark/pipeline/step.py` qua SSM Run Command trong image `rop-spark`, hỏi trạng thái 30 s một lần; lỗi thì thử lại một lần (trừ J7), job tự dừng (mã 3) thì không thử lại; bước nào lỗi cũng tắt máy rồi dừng. Execution hết giờ (8 h) hoặc bị dừng tay thì không tự tắt được máy: máy phải có tag `auto-stop=true` để `rop-auto-stop` tắt lúc 00:00. Vì thế cũng không nên bắt đầu chạy sát nửa đêm. Quyền bật/tắt và chạy lệnh chỉ trên đúng máy đó. Log mọi sự kiện (giữ 14 ngày), X-Ray | Theo số lần chuyển trạng thái (4 000 lần miễn phí/tháng). Ước tính: mỗi 30 s chờ thêm 3 lần, với thời gian chạy cục bộ 28 phút là ~250 lần; máy 2 vCPU chạy lâu hơn thì nhiều hơn theo tỉ lệ |
 | `RopIngest` | Hàng đợi SQS `rop-ingest` (+ DLQ `rop-ingest-dlq`, giao tối đa 3 lần, giữ 14 ngày), thông báo S3 cho `landing/source=` | Trong hạn mức miễn phí của SQS |
 | | Lambda `rop-ingest` (mã ở `services/ingest/`, Python 3.12, 1 GB, 60 s, tối đa 5 bản chạy song song để giữ tải lên Atlas M0); dùng role `rop-ingest`; log giữ 14 ngày; cảnh báo khi DLQ có tin, gửi vào `rop-budget-alerts` | Trong hạn mức miễn phí của Lambda |
+| `RopInference` (chưa deploy) | Kho ECR `rop-inference` (tag không ghi đè được; image không tag bị xóa sau 7 ngày, image có tag cũ phải xóa tay) | Theo dung lượng nén, khoảng 0,32 GB mỗi image |
+| | Hàng đợi SQS `rop-inference` (+ DLQ, giao tối đa 3 lần, giữ 14 ngày), cảnh báo khi DLQ có tin; role `rop-api` chỉ được gửi tin | Xem ghi chú request SQS ở dưới |
+| | Lambda `rop-inference` (image ở `services/inference/`, 3 GB, 120 s, tối đa 3 bản chạy song song) và lịch mỗi giờ đóng các job kẹt; chỉ tạo khi `cdk.json` có `inferenceImage` | Trong hạn mức miễn phí của Lambda nếu suy luận trên mẫu |
 
 | Role | Đọc | Ghi | Khác |
 |---|---|---|---|
@@ -64,7 +67,15 @@ Trước khi deploy `RopIngest`:
 - Đặt URI Atlas (không chứa mật khẩu, đăng nhập bằng role) vào SSM `/rop/ingest/mongo_uri`, kiểu `String` hoặc `SecureString` với khóa `aws/ssm`, dạng `mongodb+srv://<cluster>/?authMechanism=MONGODB-AWS&authSource=%24external`.
 - Trên Atlas: role `rop-ingest` phải là database user kiểu IAM Role; IP access list mở `0.0.0.0/0` vì Lambda không nằm trong VPC (không dùng NAT).
 
-Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); thêm hàng đợi thứ hai có Lambda đọc thì sẽ vượt.
+Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); khi `RopInference` cũng chạy thì tổng khoảng 1,3 triệu, vượt hạn mức (ước tính khoảng 0,12 USD/tháng với giá 0,40 USD mỗi triệu request; xem lại bảng giá trước khi deploy).
+
+Deploy `RopInference` gồm hai lần, vì hàm cần image có sẵn trong ECR:
+
+1. `cdk deploy RopInference --exclusively`: tạo kho ECR và hàng đợi.
+2. Đẩy image lên kho (`docker build --provenance=false …`, cách build ở `services/inference/README.md`), lấy digest của nó.
+3. Thêm `"inferenceImage": "sha256:<digest>"` vào `context` trong `infra/cdk.json`, commit, rồi chạy lại lệnh ở bước 1: tạo hàm và lịch.
+
+Đừng truyền digest bằng `-c`: lần deploy sau quên tham số thì CDK xóa hàm và lịch, trong khi API vẫn nhận yêu cầu. `--exclusively` để không deploy lại `RopBase`: thiếu `-c alertEmail` thì stack đó mất đăng ký email cảnh báo. Thời gian Grad-CAM trên Lambda chưa đo, nên chưa chắc lô 5 tin Grad-CAM vừa 120 s. Trước bước 3 cần có SSM `/rop/inference/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`) và `/rop/redis/url`, và user Atlas của role `rop-inference` cần thêm quyền đọc `images`.
 
 `RopPipeline` chưa deploy được: máy EC2 chạy Spark, image trên ECR và mã ở `/opt/rop/` (`repo/`, `spark.env`) là việc tuần 8, và các job J5, J8 còn ghi tệp bằng đường dẫn cục bộ, chưa ghi thẳng lên S3. Kiểm tra trên máy: `cdk synth -c sparkInstanceId=i-0123456789abcdef0 RopPipeline`. Chưa có engine Glue (đề tài chỉ dùng Glue cho E3).
 

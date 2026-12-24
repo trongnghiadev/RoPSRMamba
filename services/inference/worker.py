@@ -184,7 +184,7 @@ def timed_out(_):
     raise Rejected("timed_out")
 
 
-def sweep(db, cache, limit=100):
+def sweep(db, cache, limit=30):
     """Đóng các job không tiến triển quá STALE: hàm bị giết ở lần giao cuối, hoặc API chết trước khi gửi hàng đợi.
 
     Mỗi ảnh chưa có kết quả đi qua `process` với bước suy luận luôn báo `timed_out`, nên ảnh đã có dự đoán vẫn được tính là
