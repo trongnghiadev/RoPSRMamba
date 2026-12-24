@@ -46,6 +46,14 @@ npm --prefix web run dev
 
 Đăng nhập bằng `replay_org_ostrava`. Bỏ `--baseline` thì không theo dõi drift, và trang sẽ nói rõ điều đó. Tệp mốc tạo bằng `experiments.e14_online_drift export`.
 
+## Giao diện
+
+- Tailwind và shadcn/ui, chỉ có nền sáng. Component gốc ở `components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
+- **Mã màu chỉ nằm trong `app/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
+- Kết quả ROP (`RopBadge`, lớp `.mark`) phân biệt bằng hình: đặc là có, rỗng là không, viền đứt là chưa rõ. Không dùng màu trạng thái (`Notice`) cho kết quả ROP.
+- Số giả lập, chưa hiệu chỉnh, chưa xác nhận hay có nhiễu phải có nhãn `Origin` ngay cạnh. Trang trực tiếp chưa gắn nhãn nơi đo, vì `/live` không cho biết suy luận chạy trên máy hay trên Lambda.
+- Chữ dùng Be Vietnam Pro; số trong bảng và ô chỉ số dùng Inter (lớp `.num`) vì Be Vietnam Pro không có chữ số rộng đều. Hai font đóng gói cùng web.
+
 ## Ghi chú
 
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
@@ -53,4 +61,4 @@ npm --prefix web run dev
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
 - Chưa có: trang tải ảnh lên, tải ảnh gốc về máy, ảnh thu nhỏ ngay trong dòng thời gian.
 
-Kiểm tra: `npm --prefix web test` và `npm --prefix web run build` (có kiểm kiểu).
+Kiểm tra: `npm --prefix web test` (gồm tương phản màu, màu ngoài token và khả năng tiếp cận bằng axe) và `npm --prefix web run build` (có kiểm kiểu). jsdom không vẽ trang, nên tràn ngang và tương phản trên màn hình thật vẫn phải xem bằng trình duyệt.

@@ -1,19 +1,23 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Notice } from "@/components/Common";
 import { Problem } from "@/components/Gate";
+import { Button } from "@/components/ui/button";
 import { fileUrl, request } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { type GradCam, type ImageInfo, type Job, jobError } from "@/lib/image";
 
 const WAIT_MS = 1000, TRIES = 90;
 
+const Blank = ({ children }: { children: string }) => <span className="grid size-full place-items-center p-4 text-center text-sm text-rop-foreground">{children}</span>;
+
 /** Ảnh có đường dẫn tạm. Tải hỏng thì xin đường dẫn mới đúng một lần (`renew`), vẫn hỏng thì nói rõ thay cho biểu tượng ảnh hỏng. */
-export function Picture({ url, alt, renew }: { url: string | null; alt: string; renew?: () => Promise<string | null> }) {
+export function Picture({ url, alt, brief = false, renew }: { url: string | null; alt: string; brief?: boolean; renew?: () => Promise<string | null> }) {
   const [fresh, setFresh] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
   const tried = useRef(false);
-  if (!url) return <span className="blank">Kho tệp chưa bật nên không có ảnh.</span>;
-  if (broken) return <span className="blank">Không tải được ảnh. Ảnh mới nạp có thể chưa được xử lý xong.</span>;
+  if (!url) return <Blank>{brief ? "Không có ảnh" : "Kho tệp chưa bật nên không có ảnh."}</Blank>;
+  if (broken) return <Blank>{brief ? "Không tải được" : "Không tải được ảnh. Ảnh mới nạp có thể chưa được xử lý xong."}</Blank>;
   const failed = async () => {
     const again = !tried.current && renew;
     tried.current = true;
@@ -22,13 +26,14 @@ export function Picture({ url, alt, renew }: { url: string | null; alt: string; 
     else setBroken(true);
   };
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={fileUrl(fresh ?? url)} alt={alt} onError={failed} />;
+  return <img className="size-full object-contain" src={fileUrl(fresh ?? url)} alt={alt} onError={failed} />;
 }
 
-const alarm = (text: string) => <p role="alert" className="problem"><span aria-hidden="true">⚠</span> {text}</p>;
+const alarm = (text: string) => <Notice kind="error">{text}</Notice>;
 
-/** `model`: mô hình của dự đoán đang hiện trên trang. Bản đồ nhiệt của mô hình khác không được đặt cạnh dự đoán đó. */
-export function Photo({ id, image, model, simulated }: { id: string; image: ImageInfo; model: string | null; simulated: boolean }) {
+/** `model`: mô hình của dự đoán đang hiện trên trang. Bản đồ nhiệt của mô hình khác không được đặt cạnh dự đoán đó.
+ *  `why`: lý do chưa bấm được Grad-CAM. */
+export function Photo({ id, image, model, simulated, why }: { id: string; image: ImageInfo; model: string | null; simulated: boolean; why: string | null }) {
   const [cam, setCam] = useState<GradCam | null>(null);
   const [heat, setHeat] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,20 +87,24 @@ export function Photo({ id, image, model, simulated }: { id: string; image: Imag
   const hot = heat && cam;
   const uncut = image.qc_flags.includes("fov_not_found");
   return (
-    <figure className="frame">
-      {hot
-        ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />
-        : <Picture key="plain" url={image.preview} alt="Ảnh đáy mắt sau tiền xử lý" renew={async () => (await request<ImageInfo>(`/images/${id}`, { signal: alive.current.signal })).preview} />}
-      <figcaption>
-        <div className="switch" role="group" aria-label="Cách xem ảnh">
-          <button type="button" aria-pressed={!heat} onClick={plain}>Ảnh</button>
-          <button type="button" aria-pressed={heat} aria-disabled={busy} disabled={!model} onClick={show}>{busy ? "Đang tính…" : "Grad-CAM"}</button>
+    <figure className="max-w-[512px]">
+      <div className="aspect-square w-full overflow-hidden rounded-md bg-photo">
+        {hot
+          ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />
+          : <Picture key="plain" url={image.preview} alt="Ảnh đáy mắt sau tiền xử lý" renew={async () => (await request<ImageInfo>(`/images/${id}`, { signal: alive.current.signal })).preview} />}
+      </div>
+      <figcaption className="mt-3 space-y-3">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cách xem ảnh">
+          <Button variant="outline" aria-pressed={!heat} onClick={plain}>Ảnh</Button>
+          <Button variant="outline" aria-pressed={heat} aria-disabled={busy} disabled={!model} aria-describedby={why ? "cam-why" : undefined} onClick={show}>{busy ? "Đang tính…" : "Grad-CAM"}</Button>
+          {why && <span id="cam-why" className="note">{why}</span>}
         </div>
         {error}
-        <p className="muted" role="status">
+        {hot && !cam.empty && <div className="note flex items-center gap-2"><span>ít</span><span className="cam-scale h-3 w-32 rounded-sm" aria-hidden="true" /><span>nhiều</span></div>}
+        <p className="note" role="status">
           {busy ? "Đang tính bản đồ nhiệt, thường mất vài giây."
             : hot
-              ? cam.empty ? "Không có vùng nào đẩy điểm về phía có ROP." : `Màu càng nóng thì vùng đó càng đẩy điểm về phía có ROP. Tỉ phần ủng hộ có ROP: ${pct(cam.share)}; màu nhạt đi khi tỉ phần thấp. Đây là cách mô hình nhìn ảnh, không phải vị trí tổn thương.`
+              ? `${cam.empty ? "Không có vùng nào đẩy điểm về phía có ROP." : `Màu càng về phía đỏ thì vùng đó càng đẩy điểm về phía có ROP. Tỉ phần ủng hộ có ROP: ${pct(cam.share)}; màu nhạt đi khi tỉ phần thấp.`} Đây là cách mô hình nhìn ảnh, không phải vị trí tổn thương.`
               : image.preview ? `Ảnh đã ${uncut ? "" : "cắt theo vùng nhìn thấy, "}thu về 512 px và cân bằng sáng${model && !simulated ? ", đúng như ảnh đưa vào mô hình" : ""}.` : ""}
         </p>
       </figcaption>

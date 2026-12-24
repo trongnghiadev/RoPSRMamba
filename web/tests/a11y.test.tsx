@@ -1,0 +1,181 @@
+import axe from "axe-core";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import ImagePage from "@/app/image/page";
+import LivePage from "@/app/live/page";
+import Home from "@/app/page";
+import SharedPage from "@/app/shared/page";
+import TimelinePage from "@/app/timeline/page";
+import { Shell } from "@/components/Shell";
+import { saveSession } from "@/lib/api";
+import { SessionProvider } from "@/lib/session";
+
+let at = "/";
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => at }));
+
+const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE"];
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const row = { minute: 1.7e9, queued: 5, done: 4, failed: 1, rop: 1, low_confidence: 0, drift: 1 };
+const label = { rop: true, max_stage: 2, aggressive_rop: null, plus_status: "plus", treated: null };
+const visit = (id: string, l: object, images: object[]) => ({ case_id: id, case_code: id, device: null, exam_date: "2020-01-01T00:00:00", exam_date_simulated: true, pma_weeks: 30, pma_simulated: true, label: l,
+  prediction: { rop: true, images: 1, images_rop: 1, simulated: true }, images });
+const one = { image_id: "i1", eye: null, rop_binary: 1, rop_stage: 2, pred: "no_rop", confidence: 0.9, low_confidence: true };
+const API: Record<string, unknown> = {
+  "/dev/users": [{ id: "u1", org_id: "o", roles: ["doctor"], permissions: ALL }],
+  "/orgs/o/live": { minutes: [row], total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
+  "/orgs/o/patients": [{ case_id: "a", visits: 2, ga_weeks: 27 }],
+  "/cases/a/timeline": { patient_known: true, ga_weeks: 27, axis: "pma", eye_known: false, model_version: "m:1", events: [{ type: "first_rop", case_id: "a" }],
+    visits: [visit("a", label, [one]), visit("b", { ...label, rop: null, max_stage: null, plus_status: null }, [{ ...one, image_id: "i2", rop_binary: null, rop_stage: null, pred: null, confidence: null }])],
+    warnings: [{ type: "x", from_case_id: "a", to_case_id: "b", simulated: true }] },
+  "/stats/shared/": { template: "rop_rate_by_ga_bw", month: "2026-04", epsilon: 0.5, orgs_included: ["o", "p", "q"], k_min: 5, shown_from: 13, count_margin_95: 6, charged: true, epsilon_remaining: 0,
+    cells: [{ ga_weeks: "< 28", birth_weight_g: "< 1000", hidden: false, patients: 40, rop_rate: 0.5, rate_margin_95: 0.1 }, { ga_weeks: "< 28", birth_weight_g: "≥ 1000", hidden: true }] },
+  "/stats/shared": { epsilon_remaining: 0.5, epsilon_budget: 2, templates: [{ id: "rop_rate_by_ga_bw", title: "Theo tuổi thai", epsilon: 0.5, needs_year: true, note: "Lưu ý" }] },
+  "/images/i1/similar": { backbone_version: "b", simulated: true, results: [{ image_id: "i2", score: 0.9, source: "s", device: null, label: { rop_binary: null, rop_stage: null }, same_patient: null, duplicate: false, thumb: "/files/b.png" }] },
+  "/images/i1/lineage": { complete: false, problems: ["simulated_prediction"], prediction: { id: "p" }, model: null, data_version: null, image: { sha256: "ab", source: "s", ingested_at: null, in_training_set: null } },
+  "/images/i1/prediction": { model_version: "m:1", pred: "rop", confidence: 0.9, probs: { ensemble: 0.9 }, threshold: 0.5, calibrated: false, simulated: true },
+  "/images/i1": { image_id: "i1", source: "s", device: null, eye: null, width: 640, height: 480, case_id: "a", label: { rop_binary: 1, rop_stage: 2, aggressive_rop: null, plus_status: null, treated: null }, qc_flags: ["plus_mapping_unverified"], preview: "/files/a.png" },
+};
+
+function open(page: React.ReactElement, path: string, { signedIn = true, permissions = ALL, answer }: { signedIn?: boolean; permissions?: string[]; answer?: (path: string) => Response | Promise<Response> | undefined } = {}) {
+  at = path;
+  history.replaceState(null, "", path === "/image/" ? "/image/?id=i1" : path);
+  if (signedIn) saveSession({ userId: "u1", token: "t" });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const p = url.replace(/^\/api/, "");
+    if (p === "/me") return reply({ id: "u1", org_id: "o", permissions });
+    const special = answer?.(p);
+    if (special) return special;
+    const hit = Object.keys(API).find((k) => p.startsWith(k));
+    return hit ? reply(API[hit]) : reply({ detail: "not_found" }, 404);
+  }));
+  render(<SessionProvider><Shell>{page}</Shell></SessionProvider>);
+}
+
+async function clean() {
+  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });     // jsdom không vẽ; tương phản kiểm ở tokens.test.ts
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(" | ")}`)).toEqual([]);
+}
+
+beforeEach(() => { sessionStorage.clear(); vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+test("đăng nhập", async () => {
+  open(<Home />, "/", { signedIn: false });
+  await screen.findByRole("button", { name: "Đăng nhập bằng u1" });
+  await clean();
+});
+
+test("phát lại trực tiếp", async () => {
+  open(<LivePage />, "/live/");
+  await screen.findByText(/Đang có cảnh báo drift/);
+  await clean();
+});
+
+test("dòng thời gian: giả lập có nhãn, chưa rõ không thành không ROP, điểm là điểm có ROP", async () => {
+  open(<TimelinePage />, "/timeline/");
+  await screen.findByRole("heading", { name: /Lượt 1/ });
+  expect(screen.getByText("Giả lập")).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "10%" })).toBeTruthy();
+  await clean();
+  fireEvent.click(screen.getByRole("button", { name: /^Lượt 2/ }));
+  await screen.findByRole("heading", { name: /Lượt 2/ });
+  const badges = [...document.querySelectorAll('[data-slot="badge"][data-variant="unknown"]')].map((b) => b.textContent);
+  expect(badges).toEqual(["Chưa rõ", "Chưa rõ"]);
+  expect(screen.getByRole("cell", { name: "Chưa có" })).toBeTruthy();
+});
+
+test("chi tiết ảnh: mọi số không chắc đều có nhãn", async () => {
+  open(<ImagePage />, "/image/");
+  await screen.findByText(/Chuỗi truy vết còn thiếu/);
+  await screen.findByText(/Độ giống/);
+  for (const t of ["Chưa hiệu chỉnh", "Chưa xác nhận"]) expect(screen.getByText(t)).toBeTruthy();
+  expect(screen.getAllByText("Giả lập")).toHaveLength(2);
+  await clean();
+});
+
+test("thống kê chung: ô ẩn ghi ẩn, bảng có nhãn nhiễu", async () => {
+  open(<SharedPage />, "/shared/");
+  fireEvent.click(await screen.findByRole("button", { name: "Xem bảng (trừ 0,5 ε)" }));
+  await screen.findByText("Có nhiễu");
+  expect(screen.getByRole("cell", { name: "ẩn" })).toBeTruthy();
+  await clean();
+});
+
+const PAGES: [string, React.ReactElement, string][] = [["trực tiếp", <LivePage key="l" />, "/live/"], ["dòng thời gian", <TimelinePage key="t" />, "/timeline/"], ["thống kê", <SharedPage key="s" />, "/shared/"], ["ảnh", <ImagePage key="i" />, "/image/"]];
+
+test.each(PAGES)("%s: có trạng thái đang tải, lỗi và không có quyền", async (_, page, path) => {
+  open(page, path, { answer: () => new Promise<Response>(() => {}) });
+  expect((await screen.findAllByText("Đang tải…")).length).toBeGreaterThan(0);
+  await screen.findByRole("button", { name: "Đăng xuất" });
+  expect(screen.getAllByText("Đang tải…").length).toBeGreaterThan(0);          // khung chờ của chính trang, không phải của bước đăng nhập
+  await clean();
+  cleanup();
+  open(page, path, { answer: () => reply({}, 500) });
+  expect((await screen.findAllByRole("alert"))[0].textContent).toMatch(/API không trả lời được/);
+  await clean();
+  cleanup();
+  open(page, path, { permissions: [] });
+  expect(await screen.findByText(/không có quyền xem trang này/)).toBeTruthy();
+  await clean();
+});
+
+test.each(PAGES)("%s: hết phiên thì dẫn tới trang đăng nhập", async (_, page, path) => {
+  open(page, path, { answer: (p) => (p.startsWith("/dev/login") ? reply({}, 404) : reply({ detail: "invalid_token" }, 401)) });
+  expect((await screen.findAllByRole("link", { name: "Tới trang đăng nhập" })).length).toBeGreaterThan(0);
+});
+
+test("menu trên màn hình nhỏ mở được và đóng lại sau khi chọn trang", async () => {
+  open(<LivePage />, "/live/");
+  fireEvent.click(await screen.findByRole("button", { name: "Mở menu" }));
+  const menu = await screen.findByRole("dialog");
+  await clean();
+  fireEvent.click([...menu.querySelectorAll("a")].find((a) => a.textContent === "Thống kê chung")!);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("một phần trống: mỗi trang nói vì sao", async () => {
+  open(<LivePage />, "/live/", { answer: (p) => (p.startsWith("/orgs/o/live") ? reply({ ...(API["/orgs/o/live"] as object), total: { ...row, queued: 0, done: 0, failed: 0, rop: 0 } }) : undefined) });
+  expect(await screen.findByText(/Chưa có ảnh nào trong 15 phút qua/)).toBeTruthy();
+  cleanup();
+  open(<TimelinePage />, "/timeline/", { answer: (p) => (p.startsWith("/orgs/o/patients") ? reply([]) : undefined) });
+  expect(await screen.findByText(/không có bệnh nhân nào khám từ hai lượt/)).toBeTruthy();
+  cleanup();
+  open(<ImagePage />, "/image/", { answer: (p) => (p.includes("/similar") ? reply({ backbone_version: "b", simulated: false, results: [] }) : undefined) });
+  expect(await screen.findByText("Không có ảnh nào khác để so.")).toBeTruthy();
+});
+
+test("một phần lỗi: phần còn lại vẫn dùng được", async () => {
+  open(<ImagePage />, "/image/", { answer: (p) => (p.includes("/similar") ? reply({}, 500) : undefined) });
+  await screen.findByText(/Chuỗi truy vết còn thiếu/);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByText("Có ROP")).toBeTruthy();
+  cleanup();
+  open(<TimelinePage />, "/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({}, 500) : undefined) });
+  await screen.findByRole("alert");
+  expect(screen.getByRole("combobox")).toBeTruthy();
+  cleanup();
+  open(<SharedPage />, "/shared/", { answer: (p) => (p.startsWith("/stats/shared/") ? reply({}, 500) : undefined) });
+  fireEvent.click(await screen.findByRole("button", { name: /Xem bảng/ }));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("button", { name: /Xem bảng/ })).toBeTruthy();
+  cleanup();
+  let n = 0;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  try {
+    open(<LivePage />, "/live/", { answer: (p) => (p.startsWith("/orgs/o/live") && ++n > 1 ? reply({}, 500) : undefined) });
+    expect(await screen.findByText(/đọc lại mỗi 3 giây/)).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(await screen.findByText(/lần đọc được gần nhất/)).toBeTruthy();
+    expect(screen.queryByText(/đọc lại mỗi 3 giây/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("lượt có ảnh không ROP lẫn ảnh chưa rõ được vẽ viền đứt, không vẽ như không ROP", async () => {
+  const mixed = visit("a", { ...label, rop: false, max_stage: null, plus_status: null }, [{ ...one, rop_binary: 0, rop_stage: null }, { ...one, image_id: "i2", rop_binary: null, rop_stage: null }]);
+  open(<TimelinePage />, "/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({ ...(API["/cases/a/timeline"] as object), visits: [mixed], events: [], warnings: [] }) : undefined) });
+  await screen.findByRole("heading", { name: /Lượt 1/ });
+  expect([...document.querySelectorAll(".visit circle")].map((c) => c.getAttribute("class"))).toEqual(["mark unknown"]);
+  expect(document.querySelector("dl [data-slot=badge]")!.getAttribute("data-variant")).toBe("unknown");
+});

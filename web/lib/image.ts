@@ -23,8 +23,12 @@ export type Lineage = {
   image: { sha256: string; source: string; ingested_at: string | null; split: string | null; in_training_set: boolean | null; current_label_mapping_version: string | null };
 };
 
+/** 0/1 của nhãn thành đúng/sai; thiếu thì `null`, không được coi là không ROP. */
+export const ropOf = (l: { rop_binary: number | null }): boolean | null => (l.rop_binary === null || l.rop_binary === undefined ? null : !!l.rop_binary);
+
 export function imageLabel(l: { rop_binary: number | null; rop_stage: number | null }) {
-  return l.rop_binary === null || l.rop_binary === undefined ? "Chưa rõ" : !l.rop_binary ? "Không ROP" : l.rop_stage ? `ROP giai đoạn ${l.rop_stage}` : "Có ROP";
+  const rop = ropOf(l);
+  return rop === null ? "Chưa rõ" : !rop ? "Không ROP" : l.rop_stage ? `ROP giai đoạn ${l.rop_stage}` : "Có ROP";
 }
 
 export function fullLabel(l: ImageInfo["label"]) {

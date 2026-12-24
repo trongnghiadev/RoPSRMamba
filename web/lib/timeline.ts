@@ -48,3 +48,7 @@ export const EVENTS: Record<string, string> = {
   first_no_rop_after_rop: "Không còn thấy ROP",
 };
 
+
+/** `confidence` là điểm của kết quả được chọn, max(p, 1 − p), ngưỡng 0,5. Đổi về điểm có ROP để khớp với trang chi tiết ảnh. */
+export const ropScore = (i: { pred: string | null; confidence: number | null }): number | null =>
+  i.confidence === null || i.pred === null ? null : i.pred === "rop" ? i.confidence : 1 - i.confidence;
