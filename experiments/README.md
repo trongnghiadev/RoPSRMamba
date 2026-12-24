@@ -545,3 +545,71 @@ tương tự: PSI 151–153 ảnh, KS 148–149, MMD 172–181. Số của PSI �
   Với KS, nguyên nhân là bề rộng ảnh phân bố khác nhau giữa train và val/test.
 - Tỉ lệ phát hiện được đo trên RetCam 3, nơi mọi cách đều báo nhầm 0 %, tức ngưỡng đang chặt hơn mục tiêu 5 %. Vì vậy đây chưa phải so sánh
   độ nhạy ở cùng mức báo nhầm.
+
+## Bỏ từng nguồn khi huấn luyện (Colab T4, 24/12/2026)
+
+`colab/train_lodo.ipynb` huấn luyện lại bốn CNN khi bỏ hẳn một bộ dữ liệu khỏi train và val, rồi chấm ảnh train + val của bộ đó. Test không
+được đọc. `leave_one_out.py` kiểm tệp (SHA256, không lẫn nguồn, không có ảnh test, nhãn trùng bản out-of-fold) và tính lại các chỉ số.
+
+```powershell
+work/envs/onnx/Scripts/python.exe -m experiments.leave_one_out work/lake 2cfb2bfdade1 5ba015e6e057 d886f56272ae d0c4822c6167
+```
+
+AUC trên nguồn mô hình chưa từng thấy (CI 95 %, bootstrap 2.000 lần theo nhóm bệnh nhân):
+
+| Mô hình | Bỏ ROP-VL (1.381 ảnh, 473 nhóm dương) | Bỏ Ostrava (4.652 ảnh, 12 nhóm dương) | Bỏ HVDROPDB (139 ảnh, 55 dương) |
+|---|---|---|---|
+| DenseNet-121 | 0,943 (0,930–0,955) | 0,946 (0,851–0,972) | 0,965 (0,932–0,990) |
+| Xception | 0,932 (0,918–0,945) | 0,926 (0,818–0,960) | 0,982 (0,961–0,999) |
+| EfficientNet-B0 | 0,817 (0,792–0,841) | 0,903 (0,772–0,947) | 0,984 (0,964–0,998) |
+| MobileNetV3-Large | 0,743 (0,712–0,774) | 0,915 (0,814–0,951) | 0,969 (0,935–0,993) |
+| Trung bình bốn mô hình | 0,923 (0,908–0,937) | 0,930 (0,824–0,963) | 0,981 (0,958–0,999) |
+
+So với mô hình có thấy nguồn đó, trên cùng ảnh train (hiệu AUC, bỏ nguồn trừ out-of-fold; tính trên các cặp ảnh cùng phần vì mỗi phần
+out-of-fold do một mô hình khác chấm):
+
+| Mô hình | ROP-VL (1.137 ảnh) | Ostrava (3.831 ảnh) | HVDROPDB (114 ảnh) |
+|---|---|---|---|
+| DenseNet-121 | −0,047 (−0,061 đến −0,035) | −0,010 (−0,058 đến 0,007) | −0,031 (−0,079 đến 0,002) |
+| Xception | −0,058 (−0,072 đến −0,043) | −0,020 (−0,129 đến 0,014) | −0,010 (−0,038 đến 0,012) |
+| EfficientNet-B0 | −0,150 (−0,179 đến −0,124) | −0,041 (−0,133 đến −0,004) | −0,005 (−0,021 đến 0,003) |
+| MobileNetV3-Large | −0,214 (−0,249 đến −0,179) | −0,029 (−0,077 đến 0,001) | −0,023 (−0,059 đến 0,000) |
+| Trung bình bốn mô hình | −0,067 (−0,082 đến −0,051) | −0,022 (−0,100 đến 0,004) | −0,018 (−0,049 đến 0,000) |
+
+DenseNet-121 khi dùng ngưỡng cố định. Ngưỡng "không cần đọc" đặt ở độ nhạy 95 % trên val của các nguồn còn lại:
+
+| Nguồn bị bỏ | Độ nhạy, ngưỡng 0,5 | Độ đặc hiệu, ngưỡng 0,5 | Độ nhạy, ngưỡng "không cần đọc" | Ảnh bỏ được |
+|---|---|---|---|---|
+| ROP-VL | 0,740 (0,704–0,772) | 0,964 (0,946–0,979) | 1,000 | 2,4 % |
+| Ostrava | 0,801 (0,532–0,885) | 0,935 (0,910–0,956) | 0,750 (0,470–0,842) | 79,8 % |
+| HVDROPDB | 0,982 (0,940–1,000) | 0,774 (0,682–0,857) | 1,000 | 5,8 % |
+
+Đối chứng của ngưỡng, DenseNet-121 trên cùng ảnh train: cũng đặt ngưỡng 95 % trên nguồn khác, nhưng mô hình có thấy nguồn này (out-of-fold,
+mỗi phần một ngưỡng):
+
+| Nguồn được chấm | Chưa thấy nguồn: độ nhạy / bỏ được | Có thấy nguồn: độ nhạy / bỏ được |
+|---|---|---|
+| ROP-VL | 1,000 / 2,5 % | 0,979 / 26,5 % |
+| Ostrava | 0,834 / 77,1 % | 0,816 / 78,4 % |
+| HVDROPDB | 1,000 / 4,4 % | 0,978 / 50,0 % |
+
+- **DenseNet-121 đạt AUC từ 0,943 đến 0,965 trên nguồn chưa thấy.** Ở ROP-VL, AUC giảm rõ (−0,047) so với khi có thấy nguồn đó. Ở Ostrava chưa
+  đủ dữ liệu để kết luận có giảm hay không: hiệu chỉ dựa trên năm nhóm bệnh nhân dương của phần train. Ở HVDROPDB kết luận tùy cách tính: CI
+  chứa 0 khi chỉ xét cặp cùng phần, không chứa 0 với AUC gộp (−0,031, −0,064 đến −0,003).
+- **Bốn mô hình khác nhau nhiều khi đổi nguồn.** Trên cùng 244 ảnh val của ROP-VL, khi có thấy nguồn này AUC gần bằng nhau (0,981–0,985), còn
+  khi chưa thấy là 0,947 (DenseNet-121), 0,929 (Xception), 0,754 (EfficientNet-B0), 0,715 (MobileNetV3-Large).
+- **Trung bình đều bốn mô hình không hơn DenseNet-121 ở hai trong ba nguồn:** kém ở ROP-VL (−0,020, CI −0,029 đến −0,011) và Ostrava (−0,016,
+  −0,035 đến −0,002), hơn ở HVDROPDB (0,016, 0,005 đến 0,031). Nó hơn rõ hai mô hình yếu ở ROP-VL và Ostrava, và không khác rõ Xception. Chưa
+  thử trung bình có trọng số và stacking.
+- **Ngưỡng đặt trên nguồn này không giữ được ở nguồn khác.** Đặt cho độ nhạy 95 %, khi chấm Ostrava chỉ còn 75 %. Nguyên nhân không phải do mô
+  hình chưa thấy Ostrava: mô hình có thấy nguồn này cũng vậy (bảng trên). Ở ROP-VL và HVDROPDB, chưa thấy nguồn thì ngưỡng gần như không bỏ
+  được ảnh nào. Muốn dùng ở nơi mới phải đặt lại ngưỡng trên dữ liệu của nơi đó.
+
+Giới hạn:
+- Bỏ một nguồn cũng làm giảm dữ liệu huấn luyện: bỏ Ostrava chỉ còn 1.251 ảnh; bỏ ROP-VL thì 956/1.001 ảnh dương còn lại là của năm nhóm
+  bệnh nhân Ostrava. Hiệu AUC vì vậy không chỉ do khác nguồn. Mô hình out-of-fold huấn luyện trên khoảng 4/5 train nên bị thiệt; mức
+  giảm thật có thể lớn hơn số ở đây.
+- Ostrava có 12 nhóm dương, riêng một nhóm chiếm 559/1.130 ảnh dương, nên CI rộng. AUC 0,946 ở đây và 0,879 trên val là hai tập ảnh khác
+  nhau; trên cùng 821 ảnh val thì chưa thấy Ostrava được 0,864, có thấy được 0,879. HVDROPDB nhỏ, không có mã bệnh nhân nên CI tính theo ảnh.
+- Một seed. Kiến trúc và cấu hình đã chọn khi có đủ ba nguồn. Ảnh train và val của ba nguồn đã được dùng trong các bước trước, nên đây không
+  phải tập kiểm tra mới.
