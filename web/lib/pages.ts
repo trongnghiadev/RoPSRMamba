@@ -1,4 +1,5 @@
 export const PAGES = [
+  { href: "/upload/", name: "Tải ảnh", about: "Tải ảnh đáy mắt lên, xem ảnh đã được nhận và có dự đoán chưa.", needs: ["IMAGE_UPLOAD"], who: "kỹ thuật viên và bác sĩ" },
   { href: "/live/", name: "Phát lại trực tiếp", about: "Số ảnh đã có dự đoán, số đang chờ, độ trễ và cảnh báo drift theo từng phút.", needs: ["ORG_STATS_VIEW"], who: "quản trị đơn vị" },
   { href: "/drift/", name: "Drift ảnh đầu vào", about: "Ảnh mới của đơn vị khác ảnh dùng để huấn luyện bao nhiêu, theo từng 100 ảnh.", needs: ["ORG_STATS_VIEW"], who: "quản trị đơn vị" },
   { href: "/timeline/", name: "Dòng thời gian bệnh nhân", about: "Mọi lượt khám của một bệnh nhân: nhãn, dự đoán của mô hình và các mốc.", needs: ["CASE_READ", "RESULT_VIEW", "COMPARE_VIEW"], who: "bác sĩ" },

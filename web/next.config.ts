@@ -7,5 +7,6 @@ export default function config(phase: string): NextConfig {
   const common: NextConfig = { reactStrictMode: true, trailingSlash: true, agentRules: false, experimental: { agentUpgrade: false } };
   if (phase !== PHASE_DEVELOPMENT_SERVER) return { ...common, output: "export" };
   const api = process.env.API_URL ?? "http://127.0.0.1:8000";
+  common.experimental!.proxyClientMaxBodySize = "26mb";          // mặc định 10 MB sẽ cắt cụt ảnh lớn; ảnh tối đa 25 MB
   return { ...common, skipTrailingSlashRedirect: true, rewrites: async () => [{ source: "/api/:path*", destination: `${api}/:path*` }] };
 }

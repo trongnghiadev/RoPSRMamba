@@ -184,6 +184,22 @@ def test_upload_needs_org(images):
     assert (d["org_id"], d["case_id"], d["license"]) == ("org_rop_vl", "case_x", "upload")
 
 
+def test_uploader_is_told(images):
+    s3, ups = FakeS3(), images.database.uploads
+    ups.insert_many([{"_id": i, "status": "waiting"} for i in ("up_ok", "up_bad", "up_org", "up_wait")])
+    s3.add("landing/source=upload/org_a/up_ok.jpg", img("JPEG", 5), meta={"org-id": "org_a"})
+    s3.add("landing/source=upload/org_a/up_bad.jpg", b"khong phai anh", meta={"org-id": "org_a"})
+    s3.add("landing/source=upload/org_a/up_org.jpg", img("JPEG", 6))
+    s3.add("landing/source=upload/org_a/up_gone.jpg", img("JPEG", 7), meta={"org-id": "org_a"})             # không có document: không tự tạo
+    handler.handle(event(*(f"landing/source=upload/org_a/up_{k}.jpg" for k in ("ok", "bad", "org", "gone"))), s3, images)
+    assert {d["_id"]: (d["status"], d.get("reason")) for d in ups.find()} == {
+        "up_ok": ("done", None), "up_bad": ("rejected", "not_image"), "up_org": ("rejected", "damaged"), "up_wait": ("waiting", None)}
+    s3.fail_put = True
+    s3.add("landing/source=upload/org_a/up_wait.jpg", img("JPEG", 8), meta={"org-id": "org_a"})
+    assert handler.handle(event("landing/source=upload/org_a/up_wait.jpg"), s3, images)["batchItemFailures"]
+    assert ups.find_one({"_id": "up_wait"})["status"] == "waiting"                                          # lỗi tạm thời: còn được giao lại
+
+
 def test_transient_error_returns_message_for_retry(images):
     s3 = FakeS3()
     keys = landing(s3, 2)

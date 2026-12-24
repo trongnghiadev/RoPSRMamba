@@ -7,6 +7,7 @@ import LivePage from "@/app/live/page";
 import Home from "@/app/page";
 import SharedPage from "@/app/shared/page";
 import TimelinePage from "@/app/timeline/page";
+import UploadPage from "@/app/upload/page";
 import { Shell } from "@/components/Shell";
 import { saveSession } from "@/lib/api";
 import { SessionProvider } from "@/lib/session";
@@ -14,7 +15,7 @@ import { SessionProvider } from "@/lib/session";
 let at = "/";
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => at }));
 
-const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE"];
+const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE", "IMAGE_UPLOAD"];
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const row = { minute: 1.7e9, queued: 5, done: 4, failed: 1, rop: 1, low_confidence: 0, drift: 1 };
 const label = { rop: true, max_stage: 2, aggressive_rop: null, plus_status: "plus", treated: null };
@@ -115,7 +116,7 @@ test("thống kê chung: ô ẩn ghi ẩn, bảng có nhãn nhiễu", async () =
   await clean();
 });
 
-const PAGES: [string, React.ReactElement, string][] = [["trực tiếp", <LivePage key="l" />, "/live/"], ["dòng thời gian", <TimelinePage key="t" />, "/timeline/"], ["thống kê", <SharedPage key="s" />, "/shared/"], ["ảnh", <ImagePage key="i" />, "/image/"]];
+const PAGES: [string, React.ReactElement, string][] = [["trực tiếp", <LivePage key="l" />, "/live/"], ["dòng thời gian", <TimelinePage key="t" />, "/timeline/"], ["thống kê", <SharedPage key="s" />, "/shared/"], ["ảnh", <ImagePage key="i" />, "/image/"], ["tải ảnh", <UploadPage key="u" />, "/upload/"]];
 
 test.each(PAGES)("%s: có trạng thái đang tải, lỗi và không có quyền", async (_, page, path) => {
   open(page, path, { answer: () => new Promise<Response>(() => {}) });

@@ -147,6 +147,13 @@ def records(body):
             yield r["s3"]["bucket"]["name"], unquote_plus(r["s3"]["object"]["key"])
 
 
+def tell_uploader(images, key, status, reason=None):
+    """Ảnh tải từ trang web: ghi kết quả vào `uploads` (API tạo trước, `_id` là tên tệp) để người tải biết. Không có document thì thôi."""
+    if key.startswith("landing/source=upload/"):
+        images.database.uploads.update_one({"_id": os.path.splitext(os.path.basename(key))[0]},
+                                           {"$set": {"status": status, "reason": reason, "updated_at": datetime.now(timezone.utc)}})
+
+
 def handle(event, s3, images):
     failures, counts = [], {}
     for m in event.get("Records", []):
@@ -154,9 +161,11 @@ def handle(event, s3, images):
             for bucket, key in records(m["body"]):
                 try:
                     res = ingest_object(s3, images, bucket, key)
+                    tell_uploader(images, key, "done")
                 except imaging.BadImage as e:
                     log.warning(json.dumps({"key": key, "rejected": str(e)}, ensure_ascii=False))
                     res = "rejected"
+                    tell_uploader(images, key, "rejected", e.code)
                 counts[res] = counts.get(res, 0) + 1
         except Exception:
             log.exception("tin %s lỗi, trả lại hàng đợi", m.get("messageId"))

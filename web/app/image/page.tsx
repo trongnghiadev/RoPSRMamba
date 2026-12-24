@@ -26,7 +26,7 @@ export default function Page() {
 
 function Pick({ timeline, user }: { timeline: boolean; user: string }) {
   const id = useSearchParams().get("id");
-  if (!id) return <><PageHead title={TITLE} /><Notice>Chưa chọn ảnh. Mở một ảnh từ bảng ảnh trong dòng thời gian bệnh nhân.</Notice></>;
+  if (!id) return <><PageHead title={TITLE} /><Notice>Chưa chọn ảnh. Mở một ảnh từ dòng thời gian bệnh nhân hoặc từ trang tải ảnh.</Notice></>;
   return <Detail key={`${user} ${id}`} id={encodeURIComponent(id)} timeline={timeline} />;
 }
 
@@ -47,13 +47,13 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
         <dl className="space-y-4">
           <Result {...prediction} />
           {flags.length > 0 && <Fact name="Cần lưu ý">{flags.join("; ")}</Fact>}
-          <Fact name="Nhãn của bộ dữ liệu">
+          <Fact name={d.source === "upload" ? "Nhãn" : "Nhãn của bộ dữ liệu"}>
             <div className="flex flex-wrap items-center gap-2"><RopBadge value={ropOf(d.label)}>{fullLabel(d.label)}</RopBadge>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
             {notes.length > 0 && <p className="note mt-1">Lưu ý: {notes.join("; ")}</p>}
           </Fact>
           <Fact name="Mắt">{d.eye === "OD" ? "Phải" : d.eye === "OS" ? "Trái" : "Không ghi"}</Fact>
           <Fact name="Máy chụp">{d.device ?? "Không ghi"}, <span className="whitespace-nowrap">ảnh gốc {d.width} × {d.height} px</span></Fact>
-          <Fact name="Bộ dữ liệu">{d.source}</Fact>
+          <Fact name="Nguồn ảnh">{d.source === "upload" ? "Tải lên từ trang web" : `Bộ dữ liệu ${d.source}`}</Fact>
         </dl>
       </div>
       <SimilarImages id={id} />
@@ -117,7 +117,7 @@ function Trace({ id }: { id: string }) {
             <Step name="Dự đoán">{t.prediction.created_at ? `Tạo ngày ${day(t.prediction.created_at)}. ` : ""}Tiền xử lý {t.prediction.preprocess_version ?? "không ghi"}, ảnh đưa vào mô hình <code>{short(t.prediction.silver_sha256)}</code>.</Step>
             <Step name="Mô hình">{t.model ? <>{t.model.id}. Tệp <code>{short(t.prediction.onnx_sha256)}</code>, mã huấn luyện <code>{short(t.model.train_code_sha256)}</code>.</> : "Không tìm thấy."}</Step>
             <Step name="Dữ liệu huấn luyện">{t.data_version ? <>{t.data_version.id}. Mã băm <code>{short(t.data_version.checksum)}</code>, cách chia {t.data_version.split_version ?? "không ghi"}, mã nguồn <code>{short(t.data_version.code_commit)}</code>.</> : "Không tìm thấy."}</Step>
-            <Step name="Ảnh gốc"><code>{t.image.sha256}</code>, bộ {t.image.source}{t.image.ingested_at ? `, nạp ngày ${day(t.image.ingested_at)}` : ""}. {t.image.in_training_set === null ? "Không xác định được ảnh có trong tập huấn luyện hay không." : t.image.in_training_set ? "Ảnh này nằm trong tập huấn luyện, nên dự đoán không cho biết mô hình tốt đến đâu trên ảnh mới." : "Ảnh này không nằm trong tập huấn luyện."}</Step>
+            <Step name="Ảnh gốc"><code>{t.image.sha256}</code>, {t.image.source === "upload" ? "tải lên từ trang web" : `bộ ${t.image.source}`}{t.image.ingested_at ? `, nạp ngày ${day(t.image.ingested_at)}` : ""}. {t.image.in_training_set === null ? "Không xác định được ảnh có trong tập huấn luyện hay không." : t.image.in_training_set ? "Ảnh này nằm trong tập huấn luyện, nên dự đoán không cho biết mô hình tốt đến đâu trên ảnh mới." : "Ảnh này không nằm trong tập huấn luyện."}</Step>
           </ol>
         </>
       )}

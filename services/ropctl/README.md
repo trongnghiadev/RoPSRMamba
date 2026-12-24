@@ -1,6 +1,6 @@
 # ropctl
 
-`local_api.py` là API trên máy có ảnh thật từ `data/raw` và Grad-CAM, để xem trang web (`web/README.md`); test của nó cần MongoDB. Phần còn lại là phát lại lượt khám.
+`local_api.py` là API trên máy có ảnh thật từ `data/raw` và Grad-CAM, nhận được ảnh tải lên (lưu ở `work/local_api/landing/`), để xem trang web (`web/README.md`); test của nó cần MongoDB. Phần còn lại là phát lại lượt khám.
 
 ## replay: phát lại lượt khám
 

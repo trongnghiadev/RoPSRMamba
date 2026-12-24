@@ -1,4 +1,6 @@
 """Stack RopBase: bucket lake, Athena workgroup, ngân sách, tự dừng EC2."""
+import re
+
 from aws_cdk import (Aws, CfnOutput, Duration, RemovalPolicy, Stack, aws_athena as athena,
                      aws_budgets as budgets, aws_events as events, aws_events_targets as targets, aws_iam as iam,
                      aws_lambda as lambda_, aws_logs as logs, aws_s3 as s3, aws_sns as sns,
@@ -36,7 +38,9 @@ def handler(event, context):
 
 class BaseStack(Stack):
     def __init__(self, scope: Construct, cid: str, *, alert_email=None, retain_data=True,
-                 monthly_usd=10, spark_usd=10, **kw):
+                 monthly_usd=10, spark_usd=10, web_origin=None, **kw):
+        if web_origin and not re.fullmatch(r"https://[a-z0-9.-]+", web_origin):
+            raise ValueError("webOrigin phải là một nguồn https cụ thể, không có đường dẫn hay dấu *")
         super().__init__(scope, cid, **kw)
         removal = RemovalPolicy.RETAIN if retain_data else RemovalPolicy.DESTROY
 
@@ -65,7 +69,10 @@ class BaseStack(Stack):
             block_public_access=s3.BlockPublicAccess.BLOCK_ALL, encryption=s3.BucketEncryption.S3_MANAGED,
             enforce_ssl=True, versioned=True, object_ownership=s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
             server_access_logs_bucket=access_logs, server_access_logs_prefix="lake/",
-            lifecycle_rules=rules, removal_policy=removal, auto_delete_objects=not retain_data)
+            lifecycle_rules=rules, removal_policy=removal, auto_delete_objects=not retain_data,
+            # trang web gửi ảnh thẳng lên landing/source=upload/ bằng presigned PUT; chưa có tên miền thì không mở
+            cors=[s3.CorsRule(allowed_methods=[s3.HttpMethods.PUT], allowed_origins=[web_origin], max_age=3000,
+                              allowed_headers=["content-type", "x-amz-checksum-sha256", "x-amz-meta-*"])] if web_origin else None)
 
         # Athena: giới hạn 1 GB mỗi truy vấn, bắt buộc dùng cấu hình của workgroup
         self.workgroup_name = "rop"

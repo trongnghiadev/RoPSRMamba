@@ -8,6 +8,7 @@ S3 `landing/source=<nguồn>/...` → SQS → `handler.lambda_handler` → `obje
 - Ghi S3 trước, MongoDB sau. Tệp không phải ảnh, quá 25 MB hoặc hỏng thì bỏ qua và ghi log; lỗi S3/MongoDB trả lại tin cho SQS (partial batch failure).
 - Nhãn, ca khám của dữ liệu công khai để trống cho J2 điền (`case_unassigned`, `mapping_version: none`); đơn vị của dữ liệu công khai luôn là `org_<nguồn>`.
 - Ảnh tải lên (`source=upload`) phải có metadata `org-id`, có thể có `case-id`, `eye`. API phải ký các header `x-amz-meta-*` này vào presigned URL, nếu không người tải tự đặt được đơn vị. Cùng bytes do đơn vị khác tải lên được ghi vào `also_seen_at` kèm `org_id`, `case_id`.
+- Ảnh tải lên được báo lại cho người tải: ingest ghi `done`, hoặc `rejected` kèm lý do (`not_image`, `too_big`, `damaged`, `unsupported`) vào document `uploads` có `_id` là tên tệp. API tạo document này trước; không có thì ingest không tự tạo.
 - Ostrava: chỉ nạp `images_stack_without_captions/`; khi đồng bộ lên landing cần giữ đúng đường dẫn như dump để `source_path` khớp.
 
 Hàng đợi, DLQ và hàm nằm trong stack `RopIngest` (`infra/rop_infra/ingest.py`); trên Lambda, URI MongoDB đọc từ SSM `/rop/ingest/mongo_uri`.

@@ -567,3 +567,17 @@ def test_inference_alarm_and_nag(inference):
     assert al["Threshold"] == 1 and "BudgetAlerts" in flat(al["AlarmActions"][0])
     assert not [v["Type"] for v in resources(t).values() if any(v["Type"].startswith(f) for f in FORBIDDEN)]
     app.synth()
+
+
+def lake_cors(**ctx):
+    lake = [v for v in resources(synth(**ctx)[1], "AWS::S3::Bucket").values() if "VersioningConfiguration" in v["Properties"]][0]
+    return lake["Properties"].get("CorsConfiguration")
+
+
+def test_browser_upload_only_from_the_given_site():
+    assert lake_cors() is None
+    rule, = lake_cors(webOrigin="https://rop.example.com")["CorsRules"]
+    assert (rule["AllowedMethods"], rule["AllowedOrigins"]) == (["PUT"], ["https://rop.example.com"]) and "*" not in rule["AllowedHeaders"]
+    for bad in ("*", "http://rop.example.com", "https://*", "https://rop.example.com/"):
+        with pytest.raises(ValueError):
+            lake_cors(webOrigin=bad)
