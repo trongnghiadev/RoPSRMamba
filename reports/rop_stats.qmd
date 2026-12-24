@@ -1,5 +1,5 @@
 ---
-title: "Thống kê bộ dữ liệu ROP (A1–A5)"
+title: "Thống kê bộ dữ liệu ROP (A1–A5, A8)"
 lang: vi
 format:
   html:
@@ -18,7 +18,7 @@ execute:
 ```{r setup}
 suppressPackageStartupMessages({
   library(arrow); library(dplyr); library(tidyr); library(ggplot2)
-  library(gtsummary); library(rstatix); library(lme4); library(irr); library(boot)
+  library(gtsummary); library(rstatix); library(lme4); library(irr); library(boot); library(survival)
 })
 set.seed(20261222)
 d <- params$stats_dir
@@ -26,6 +26,7 @@ patients <- read_parquet(file.path(d, "r", "patients.parquet"))
 images <- read_parquet(file.path(d, "r", "images.parquet"))
 shift <- read_parquet(file.path(d, "r", "label_shift.parquet"))
 pairs <- read_parquet(file.path(d, "r", "pairs.parquet"))
+visits <- read_parquet(file.path(d, "r", "visits.parquet"))
 repairs <- read.csv(file.path(d, "repair_report.csv"))
 fmt_p <- function(p) ifelse(p < 0.001, "< 0,001", formatC(p, format = "f", digits = 3, decimal.mark = ","))
 ```
@@ -168,3 +169,85 @@ table(Shenzhen = pairs$stage_shz, `ROP-VL` = pairs$stage_ropvl)
 ```
 
 Cỡ mẫu chỉ 22 cặp, khoảng tin cậy rộng; kết quả dùng để minh họa mức nhiễu nhãn giữa nguồn, không để kết luận chung.
+
+## A8. Thời điểm thấy ROP theo tuổi thai hiệu chỉnh (Ostrava)
+
+Chỉ mô tả, không kiểm định: số bệnh nhân có ROP quá ít. Chỉ dùng Ostrava vì PMA của các nguồn khác là giả lập. Biến cố là **dấu hiệu ROP đầu tiên**: lượt khám đầu tiên có ảnh nhãn ROP hoặc nhãn *st.p. ROP* (đã từng có ROP; nguồn không ghi rõ đã điều trị hay tự thoái triển).
+
+```{r a8-data}
+sign <- visits |> mutate(positive = coalesce(rop == 1, FALSE) | coalesce(treated, FALSE), negative = !positive & coalesce(rop == 0, FALSE)) |>
+  filter(positive | negative) |> arrange(patient_key, pma_weeks, exam_date, case_code)
+a8 <- sign |> group_by(patient_key) |>
+  summarise(ga = first(ga_weeks), first_exam = first(pma_weeks), last_exam = last(pma_weeks), event = any(positive),
+            seen_as_rop = any(coalesce(rop == 1, FALSE)),
+            first_sign = if (any(positive)) pma_weeks[which(positive)[1]] else NA_real_,
+            # lượt khám không ROP cuối cùng trước dấu hiệu đầu tiên; không có thì bệnh đã có từ trước lượt khám đầu
+            last_clear = if (positive[1]) NA_real_ else if (any(positive)) pma_weeks[which(positive)[1] - 1] else last(pma_weeks), .groups = "drop") |>
+  mutate(group = cut(ga, c(-Inf, 28, 32, Inf), right = FALSE, labels = c("< 28 tuần", "28–31 tuần", "≥ 32 tuần")),
+         already = event & is.na(last_clear),
+         left = ifelse(already, ga, last_clear), right = ifelse(event, first_sign, NA_real_),       # khoảng chứa thời điểm xuất hiện
+         time = ifelse(event, first_sign, last_exam))
+stopifnot(!anyNA(a8$ga), !anyNA(a8$left), all(a8$left < a8$right, na.rm = TRUE), !anyDuplicated(a8$patient_key))
+num <- function(x, k = 1) formatC(x, format = "f", digits = k, decimal.mark = ",")
+```
+
+`r n_distinct(visits$patient_key)` bệnh nhân, trong đó `r nrow(a8)` người có ít nhất một lượt khám có nhãn dùng được. `r sum(a8$event)` người có dấu hiệu ROP: `r sum(a8$seen_as_rop)` người từng có ảnh nhãn ROP, `r sum(a8$event & !a8$seen_as_rop)` người chỉ có nhãn st.p. ROP. **`r sum(a8$already)` trong `r sum(a8$event)` người đã có dấu hiệu ngay ở lượt khám đầu**, nên thời điểm bệnh xuất hiện thật sự sớm hơn thời điểm ghi được.
+
+```{r a8-table}
+med <- function(x) if (length(x)) sprintf("%s (%s–%s)", num(median(x)), num(min(x)), num(max(x))) else "–"
+a8 |> group_by(`tuổi thai lúc sinh` = group, .drop = FALSE) |>
+  summarise(`bệnh nhân` = n(), `có dấu hiệu ROP` = sum(event), `có ngay lượt đầu` = sum(already),
+            `PMA lượt khám đầu, trung vị (khoảng)` = med(first_exam), `PMA dấu hiệu đầu tiên, trung vị (khoảng)` = med(first_sign[event]),
+            `chỉ khám một lượt` = sum(first_exam == last_exam))
+```
+
+**Hai cách ước lượng.** Kaplan–Meier coi bệnh xuất hiện đúng lúc được thấy lần đầu, và coi trẻ chưa đi khám là chưa có bệnh, nên ở PMA nhỏ vẽ bệnh muộn hơn thực tế. Ở PMA lớn thì ngược lại, đường này có thể vọt lên: trẻ khám lần đầu muộn mà đã có ROP bị tính là ca mới khi chỉ còn rất ít trẻ được theo dõi, nên không đọc phần đuôi. Ước lượng Turnbull dùng đúng những gì biết được: bệnh xuất hiện đâu đó giữa lần khám không ROP cuối cùng (hoặc lúc sinh, nếu lượt đầu đã có) và lần thấy đầu tiên. Vị trí chính xác của bước nhảy Turnbull trong mỗi khoảng là quy ước khi vẽ, dữ liệu không xác định được.
+
+```{r a8-km, fig.height=4}
+km <- survfit(Surv(time, event) ~ group, data = a8, conf.type = "log-log")
+step <- function(f) {
+  g <- if (is.null(f$strata)) "" else rep(sub("group=", "", names(f$strata)), f$strata)
+  tibble(group = g, time = f$time, y = 1 - f$surv, lo = 1 - f$upper, hi = 1 - f$lower)
+}
+turnbull <- function(x) survfit(Surv(left, right, type = "interval2") ~ 1, data = x)
+with_event <- a8 |> group_by(group) |> filter(any(event)) |> group_split()
+tb <- bind_rows(lapply(with_event, function(x) step(turnbull(x)) |> mutate(group = as.character(x$group[1]))))
+kmd <- step(km)
+lev <- levels(a8$group)
+both <- bind_rows(kmd |> mutate(kind = "Kaplan–Meier (lúc thấy)"), tb |> mutate(kind = "Turnbull (khoảng)")) |> mutate(group = factor(group, lev))
+ggplot(both, aes(time, y, colour = kind)) +
+  geom_step() + geom_step(aes(y = lo), data = \(x) filter(x, kind != "Turnbull (khoảng)"), linetype = 3) +
+  geom_step(aes(y = hi), data = \(x) filter(x, kind != "Turnbull (khoảng)"), linetype = 3) +
+  facet_wrap(~group) + scale_y_continuous(labels = \(v) paste0(100 * v, " %")) + coord_cartesian(xlim = c(24, 60), ylim = c(0, 1)) +
+  labs(x = "PMA (tuần)", y = "Tỉ lệ đã có dấu hiệu ROP", colour = NULL) + theme_minimal() + theme(legend.position = "bottom")
+```
+
+Đường chấm là khoảng tin cậy 95 % (log-log) của Kaplan–Meier. Nhóm từ 32 tuần không có ca nào nên không có khoảng tin cậy và đường Turnbull.
+
+```{r a8-at}
+at <- c(34, 36, 40)
+value <- function(f, t) 1 - summary(f, times = t, extend = TRUE)$surv
+ci_of <- function(x, est) {
+  b <- replicate(1000, est(x[sample(nrow(x), replace = TRUE), ]))
+  apply(b, 1, quantile, c(0.025, 0.975), na.rm = TRUE)
+}
+row_of <- function(x) {
+  s <- summary(survfit(Surv(time, event) ~ 1, data = x, conf.type = "log-log"), times = at, extend = TRUE)
+  v <- function(z) if (any(z$event)) value(turnbull(z), at) else rep(0, length(at))
+  vv <- v(x); vc <- ci_of(x, v)
+  tibble(`tuổi thai lúc sinh` = x$group[1], PMA = at, `đang theo dõi` = sapply(at, \(t) sum(x$first_exam <= t & x$time >= t)),
+         `Kaplan–Meier (CI95)` = sprintf("%s (%s–%s)", num(100 * (1 - s$surv)), num(100 * (1 - s$upper)), num(100 * (1 - s$lower))),
+         `Turnbull (CI95)` = sprintf("%s (%s–%s)", num(100 * vv), num(100 * vc[1, ]), num(100 * vc[2, ])))
+}
+bind_rows(lapply(with_event, row_of))
+```
+
+Tỉ lệ tích lũy (%) đã có dấu hiệu ROP; "Đang theo dõi" là số trẻ đã có lượt khám đầu và chưa có dấu hiệu ROP trước PMA đó. CI95 của Kaplan–Meier là log-log; của Turnbull là bootstrap 1.000 lần theo bệnh nhân, chỉ gần đúng và có thể quá hẹp khi ít ca.
+
+Nhóm sinh từ 32 tuần không có ca nào trong `r sum(a8$group == "≥ 32 tuần")` trẻ, nhưng không có nghĩa là nguy cơ bằng 0: `r sum(a8$group == "≥ 32 tuần" & a8$first_exam == a8$last_exam)` trẻ chỉ khám một lượt, và chỉ `r sum(a8$group == "≥ 32 tuần" & a8$first_exam <= 36)` trẻ được khám lần đầu trước hoặc đúng 36 tuần PMA.
+
+Cần đọc kèm các giới hạn sau:
+
+- Hai nhóm có biến cố chỉ có `r paste(table(a8$group[a8$event])[1:2], collapse = " và ")` ca nên khoảng tin cậy rộng; khác biệt giữa các nhóm chỉ để mô tả.
+- Trẻ được khám theo lịch sàng lọc và nhiều trẻ chỉ có một lượt. Nếu trẻ ngừng khám vì đã ổn, tỉ lệ ở PMA lớn bị ước lượng cao hơn thực tế.
+- Dữ liệu từ một bệnh viện, đã bỏ ảnh kém chất lượng, không phải mẫu đại diện của trẻ sinh non; không dùng các tỉ lệ này làm tỉ lệ mắc.

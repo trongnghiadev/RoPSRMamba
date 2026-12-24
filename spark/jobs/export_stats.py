@@ -1,12 +1,15 @@
 """Xuất bảng nhỏ cho báo cáo R (đề tài §6.13): Spark tổng hợp, R chỉ đọc Parquet, không nối MongoDB.
 
-    spark-submit spark/jobs/export_stats.py      -> work/stats/r/{patients,images,label_shift,pairs}.parquet
+    spark-submit spark/jobs/export_stats.py      -> work/stats/r/{patients,images,label_shift,pairs,visits}.parquet
 
 - patients: một dòng/bệnh nhân (giới, tuổi thai, cân nặng, số lượt khám, thiết bị, có ROP hay không).
   `rop_any` lấy từ nhãn thống nhất của ảnh còn dùng được; null khi nguồn không có nhãn ROP (FARFUM chỉ có nhãn plus).
 - images: một dòng/ảnh (độ nét, độ sáng, thiết bị, bệnh nhân, trạng thái, nhãn). Độ nét và độ sáng lấy từ
   J3 (`local.silver.image_qc`, đo trên ảnh thật sự được nạp) khi bảng có sẵn; không có thì dùng `qc` trong
   MongoDB (số đo lúc khảo sát; Ostrava đo trên bản có chữ in đè). Cột `qc_source` ghi nguồn đã dùng.
+- visits: một dòng/lượt khám Ostrava cho A8 (tuổi thai, PMA, nhãn gộp từ ảnh còn dùng được). Chỉ Ostrava, vì PMA của các nguồn
+  khác là giả lập. `rop` null khi không ảnh nào có nhãn ROP; `treated` ở
+  Ostrava là nhãn st.p. ROP: từng có ROP, nguồn không ghi đã điều trị hay tự thoái triển.
 - label_shift: số ảnh theo nguồn × nhãn trước và sau sửa dữ liệu (từ local.silver.images_repaired).
 - pairs: 22 cặp trùng Shenzhen ↔ ROP-VL với nhãn hai bên đưa về cùng thang (giai đoạn).
 Cần chạy trước: spark/jobs/bronze_local.py và spark/repair/run.py; nên chạy J1 và J3 để có số đo QC mới.
@@ -67,6 +70,12 @@ def main():
            .join(rop, "patient_key", "left"))
     pts.toPandas().to_parquet(f"{OUT}/patients.parquet", index=False)
 
+    lab = (img.where("status = 'ingested'").groupBy(F.col("case_id").alias("_id"))
+           .agg(F.max("labels.unified.rop_binary").alias("rop"), F.max("labels.unified.treated").alias("treated")))
+    visits = (cases.where("source = 'ostrava'").select("_id", "patient_key", "ga_weeks", "pma_weeks", "exam_date", "case_code")
+              .join(lab, "_id", "left").drop("_id"))
+    visits.toPandas().to_parquet(f"{OUT}/visits.parquet", index=False)
+
     s = spark.table("local.silver.images_repaired").where(~F.col("is_mask"))
     first = s.groupBy("source", "sha256").agg(F.first("label_raw").alias("label_raw"),
                                               F.max(F.col("status") == "ingested").alias("kept"))
@@ -80,7 +89,7 @@ def main():
          .join(b.where("source = 'shenzhen'").select(F.col("source_path").alias("shz"), F.col("label_raw").alias("label_shz")), "shz")
          .withColumn("stage_ropvl", stage(F.col("label_ropvl"))).withColumn("stage_shz", stage(F.col("label_shz"))))
     p.toPandas().to_parquet(f"{OUT}/pairs.parquet", index=False)
-    for n in ("images", "patients", "label_shift", "pairs"):
+    for n in ("images", "patients", "label_shift", "pairs", "visits"):
         print(n, len(__import__("pandas").read_parquet(f"{OUT}/{n}.parquet")), "dòng")
     spark.stop()
 
