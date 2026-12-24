@@ -143,7 +143,8 @@ def gradcam(db, msg, explain, write):
 
 def process(db, cache, msg, infer, explain, write, drift=None):
     job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"],
-                            "task": msg["task"]}, {"status": 1, "error": 1, "org_id": 1, "created_at": 1})
+                            "task": msg["task"]}, {"status": 1, "error": 1, "org_id": 1, "created_at": 1,
+                                                   "results": {"$elemMatch": {"image_id": msg["image_id"]}}})
     if job is None or job["status"] == "cancelled" or job.get("error") == "enqueue_failed":
         return "dropped"
     error, pred, flags, start = None, None, [], time.perf_counter()
@@ -157,7 +158,8 @@ def process(db, cache, msg, infer, explain, write, drift=None):
     fresh = mark(db, msg["job_id"], msg["image_id"], error)
     # ghi MongoDB trước, rồi xóa key
     cache.delete(f"job:{msg['job_id']}:v1", f"pred:{job.get('org_id')}:{msg['image_id']}:{msg['model_version']}")
-    if fresh and msg["task"] is None:                             # tin giao lại sau khi đã xong thì không đếm nữa
+    # tin giao lại: ảnh đã xong thì `mark` không ghi, ảnh đã lỗi mà vẫn lỗi thì không đếm thêm
+    if fresh and msg["task"] is None and not (error and job.get("results")):
         live.done(cache, job["org_id"], error, pred, flags, job.get("created_at"), time.perf_counter() - start)
     return error or "ok"
 
@@ -187,9 +189,10 @@ def handle(event, db, cache, infer, explain=None, write=None, drift=None):
             failures.append({"itemIdentifier": r["messageId"]})
             if msg and int(r.get("attributes", {}).get("ApproximateReceiveCount", 1)) >= MAX_RECEIVE:
                 try:
+                    had = db.jobs.find_one({"_id": msg["job_id"], "results.image_id": msg["image_id"]}, {"_id": 1})
                     fresh = mark(db, msg["job_id"], msg["image_id"], "internal_error")
                     cache.delete(f"job:{msg['job_id']}:v1")
-                    if fresh and msg["task"] is None:
+                    if fresh and msg["task"] is None and not had:
                         live.done(cache, db.jobs.find_one({"_id": msg["job_id"]}, {"org_id": 1})["org_id"], "internal_error")
                 except Exception:
                     log.exception("không ghi được lỗi vào job")

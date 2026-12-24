@@ -30,11 +30,11 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 
 `live.py` đếm theo đơn vị và phút trong Redis: ảnh đã gửi, xong, lỗi, dự đoán ROP, có cờ, độ trễ từ lúc tạo job, GB-giây. Đọc qua `GET /orgs/{org}/live`.
 
-- Mỗi kết quả đếm một lần: tin giao lại sau khi ảnh đã xong không đếm nữa. Job lỗi rồi được sửa (chạy lại từ DLQ) thì đếm cả lần lỗi lẫn lần xong.
+- Mỗi kết quả đếm một lần: tin giao lại sau khi ảnh đã xong, hoặc đã lỗi mà vẫn lỗi, không đếm nữa. Job lỗi rồi được sửa (chạy lại từ DLQ) thì đếm cả lần lỗi lẫn lần xong.
 - `waiting` là ước tính: ảnh đã gửi trừ ảnh có kết quả trong một giờ gần nhất. Độ trễ p50, p95 là cận trên của ô (0,5 đến 600 giây).
 - `cost_usd_estimate` tính từ thời gian xử lý và bộ nhớ, chưa trừ hạn mức miễn phí, chưa gồm phí request và thời gian khởi động.
 - Chưa đếm ảnh mới tải lên, vì Lambda ingest không nối Redis.
-- Redis lỗi thì mất số đếm, dự đoán không bị ảnh hưởng. Khóa tự hết hạn sau hai giờ.
+- Redis lỗi thì mất số đếm, dự đoán không bị ảnh hưởng. Key tự hết hạn sau hai giờ.
 
 ## Grad-CAM
 

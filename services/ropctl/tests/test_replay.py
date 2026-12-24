@@ -92,9 +92,9 @@ def test_stops_when_the_lock_is_lost(world, rds):
     r = make(world, late, lock_ttl=300)
     keep = r._tick
 
-    def steal(locks):
+    def steal():
         rds.set(f"lock:replay:{ORG}", "phiên khác")
-        keep(locks)
+        keep()
     r._tick = steal
     with pytest.raises(SystemExit, match="mất khóa"):
         r.run()
@@ -106,3 +106,51 @@ def test_failures_are_reported(world, rds):
         raise ConnectionError("mô hình")
     out = make(world, ITEMS[:3], broken).run()
     assert out["dlq"]["infer"] == 3 and out["missing"] == 3 and out["drained"]
+
+
+def test_two_orgs_can_have_the_same_incident(world, rds):
+    """Cùng ảnh máy mới gán cho hai đơn vị phải thành hai ảnh khác nhau, kể cả khi chạy ở hai phiên."""
+    pool = [("shenzhen", "neo.png")]
+    make(world, with_incident(ITEMS[:6], ORG, "camera", 3, pool)).run()
+    other = [Item(x.at, "org_farfum", x.case_id, x.source, x.path) for x in ITEMS[6:12]]
+    out = make(world, with_incident(other, "org_farfum", "camera", 3, pool)).run()
+    assert (out["refused"], out["missing"], out["orgs"]["org_farfum"]["predicted"]) == (0, 0, 6)
+    assert MongoClient(MONGO_URI)[DB].predictions.count_documents({"org_id": ORG}) == 5         # phiên trước còn nguyên
+
+
+def test_another_model_waits_for_the_running_replay(world, rds):
+    make(world, ITEMS[:1]).run()
+    assert Lock(rds, "replay:org_farfum", 60000).acquire()
+    r = make(world, ITEMS[:1])
+    r.model = {**MODEL, "_id": "m.x:2", "model_version": "2"}
+    with pytest.raises(Busy, match="org_farfum"):
+        r.run()
+    assert MongoClient(MONGO_URI)[DB].models.find_one()["_id"] == "m.x:1"
+    rds.delete("lock:replay:org_farfum", "fence:replay:org_farfum")
+
+
+@pytest.mark.parametrize("url", ["redis://h:6379", "redis://h:6379/0", "redis://h:6379/0?protocol=3", "rediss://h:6379?ssl_cert_reqs=none", "redis://h/3?db=0"])
+def test_redis_url_always_points_to_its_own_db(url):
+    kw = redis.ConnectionPool.from_url(replay.own_redis(url)).connection_kwargs
+    assert kw["db"] == replay.REDIS_DB and kw["host"] == "h"
+
+
+def test_other_redis_urls_are_refused():
+    with pytest.raises(SystemExit):
+        replay.own_redis("unix:///tmp/redis.sock?db=0")
+
+
+def test_an_old_alarm_is_not_a_detection(world, rds):
+    """Báo bật từ trước sự cố rồi tắt, sau đó bật lại: chỉ lần bật lại mới tính."""
+    r = make(world, with_incident(ITEMS, ORG, "camera", 10, [("shenzhen", "neo.png")]))
+    seen = []
+
+    class Script:
+        orgs = {ORG: None}
+
+        def observe(self, org, image_id, qc):
+            seen.append(image_id)
+            return ["resolution"] if 5 <= len(seen) <= 12 or len(seen) >= 18 else []
+    r.monitor = Script()
+    got = r.run()["orgs"][ORG]["incident"]
+    assert got["alarm_already_on"] is True and 6 <= got["detected_after"] <= 9

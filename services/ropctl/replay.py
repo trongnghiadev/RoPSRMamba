@@ -8,12 +8,11 @@ import json
 import logging
 import math
 import os
-import re
 import statistics
 import threading
 import time
 from datetime import datetime, timezone
-from urllib.parse import quote_plus
+from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
 
 os.environ.setdefault("ROP_API_AUTOSTART", "0")
 import cv2  # noqa: E402
@@ -26,7 +25,7 @@ from services.api.app import auth  # noqa: E402
 from services.api.app.cache import Cache  # noqa: E402
 from services.api.app.locks import Lock  # noqa: E402
 from services.api.app.main import create_app  # noqa: E402
-from services.inference import drift, handler, worker  # noqa: E402
+from services.inference import drift, handler, live, worker  # noqa: E402
 from services.inference.models import Models  # noqa: E402
 from services.ingest import handler as ingest  # noqa: E402
 from services.ropctl.files import FolderS3, LakeStore, content  # noqa: E402
@@ -41,6 +40,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 class Busy(SystemExit):
     pass
+
+
+def own_redis(url):
+    """Đổi địa chỉ sang Redis số REDIS_DB. `clean` xóa key, nên địa chỉ nào không chắc chắn trỏ đúng số đó thì từ chối."""
+    u = urlsplit(url)
+    if u.scheme not in ("redis", "rediss"):
+        raise SystemExit(f"chỉ nhận địa chỉ redis:// hoặc rediss://, không phải {u.scheme}://")
+    query = urlencode([(k, v) for k, v in parse_qsl(u.query) if k != "db"])
+    url = urlunsplit((u.scheme, u.netloc, f"/{REDIS_DB}", query, ""))
+    if redis.ConnectionPool.from_url(url).connection_kwargs.get("db") != REDIS_DB:
+        raise SystemExit(f"không trỏ được tới Redis số {REDIS_DB}")
+    return url
 
 
 class Locks:
@@ -92,7 +103,10 @@ def clean(db, r, orgs):
                 r.delete(k)
 
 
-def prepare(db, orgs, model):
+def prepare(db, r, orgs, model):
+    others = {k.removeprefix("lock:replay:") for k in r.scan_iter("lock:replay:*", count=1000)} - set(orgs)
+    if others and db.models.find_one({"_id": {"$ne": model["_id"]}}):         # mọi phiên dùng chung mô hình active
+        raise Busy(f"{', '.join(sorted(others))} đang được phát lại bằng mô hình khác")
     with open(os.path.join(ROOT, "seed", "validators.json"), encoding="utf-8") as f:
         v = json.load(f)
     have = set(db.list_collection_names())
@@ -131,7 +145,7 @@ class Replay:
         self.orgs = sorted({x.org for x in items})
         self.workers = ingest_workers, infer_workers
         self.mongo_uri, self.db = mongo_uri, MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)[DB]
-        self.redis_url = re.sub(r"(://[^/]+)(/\d*)?$", rf"\1/{REDIS_DB}", redis_url)
+        self.redis_url = own_redis(redis_url)
         self.cache = Cache(self.redis_url, timeout=2)
         self.s3, self.monitor = FolderS3(root), drift.Monitor(self.cache, baseline) if baseline else None
         self.sent, self.pending, self.guard = {}, [], threading.Lock()                     # key → (ảnh, giờ tải lên, _id)
@@ -139,7 +153,13 @@ class Replay:
 
     # ---------- các hàm đóng vai Lambda
 
+    def alive(self):
+        if self.locks.lost.is_set():
+            raise SystemExit("mất khóa phát lại, dừng để không ghi lẫn với phiên khác")
+
     def on_ingest(self, event):
+        if self.locks.lost.is_set():
+            raise RuntimeError("mất khóa")
         out = ingest.handle(event, self.s3, self.db.images)
         bad = {f["itemIdentifier"] for f in out["batchItemFailures"]}
         keys = [k for m in event["Records"] if m["messageId"] not in bad for _, k in ingest.records(m["body"])]
@@ -148,6 +168,8 @@ class Replay:
         return out
 
     def on_infer(self, event):
+        if self.locks.lost.is_set():
+            raise RuntimeError("mất khóa")
         return worker.handle(event, self.db, self.cache, self.infer, drift=self.monitor)
 
     # ---------- phía người dùng
@@ -188,29 +210,30 @@ class Replay:
         self.cache.r.ping()                                       # bộ đếm và khóa đều cần Redis: không có thì dừng ngay
         with Locks(self.cache.r, self.orgs, self.lock_ttl) as locks:
             clean(self.db, self.cache.r, self.orgs)
-            prepare(self.db, self.orgs, self.model)
+            prepare(self.db, self.cache.r, self.orgs, self.model)
+            self.locks = locks
             self.uploads, self.jobs = LocalQueue(self.on_ingest, self.workers[0]), LocalQueue(self.on_infer, self.workers[1])
             self.api = TestClient(create_app(self.mongo_uri, DB, self.redis_url, rate_limit=10 ** 9, queue=self.jobs))
             self.head = {o: {"Authorization": "Bearer " + auth.mint(f"replay_{o}", 1, 7 * 86400)} for o in self.orgs}
             try:
-                return self._play(locks, every, drain)
+                return self._play(every, drain)
             finally:
                 self.uploads.close()
                 self.jobs.close()
 
-    def _play(self, locks, every, drain):
+    def _play(self, every, drain):
         t0 = shown = time.time()
         late = 0.0
         for item in self.items:
             while (wait := t0 + item.at - time.time()) > 0:
-                self._tick(locks)
+                self._tick()
                 time.sleep(min(wait, 0.2))
                 if time.time() - shown >= every:
                     self.show(t0)
                     shown = time.time()
             late = max(late, -wait)
             self.upload(item)
-            self._tick(locks)
+            self._tick()
             if time.time() - shown >= every:
                 self.show(t0)
                 shown = time.time()
@@ -218,7 +241,7 @@ class Replay:
         end, idle = time.time() + drain, False
         while not idle and time.time() < end:
             idle = self.uploads.wait_idle(0.2)
-            self._tick(locks)                                     # ảnh vừa nạp xong được gửi suy luận rồi mới xét hàng đợi sau
+            self._tick()                                     # ảnh vừa nạp xong được gửi suy luận rồi mới xét hàng đợi sau
             idle = idle and not self.pending and self.jobs.wait_idle(0.2)
             if time.time() - shown >= every:
                 self.show(t0)
@@ -226,9 +249,8 @@ class Replay:
         self.show(t0)
         return self.report(t0, sent, late, idle)
 
-    def _tick(self, locks):
-        if locks.lost.is_set():
-            raise SystemExit("mất khóa phát lại, dừng để không ghi lẫn với phiên khác")
+    def _tick(self):
+        self.alive()
         self.submit()
 
     def report(self, t0, sent, late, drained):
@@ -247,7 +269,8 @@ class Replay:
                 first[i] = min(t, first.get(i, t))
             w = [at(p) - first[p["image_id"]] for p in got]
             waits += w
-            counted = sum(int(self.cache.r.hget(k, "done") or 0) for k in self.cache.r.scan_iter(f"live:{{{org}}}:*", count=1000))
+            # key hết hạn sau live.TTL: phiên dài hơn thì tổng còn lại không so được với MongoDB
+            counted = None if time.time() - t0 > live.TTL else sum(int(self.cache.r.hget(k, "done") or 0) for k in self.cache.r.scan_iter(f"live:{{{org}}}:*", count=1000))
             orgs[org] = {"uploaded": len(mine), "asked": len(ask), "predicted": len(got), "rop": sum(p["pred"] == "rop" for p in got),
                          "live_done": counted, "latency_s": percentiles(w), "monitored": bool(self.monitor and org in self.monitor.orgs)}
             broken = {i: x.incident for x, _, i in mine if x.incident}
@@ -255,8 +278,11 @@ class Replay:
                 orgs[org]["false_alarm_images"] = sum("drift" in p["flags"] and p["image_id"] not in broken for p in got[:self._first(got, broken)])
             if broken:
                 k = self._first(got, broken)
-                hit = next((n for n in range(k, len(got)) if "drift" in got[n]["flags"]), None)
+                on = ["drift" in p["flags"] for p in got]
+                # chỉ tính lần báo mới bật sau sự cố; báo đã bật từ trước không phải là phát hiện
+                hit = next((n for n in range(max(k, 1), len(got)) if on[n] and not on[n - 1]), None)
                 orgs[org]["incident"] = {"kind": next(iter(broken.values())), "images": sum(p["image_id"] in broken for p in got),
+                                         "alarm_already_on": k > 0 and k < len(on) and on[k - 1],
                                          "detected_after": None if hit is None else sum(p["image_id"] in broken for p in got[k:hit + 1])}
         busy = max((at(p) for p in preds.values()), default=t0) - t0
         return {"started_at": datetime.fromtimestamp(t0, timezone.utc).isoformat(), "model": self.model["_id"], "drained": drained,

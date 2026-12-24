@@ -11,9 +11,9 @@ from services.inference.models import DirStore
 from spark.qc.paths import local_path
 
 
-def mark(data, n):
+def mark(data, text):
     """Thêm một chú thích vào JPEG/PNG: SHA256 khác đi, pixel không đổi. Ingest bỏ chú thích này khi ghi bronze."""
-    note = f"replay {n}".encode()
+    note = f"replay {text}".encode()
     if data[:2] == b"\xff\xd8":
         return data[:2] + b"\xff\xfe" + struct.pack(">H", len(note) + 2) + note + data[2:]
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -35,7 +35,7 @@ def content(item, raw):
         data = f.read()
     if item.incident in ("dark", "blur"):
         data = damage(data, item.incident)
-    return mark(data, item.copy) if item.incident else data
+    return mark(data, f"{item.org} {item.copy}") if item.incident else data
 
 
 class FolderS3:

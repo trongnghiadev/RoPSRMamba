@@ -92,3 +92,21 @@ def test_gradcam_is_not_counted(db, cache):  # noqa: F811
     m = {**msg("a"), "body": json.dumps({**json.loads(msg("a")["body"]), "task": "gradcam"})}
     worker.handle({"Records": [m]}, db, cache, Infer(), lambda e: None, None)
     assert db.jobs.find_one()["status"] == "failed" and live.read(cache, "o", 5)["total"]["failed"] == 0
+
+
+def test_a_repeated_failure_is_counted_once(db, cache):  # noqa: F811
+    job(db, "ax")
+
+    def broken(e):
+        raise ConnectionError("S3")
+    for _ in range(3):
+        worker.handle({"Records": [msg("x")]}, db, cache, Infer())
+        worker.handle({"Records": [msg("a", 3)]}, db, cache, broken)
+    assert live.read(cache, "o", 5)["total"]["failed"] == 2
+    worker.handle({"Records": [msg("a")]}, db, cache, Infer())       # chạy lại từ DLQ
+    assert live.read(cache, "o", 5)["total"]["done"] == 1
+
+
+def test_bad_input_is_swallowed(cache):
+    live.done(cache, "o", None, "rop", None, "khong phai ngay", 0.1)
+    live.done(cache, "o", None, "rop", [], "khong phai ngay", 0.1)

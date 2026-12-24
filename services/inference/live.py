@@ -37,8 +37,15 @@ def add(cache, org, counts, now=None):
 
 
 def done(cache, org, error, pred=None, flags=(), created_at=None, busy_s=0.0, now=None):
-    """Một ảnh vừa có kết quả. `created_at`: lúc tạo job (UTC); `busy_s`: thời gian hàm xử lý ảnh này."""
-    now = now or time.time()
+    """Một ảnh vừa có kết quả. `created_at`: lúc tạo job (UTC); `busy_s`: thời gian hàm xử lý ảnh này. Như `add`, không ném lỗi."""
+    try:
+        now = now or time.time()
+        add(cache, org, _counts(error, pred, flags, created_at, busy_s, now), now)
+    except Exception:
+        log.exception("không ghi được bộ đếm trực tiếp của %s", org)
+
+
+def _counts(error, pred, flags, created_at, busy_s, now):
     memory_mb = int(os.environ.get("AWS_LAMBDA_FUNCTION_MEMORY_SIZE", "3008"))
     counts = {"gb_ms": round(busy_s * 1000 * memory_mb / 1024)}
     if error:
@@ -47,7 +54,7 @@ def done(cache, org, error, pred=None, flags=(), created_at=None, busy_s=0.0, no
         counts.update({"done": 1, "rop": int(pred == "rop"), "low_confidence": int(bool(flags)), "drift": int("drift" in flags)})
         if created_at:
             counts[f"l{bisect.bisect_left(EDGES, now - created_at.replace(tzinfo=timezone.utc).timestamp())}"] = 1
-    add(cache, org, counts, now)
+    return counts
 
 
 def quantile(hist, q):
