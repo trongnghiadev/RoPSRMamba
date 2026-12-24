@@ -7,8 +7,9 @@ Cùng cách tính với spark/drift/online.py (`Detector`), nhưng nhiều hàm 
 - Trạng thái báo giữ tới khi cửa sổ kế tiếp đóng. Mỗi mốc có key riêng: đổi mốc thì đếm lại từ đầu, và hai phiên bản hàm chạy
   xen nhau lúc deploy không xóa số đếm của nhau.
 - Mỗi cửa sổ đóng xong ghi thêm một dòng lịch sử cho trang Drift (live.drift đọc), giữ HISTORY dòng gần nhất.
-- Trạng thái báo khác lần báo gần nhất (`told`) thì ghi log và gọi `publish`. Một hàm giành quyền gửi trong RETRY giây; gửi xong mới ghi `told`, nên
-  Redis trả lời chậm, hàm chết giữa chừng hay SNS lỗi thì ảnh đến sau RETRY giây gửi lại. Đổi lại, có thể có thông báo trùng.
+- Trạng thái báo khác lần báo gần nhất (`told`) thì ghi log và gọi `publish`. Một hàm giành quyền gửi trong RETRY giây và ghi `trying`; gửi xong mới
+  ghi `told`, xóa `trying`. Còn `trying` là chưa chắc người nhận biết gì, nên luôn gửi lại trạng thái hiện tại: Redis trả lời chậm, hàm chết giữa
+  chừng hay SNS lỗi thì ảnh đến sau RETRY giây gửi lại. Đổi lại, có thể có thông báo trùng, hoặc báo hết cho một lần báo chưa từng tới.
 - Redis lỗi hoặc đơn vị chưa có mốc: trả None. Lỗi khác thì ném ra, worker.py ghi log và dự đoán vẫn chạy.
 """
 import hashlib
@@ -39,9 +40,13 @@ local function same(a, b)
 end
 local function reply()
   local on, told = alert(), cjson.decode(redis.call('HGET', KEYS[1], 'told') or '{}')
-  local tell = not same(on, told) and tonumber(ARGV[5]) >= tonumber(redis.call('HGET', KEYS[1], 'hold') or '0')
-  if tell then redis.call('HSET', KEYS[1], 'hold', ARGV[5] + ARGV[7]) end
-  return cjson.encode({alert = on, told = told, tell = tell, psi = cjson.decode(redis.call('HGET', KEYS[1], 'psi') or '{}')})
+  local trying = redis.call('HGET', KEYS[1], 'trying')
+  local tell = (trying or not same(on, told)) and tonumber(ARGV[5]) >= tonumber(redis.call('HGET', KEYS[1], 'hold') or '0')
+  if tell then
+    if trying and not same(on, cjson.decode(trying)) then told = cjson.decode(trying) end
+    redis.call('HSET', KEYS[1], 'hold', ARGV[5] + ARGV[7], 'trying', cjson.encode(on))
+  end
+  return cjson.encode({alert = on, told = told, tell = tell and true or false, psi = cjson.decode(redis.call('HGET', KEYS[1], 'psi') or '{}')})
 end
 if not redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[3]) then return reply() end
 for f, b in pairs(bins) do redis.call('HINCRBY', KEYS[1], 'c:' .. f .. ':' .. b, 1) end
@@ -84,7 +89,7 @@ redis.call('EXPIRE', KEYS[3], ARGV[4])
 return reply()
 """
 # trạng thái đã hết hạn thì không tạo lại key: key mới sẽ không có hạn
-TOLD = "if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('HSET', KEYS[1], 'told', ARGV[1]) end return 1"
+TOLD = "if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('HSET', KEYS[1], 'told', ARGV[1]) redis.call('HDEL', KEYS[1], 'trying') end return 1"
 
 
 class Monitor:
@@ -122,7 +127,8 @@ class Monitor:
             try:                                                   # ảnh đã được đếm: ném lỗi ra thì dự đoán này mất cờ
                 if self.publish:
                     self.publish(*notice(org, json.loads(cfg), out))
-                self.cache.script(TOLD, [key], [json.dumps(out["alert"])])
+                if self.cache.script(TOLD, [key], [json.dumps(out["alert"])]) is None:
+                    log.warning("Redis chưa ghi được là đã báo drift của %s, có thể gửi trùng sau %d giây", org, RETRY)
             except Exception:
                 log.exception("không gửi được thông báo drift của %s, sẽ thử lại sau %d giây", org, RETRY)
         return sorted(out["alert"])
@@ -131,6 +137,7 @@ class Monitor:
 def notice(org, cfg, out):
     """→ (tiêu đề, nội dung). Chỉ có đơn vị, đặc trưng và PSI; không có mã ảnh hay thông tin bệnh nhân. Tiêu đề của SNS phải là ASCII."""
     on, told, psi, limit = set(out["alert"]), set(out["told"]), out["psi"], {f: x["threshold"] for f, x in cfg["features"].items()}
+    told = set() if told == on else told                           # gửi lại vì lần trước không chắc đã tới
     show = lambda fs: [f"- {NAMES[f]}: PSI {psi[f]:.2f}, ngưỡng {limit[f]:.2f}" for f in sorted(fs)]
     ended = [f"Đã hết báo: {', '.join(NAMES[f] for f in sorted(told - on))}."] if told - on else []
     if on:

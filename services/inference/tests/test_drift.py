@@ -230,6 +230,43 @@ def test_lost_reply_does_not_lose_the_notice(cache, monkeypatch):
     assert feed(m, rows(1, 40), start=2 * W) == [["brightness"]] and len(sent) == 1
 
 
+@pytest.mark.parametrize("first, then, want", [([(W, 40)] * 2, (W, 0), "cleared:"), ([(W, 40)] * 2 + [(W, 0)], (2 * W, 40), "alert:")])
+def test_unconfirmed_notice_is_followed_by_the_current_state(cache, monkeypatch, caplog, first, then, want):
+    """SNS nhận tin nhưng Redis chưa kịp ghi `told`, rồi trạng thái quay về như trước: người nhận vẫn phải biết trạng thái cuối."""
+    sent, real, down = [], cache.script, [False]
+    monkeypatch.setattr(cache, "script", lambda lua, *a: None if lua == drift.TOLD and down[0] else real(lua, *a))
+    m, k = Monitor(cache, BASE, lambda *a: sent.append(a)), 0
+    for j, (n, shift) in enumerate([*first, then]):
+        down[0] = j == len(first) - 1                                        # chỉ hỏng ở lần báo ngay trước khi trạng thái quay lại
+        feed(m, rows(n, shift), start=k)
+        k += n
+    assert "có thể gửi trùng" in caplog.text
+    assert sent[-1][0].split()[2] == want and sent[-2][0].split()[2] != want
+    assert cache.r.hget(KEY, "trying") is None
+
+
+def test_failed_correction_is_retried(cache, monkeypatch):
+    """Tin "hết" không chắc đã tới, tin "báo lại" thì hỏng: trạng thái trùng `told` nhưng vẫn phải gửi lại."""
+    clock, sent, real, mode = [1000], [], cache.script, ["ok"]
+    monkeypatch.setattr(drift.time, "time", lambda: clock[0])
+    monkeypatch.setattr(cache, "script", lambda lua, *a: None if lua == drift.TOLD and mode[0] == "told lỗi" else real(lua, *a))
+
+    def publish(*a):
+        if mode[0] == "sns lỗi":
+            raise OSError
+        sent.append(a[0].split()[2])
+    m = Monitor(cache, BASE, publish)
+    feed(m, rows(2 * W, 40))
+    mode[0] = "told lỗi"
+    feed(m, rows(W), start=100)
+    mode[0] = "sns lỗi"
+    feed(m, rows(2 * W, 40), start=200)
+    assert sent == ["alert:", "cleared:"]
+    mode[0], clock[0] = "ok", clock[0] + drift.RETRY
+    feed(m, rows(2, 40), start=300)
+    assert sent == ["alert:", "cleared:", "alert:"]
+
+
 def test_parallel_functions_send_one_notice(cache):
     sent = []
     ms = [Monitor(Cache(URL, timeout=5), BASE, lambda *a: sent.append(a)) for _ in range(4)]
