@@ -83,7 +83,7 @@ def bronze_key(img):
     return img["s3"]["bronze"].split("/", 3)[3]                   # s3://<bucket>/<key>
 
 
-def predict(db, msg, infer):
+def predict(db, msg, infer, drift=None):
     image_id, mv = msg["image_id"], msg["model_version"]
     img, model = load(db, msg)
     key = {"image_id": image_id, "model_version": mv}
@@ -94,6 +94,14 @@ def predict(db, msg, infer):
         raise Rejected(out["error"])
     p = out["models"][0]["prob"]
     flags = sorted({*out["flags"], *(img.get("qc") or {}).get("flags", [])} & QUALITY_FLAGS)
+    # đếm trước khi ghi: ghi lỗi thì tin được giao lại, Redis đã nhớ ảnh nên không đếm hai lần
+    shifted = None
+    try:
+        shifted = drift and drift.observe(img["org_id"], image_id, out.get("qc"))
+    except Exception:                                              # theo dõi hỏng không được chặn dự đoán
+        log.exception("không theo dõi được drift của ảnh %s", image_id)
+    if shifted:
+        flags.append("drift")
     at = now()
     db.predictions.update_one(key, {"$set": {
         "job_id": msg["job_id"], "case_id": img.get("case_id"), "org_id": img["org_id"], "data_version": model["data_version"],
@@ -127,7 +135,7 @@ def gradcam(db, msg, explain, write):
         raise Rejected("prediction_mismatch")
 
 
-def process(db, cache, msg, infer, explain, write):
+def process(db, cache, msg, infer, explain, write, drift=None):
     job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"],
                             "task": msg["task"]}, {"status": 1, "error": 1, "org_id": 1})
     if job is None or job["status"] == "cancelled" or job.get("error") == "enqueue_failed":
@@ -137,7 +145,7 @@ def process(db, cache, msg, infer, explain, write):
         if msg["task"] == "gradcam":
             gradcam(db, msg, explain, write)
         else:
-            predict(db, msg, infer)
+            predict(db, msg, infer, drift)
     except Rejected as e:
         error = str(e)
     mark(db, msg["job_id"], msg["image_id"], error)
@@ -158,13 +166,13 @@ def parse(body):
     return msg
 
 
-def handle(event, db, cache, infer, explain=None, write=None):
+def handle(event, db, cache, infer, explain=None, write=None, drift=None):
     failures, counts = [], {}
     for r in event["Records"]:
         msg = None
         try:
             msg = parse(r["body"])
-            res = process(db, cache, msg, infer, explain, write)
+            res = process(db, cache, msg, infer, explain, write, drift)
         except Exception:
             log.exception("tin %s lỗi, trả lại hàng đợi", r["messageId"])
             res = "retry"

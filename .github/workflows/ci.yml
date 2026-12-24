@@ -124,6 +124,9 @@ jobs:
       mongo:
         image: mongo:7.0.15
         ports: ["27017:27017"]
+      redis:
+        image: redis:7.2.6-alpine
+        ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v4
 

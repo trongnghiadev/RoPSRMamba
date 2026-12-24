@@ -9,3 +9,7 @@
 !spark/__init__.py
 !spark/preprocess/__init__.py
 !spark/preprocess/transform.py
+!spark/qc/__init__.py
+!spark/qc/measure.py
+!spark/drift/__init__.py
+!spark/drift/online.py
