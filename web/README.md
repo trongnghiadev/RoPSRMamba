@@ -50,8 +50,10 @@ npm --prefix web run dev
 
 ## Giao diện
 
-- Phong cách kính mờ trên nền sáng: lớp `.glass` cho thẻ, `.tile-*` cho ô chuyển sắc, thanh điều hướng dạng viên thuốc ở trên cùng. Chữ trên các ô sáng luôn là màu `foreground`, vì chữ trắng không đủ tương phản; chỉ thẻ sóng tối màu dùng chữ trắng.
-- Chuyển động dùng `motion`, chỉ ở trang trực tiếp. Số chạy giữa hai lần đọc API, không tự dao động. Có nút tạm dừng, và trang theo cài đặt giảm chuyển động của máy.
+**[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) mô tả đầy đủ màu, chữ, khoảng cách, component, biểu đồ, trạng thái và mẫu từng trang.** Đọc trước khi thêm hay sửa giao diện. Vài điều hay cần nhất:
+
+- Phong cách kính mờ trên nền sáng, dùng chung `Card`, `Dial`, `Metric` ở `components/Glass.tsx`. Chữ trên các ô sáng luôn là màu `foreground`, vì chữ trắng không đủ tương phản; chỉ thẻ sóng tối màu dùng chữ trắng.
+- Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
 - Tailwind và shadcn/ui. Component gốc ở `components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
 - **Mã màu chỉ nằm trong `app/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
@@ -68,4 +70,4 @@ npm --prefix web run dev
 - Ảnh gửi hỏng thì còn trong danh sách để gửi lại. Nếu tải lại trang trước khi gửi lại, ảnh đó hiện "Đang xử lý" tới hết 15 phút rồi báo chưa thấy ảnh.
 - Chưa có: tạo ca mới khi tải ảnh, tải ảnh gốc về máy, ảnh thu nhỏ ngay trong dòng thời gian.
 
-Kiểm tra: `npm --prefix web test` (gồm tương phản màu, màu ngoài token và khả năng tiếp cận bằng axe) và `npm --prefix web run build` (có kiểm kiểu). jsdom không vẽ trang, nên tràn ngang và tương phản trên màn hình thật vẫn phải xem bằng trình duyệt.
+Kiểm tra: `npm --prefix web test` (gồm tương phản màu, màu ngoài token, tài liệu thiết kế khớp với mã và khả năng tiếp cận bằng axe) và `npm --prefix web run build` (có kiểm kiểu). jsdom không vẽ trang, nên tràn ngang và tương phản trên màn hình thật vẫn phải xem bằng trình duyệt.

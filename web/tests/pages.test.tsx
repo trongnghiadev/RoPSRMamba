@@ -6,9 +6,10 @@ import ImagePage from "@/app/image/page";
 import LivePage from "@/app/live/page";
 import SharedPage from "@/app/shared/page";
 import TimelinePage from "@/app/timeline/page";
-import { Num, Wave } from "@/components/LiveCards";
+import { Num } from "@/components/Glass";
+import { Wave } from "@/components/LiveCards";
 import { saveSession } from "@/lib/api";
-import { share } from "@/lib/format";
+import { beside, share } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
 import { SessionProvider } from "@/lib/session";
 
@@ -89,6 +90,7 @@ test("biểu đồ sóng: giữ đúng phút đã chạm khi có phút mới, b�
 test("live: chi phí một ảnh tính cả ảnh lỗi, tỉ lệ nhỏ không thành 0%", async () => {
   open(<LivePage />, { "/orgs/o/live": () => reply(live({ cost_usd_estimate: 0.01 }, { done: 10, failed: 90, rop: 1 })) });
   expect(await screen.findByText(/khoảng 0,1 cho 1.000 ảnh/)).toBeTruthy();
+  expect([beside(0.496, 0.5), beside(0.5, 0.5), beside(0.06, 0.5), beside(0.9996)]).toEqual(["49,6%", "50%", "6%", "> 99%"]);
   expect([0, 0.002, 0.01, 0.995, 1].map(share)).toEqual(["0%", "< 1%", "1%", "> 99%", "100%"]);
 });
 
@@ -176,6 +178,19 @@ test("ảnh: nhãn chưa rõ không thành không ROP; một phần lỗi không
   expect(await screen.findByText("ảnh quá tối")).toBeTruthy();
   expect(await screen.findByText(/chưa có vector đặc trưng/)).toBeTruthy();
   expect(screen.getByAltText(/sau tiền xử lý/).getAttribute("src")).toBe("/api/files/a.png?sig=1");
+});
+
+test("ảnh: điểm chưa tới 100% không bị làm tròn thành 100%, ngưỡng đọc được bằng trình đọc màn hình", async () => {
+  openImage({}, { "/images/i1/prediction": () => reply({ ...pred, probs: { ensemble: 0.9996 } }) });
+  expect(await screen.findByRole("img", { name: "Điểm có ROP > 99%, chưa hiệu chỉnh, thang từ 0 tới 100%, ngưỡng 50%" })).toBeTruthy();
+  expect(screen.getByText("> 99%")).toBeTruthy();
+  expect(screen.queryByText("100%")).toBeNull();
+});
+
+test("ảnh: chưa có dự đoán thì không gọi API truy vết", async () => {
+  const f = openImage({}, { "/images/i1/prediction": () => reply({ detail: "no_prediction" }, 404) });
+  expect(await screen.findByText(/Cần có dự đoán trước khi truy vết/)).toBeTruthy();
+  expect(f.mock.calls.some(([u]) => u.includes("/lineage"))).toBe(false);
 });
 
 const isPost = (o?: RequestInit) => o?.method === "POST";

@@ -1,49 +1,10 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { animate } from "motion/react";
-import * as m from "motion/react-m";
+import { useState } from "react";
 import { cn } from "cn";
+import { Card, Num } from "@/components/Glass";
 import { clock, int, share, ticks } from "@/lib/format";
 import type { Minute } from "@/lib/live";
-
-/** Thẻ hiện dần khi mở trang, lệch nhịp theo `turn`, và nổi nhẹ khi trỏ vào. */
-export function Card({ turn, className, children }: { turn: number; className?: string; children: React.ReactNode }) {
-  return (
-    <m.section initial={{ opacity: 0, y: 14, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} whileHover={{ y: -2, transition: { duration: 0.2 } }}
-      transition={{ duration: 0.5, delay: 0.25 + turn * 0.07, ease: [0.2, 0.8, 0.2, 1] }} className={cn("lift rounded-xl p-5 xl:p-4", className)}>{children}</m.section>
-  );
-}
-
-/** Số đổi mượt giữa hai lần đọc API. Chỉ chạy giữa hai số thật, không tự dao động, và lần đầu hiện ngay. */
-export function Num({ value, show = int, still = false }: { value: number; show?: (n: number) => string; still?: boolean }) {
-  const el = useRef<HTMLSpanElement>(null);
-  const last = useRef(value);
-  const write = useRef(show);
-  useEffect(() => { write.current = show; });
-  useLayoutEffect(() => {
-    const from = last.current;
-    last.current = value;
-    const put = (n: number) => { if (el.current) el.current.textContent = write.current(n); };
-    if (from === value || still || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return put(value);
-    put(from);
-    const run = animate(from, value, { duration: 0.6, ease: "easeOut", onUpdate: put, onComplete: () => put(value) });
-    return () => run.stop();
-  }, [value, still]);
-  return <span ref={el} className="num">{show(value)}</span>;
-}
-
-/** Nửa vòng tròn từ 0 tới `top`. */
-export function Dial({ value, top, label }: { value: number; top: number; label: string }) {
-  const arc = "M16 104A88 88 0 0 1 192 104";
-  return (
-    <svg viewBox="0 0 208 114" role="img" aria-label={label} className="mx-auto block w-full max-w-60">
-      <defs><linearGradient id="dial" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="var(--color-cyan-1)" /><stop offset="1" stopColor="var(--color-cyan-2)" /></linearGradient></defs>
-      <path d="M4 104A100 100 0 0 1 204 104" fill="none" stroke="var(--color-input)" strokeWidth="1.5" strokeDasharray="1 7.7" strokeLinecap="round" />
-      <path d={arc} fill="none" stroke="var(--color-border)" strokeWidth="10" strokeLinecap="round" />
-      {value > 0 && <path d={arc} fill="none" stroke="url(#dial)" strokeWidth="10" strokeLinecap="round" pathLength={1} strokeDasharray={`${Math.min(1, value / top)} 2`} className="transition-[stroke-dasharray] duration-700" />}
-    </svg>
-  );
-}
+import { useWidth } from "@/lib/width";
 
 /** Cột nhỏ theo phút. Cột cuối nhạt hơn vì phút đó đang chạy, chưa đủ số. Chỉ cho thấy dáng; số nằm ở bảng "Theo phút". */
 export function Bars({ values }: { values: number[] }) {
@@ -57,7 +18,7 @@ export function Bars({ values }: { values: number[] }) {
 
 export function Tile({ turn, kind, name, about, chart, children }: { turn: number; kind: string; name: string; about: React.ReactNode; chart?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card turn={turn} className={cn("flex min-h-32 min-w-0 flex-col justify-between gap-2 !p-4", kind)}>
+    <Card turn={turn} kind={kind} className="flex min-h-32 flex-col justify-between gap-2 !p-4">
       <h3 className="text-sm leading-snug font-medium">{name}</h3>
       {chart}
       <div><div className="text-[1.75rem] leading-tight font-medium tracking-tight">{children}</div><p className="text-sm leading-snug">{about}</p></div>
@@ -101,14 +62,7 @@ const LANES = [["Gửi vào", "queued", "text-wave-queued"], ["Có dự đoán",
 /** Hai đường cùng thang đo: ảnh gửi vào và ảnh có dự đoán. Đường dưới tụt lại so với đường trên là hàng đợi đang dài ra. */
 export function Wave({ rows }: { rows: Minute[] }) {
   const [picked, setPicked] = useState<number | null>(null);          // giờ của phút đang xem, vì vị trí của nó đổi khi có phút mới hoặc đổi khoảng xem
-  const [W, setW] = useState(340);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!box.current || !window.ResizeObserver) return;
-    const o = new ResizeObserver(([e]) => { if (e.contentRect.width) setW(Math.round(e.contentRect.width)); });
-    o.observe(box.current);
-    return () => o.disconnect();
-  }, []);
+  const [box, W] = useWidth(340);
   const found = rows.findIndex((row) => row.minute === picked), on = found < 0 ? null : found, last = rows.length - 1;
   const scale = ticks(Math.max(...rows.flatMap((r) => [r.queued, r.done])), 2);
   const top = scale[scale.length - 1];

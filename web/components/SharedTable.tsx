@@ -1,6 +1,9 @@
+"use client";
 import { Notice, Origin } from "@/components/Common";
+import { Card } from "@/components/Glass";
 import { Table as Grid, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { int, pct, ticks } from "@/lib/format";
+import { int, share, ticks } from "@/lib/format";
+import { useWidth } from "@/lib/width";
 import { type Cell, describe, DIMS, eps, grid, shade, type Table } from "@/lib/shared";
 
 const SHAPE: Record<string, [string, string]> = { rop_rate_by_ga_bw: ["ga_weeks", "birth_weight_g"], stage_by_device: ["device", "stage"] };
@@ -8,7 +11,7 @@ const SHAPE: Record<string, [string, string]> = { rop_rate_by_ga_bw: ["ga_weeks"
 export function SharedTable({ table: t, title, note }: { table: Table; title: string; note?: string | null }) {
   const hidden = t.cells.filter((c) => c.hidden).length;
   return (
-    <section className="space-y-4">
+    <Card flat turn={3} className="space-y-4">
       <h2 className="flex flex-wrap items-center gap-3">{title}{t.year ? `, ${t.year}` : ""} <Origin of="noisy" /></h2>
       {note && <Notice kind="warning">{note}</Notice>}
       <p className="note" aria-live="polite">
@@ -19,7 +22,7 @@ export function SharedTable({ table: t, title, note }: { table: Table; title: st
         Số bệnh nhân lệch tối đa {int(t.count_margin_95)} so với số thật ở 95% số lần. Ô chỉ hiện khi số đã có nhiễu từ {t.shown_from} trở lên; {hidden} trên {t.cells.length} ô bị ẩn.
         Mỗi bộ dữ liệu chọn ca theo cách riêng nên đây không phải tỉ lệ mắc bệnh.
       </p>
-    </section>
+    </Card>
   );
 }
 
@@ -42,7 +45,7 @@ function Heat({ t }: { t: Table }) {
                 const x = g.cell(r, c);
                 return (
                   <td key={c} className={`num min-w-24 rounded-sm px-3 py-2 text-right heat-${shade(value(x), max)}`} title={describe(x, t.count_margin_95)}>
-                    {x.hidden ? "ẩn" : x.rop_rate === undefined ? int(x.patients!) : <><b className="font-semibold">{pct(x.rop_rate)}</b><small className="block text-[0.8125rem] whitespace-nowrap">± {int(x.rate_margin_95! * 100)} điểm %, {int(x.patients!)} người</small></>}
+                    {x.hidden ? "ẩn" : x.rop_rate === undefined ? int(x.patients!) : <><b className="font-semibold">{share(x.rop_rate)}</b><small className="block text-[0.8125rem] whitespace-nowrap">± {int(x.rate_margin_95! * 100)} điểm %, {int(x.patients!)} người</small></>}
                   </td>
                 );
               })}
@@ -54,16 +57,17 @@ function Heat({ t }: { t: Table }) {
   );
 }
 
-const W = 760, H = 260, L = 44, R = 8, T = 16, B = 40;
+const LEAST = 540, H = 260, L = 44, R = 8, T = 16, B = 40;
 
 function Months({ t }: { t: Table }) {
   const e = t.count_margin_95;
+  const [box, W] = useWidth(LEAST, LEAST);
   const scale = ticks(Math.max(...t.cells.map((c) => (c.hidden ? 0 : c.patients! + e))));
   const y = (v: number) => H - B - (v / scale[scale.length - 1]) * (H - T - B);
   const band = (W - L - R) / t.cells.length;
   return (
     <figure className="glass rounded-lg p-4">
-      <div role="region" aria-label="Biểu đồ theo tháng" tabIndex={0} className="overflow-x-auto"><svg className="plot min-w-[540px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Số bệnh nhân theo tháng, kèm khoảng sai số. Số cụ thể ở bảng bên dưới.">
+      <div role="region" aria-label="Biểu đồ theo tháng" tabIndex={0} ref={box} className="overflow-x-auto"><svg className="plot min-w-[540px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Số bệnh nhân theo tháng, kèm khoảng sai số. Số cụ thể ở bảng bên dưới.">
         {scale.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid-line" : "axis-line"} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{int(v)}</text></g>)}
         {t.cells.map((c, i) => {
           const x = L + (i + 0.5) * band;

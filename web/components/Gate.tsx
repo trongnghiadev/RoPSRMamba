@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Loading, Notice, PageHead } from "@/components/Common";
+import { Button } from "@/components/ui/button";
 import { ApiError, message } from "@/lib/api";
 import { allowed, IMAGE_PAGE, PAGES } from "@/lib/pages";
 import { type Me, useSession } from "@/lib/session";
@@ -13,8 +14,8 @@ export function Gate({ href, children }: { href: string; children: (me: Me) => R
   if (!me) return (
     <>
       <PageHead title={page.name} />
-      {error ? <Problem error={error} /> : <p>Bạn cần đăng nhập để xem trang này.</p>}
-      <p className="mt-4"><Link href="/" className="link">Tới trang đăng nhập</Link></p>
+      {error ? <Problem error={error} /> : <Notice>Bạn cần đăng nhập để xem trang này.</Notice>}
+      <Button asChild className="mt-4"><Link href="/">Tới trang đăng nhập</Link></Button>
     </>
   );
   if (!allowed(page.needs, me.permissions)) return (

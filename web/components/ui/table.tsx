@@ -4,7 +4,7 @@ import { cn } from "cn"
 /** `label` đặt tên cho khung cuộn để tới được bằng bàn phím. Bảng dài thì cuộn trong khung và giữ tiêu đề cột. */
 function Table({ className, label, ...props }: React.ComponentProps<"table"> & { label: string }) {
   return (
-    <div data-slot="table-container" role="region" aria-label={label} tabIndex={0} className="max-h-[560px] glass w-full overflow-auto rounded-lg">
+    <div data-slot="table-container" role="region" aria-label={label} tabIndex={0} className="glass max-h-[560px] w-full overflow-auto rounded-lg [scrollbar-width:thin]">
       <table data-slot="table" className={cn("w-full border-separate border-spacing-0 text-sm", className)} {...props} />
     </div>
   )

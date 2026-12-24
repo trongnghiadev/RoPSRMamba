@@ -1,26 +1,28 @@
 "use client";
 import { useState } from "react";
+import { Card } from "@/components/Glass";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { against, type DriftWindow, type Feature, FEATURES, moment, nameOf, shares } from "@/lib/drift";
-import { dec, pct, ticks } from "@/lib/format";
+import { dec, share, ticks } from "@/lib/format";
+import { useWidth } from "@/lib/width";
 
-const W = 560, H = 220, L = 44, R = 12, T = 22, B = 28;
+const LEAST = 240, H = 220, L = 44, R = 12, T = 22, B = 28;
 
 type Props = { id: string; feature: Feature; windows: DriftWindow[]; first: number; picked: number; onPick: (i: number) => void };
 
 /** Một đặc trưng: PSI qua các cửa sổ và phân bố ở cửa sổ đang chọn. `first`: số thứ tự của cửa sổ đầu danh sách. */
-export function DriftFeature({ id, feature, windows, first, picked, onPick }: Props) {
+export function DriftFeature({ turn, id, feature, windows, first, picked, onPick }: Props & { turn: number }) {
   const w = windows[picked], psi = w.psi[id];
   const [value, limit] = psi === null ? [] : against(psi, feature.threshold);
   const rows = shares(feature, w.counts[id]);
   const top = Math.max(0.01, ...rows.flatMap((r) => [r.now, r.train]));
   return (
-    <section>
+    <Card flat turn={turn}>
       <h2>{nameOf(id)}</h2>
       <p className="note mt-1">{FEATURES[id]?.about}</p>
       <p className="mt-2 mb-3">Cửa sổ {first + picked}: {psi === null ? "không đủ số đo để tính PSI."
         : <>PSI <b className="num font-semibold">{value}</b>, {psi > feature.threshold ? "vượt" : "không vượt"} ngưỡng {limit}{w.alert.includes(id) ? ", đang báo." : "."}</>}</p>
-      <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-2">
+      <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[minmax(0,1fr)_minmax(25rem,45%)]">
         <PsiChart {...{ id, feature, windows, first, picked, onPick }} />
         {rows.length > 0 && (
           <Table label={`Phân bố ${nameOf(id).toLowerCase()} ở cửa sổ ${first + picked}`}>
@@ -34,19 +36,20 @@ export function DriftFeature({ id, feature, windows, first, picked, onPick }: Pr
                     <div className="absolute -inset-y-1 box-content w-0.5 border-x border-card bg-foreground" style={{ left: `${(r.train / top) * 100}%` }} />
                   </div>
                 </TableCell>
-                <TableCell num>{pct(r.now)}</TableCell>
-                <TableCell num>{pct(r.train)}</TableCell>
+                <TableCell num>{share(r.now)}</TableCell>
+                <TableCell num>{share(r.train)}</TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 
 function PsiChart({ id, feature, windows, first, picked, onPick }: Props) {
   const [on, setOn] = useState<number | null>(null);
+  const [box, W] = useWidth(LEAST, LEAST);
   const at = windows.map((w) => w.psi[id]);
   const scale = ticks(Math.max(feature.threshold, ...at.map((v) => v ?? 0)) * 1.05, 4, 0);
   const band = (W - L - R) / windows.length;
@@ -62,8 +65,8 @@ function PsiChart({ id, feature, windows, first, picked, onPick }: Props) {
         {shown ? <><strong>Cửa sổ {first + on!}</strong>, {moment(shown.from)} đến {moment(shown.to)}: {at[on!] === null ? "không đủ số đo" : `PSI ${dec(at[on!]!, 2)}`}{shown.alert.includes(id) && ", đang báo"}</>
           : <span className="text-muted-foreground">PSI theo cửa sổ. Bấm một cửa sổ để xem phân bố.{alerts && " Dấu ▲ là cửa sổ đang báo."}</span>}
       </div>
-      <div role="region" aria-label={`Biểu đồ PSI của ${nameOf(id).toLowerCase()}`} tabIndex={0} className="overflow-x-auto">
-        <svg className="plot min-w-[420px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`PSI của ${windows.length} cửa sổ, ngưỡng ${dec(feature.threshold, 2)}: ${at.map((v, i) => `cửa sổ ${first + i} ${v === null ? "thiếu số đo" : dec(v, 2)}${windows[i].alert.includes(id) ? ", đang báo" : ""}`).join("; ")}`}
+      <div role="region" aria-label={`Biểu đồ PSI của ${nameOf(id).toLowerCase()}`} tabIndex={0} ref={box} className="overflow-x-auto">
+        <svg className="plot min-w-[240px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`PSI của ${windows.length} cửa sổ, ngưỡng ${dec(feature.threshold, 2)}: ${at.map((v, i) => `cửa sổ ${first + i} ${v === null ? "thiếu số đo" : dec(v, 2)}${windows[i].alert.includes(id) ? ", đang báo" : ""}`).join("; ")}`}
           onPointerLeave={(e) => { if (e.pointerType === "mouse") setOn(null); }}>
           <rect className="picked" x={x(picked) - band / 2} y={T} width={band} height={H - T - B} />
           {scale.map((v) => (
