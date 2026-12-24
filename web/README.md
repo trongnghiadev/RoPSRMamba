@@ -50,11 +50,14 @@ npm --prefix web run dev
 
 ## Giao diện
 
-- Tailwind và shadcn/ui, chỉ có nền sáng. Component gốc ở `components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
+- Phong cách kính mờ trên nền sáng: lớp `.glass` cho thẻ, `.tile-*` cho ô chuyển sắc, thanh điều hướng dạng viên thuốc ở trên cùng. Chữ trên các ô sáng luôn là màu `foreground`, vì chữ trắng không đủ tương phản; chỉ thẻ sóng tối màu dùng chữ trắng.
+- Chuyển động dùng `motion`, chỉ ở trang trực tiếp. Số chạy giữa hai lần đọc API, không tự dao động. Có nút tạm dừng, và trang theo cài đặt giảm chuyển động của máy.
+- `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
+- Tailwind và shadcn/ui. Component gốc ở `components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
 - **Mã màu chỉ nằm trong `app/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
 - Kết quả ROP (`RopBadge`, lớp `.mark`) phân biệt bằng hình: đặc là có, rỗng là không, viền đứt là chưa rõ. Không dùng màu trạng thái (`Notice`) cho kết quả ROP.
 - Số giả lập, chưa hiệu chỉnh, chưa xác nhận hay có nhiễu phải có nhãn `Origin` ngay cạnh. Trang trực tiếp chưa gắn nhãn nơi đo, vì `/live` không cho biết suy luận chạy trên máy hay trên Lambda.
-- Chữ dùng Be Vietnam Pro; số trong bảng và ô chỉ số dùng Inter (lớp `.num`) vì Be Vietnam Pro không có chữ số rộng đều. Hai font đóng gói cùng web.
+- Chữ dùng Inter, đóng gói cùng web; số trong bảng và ô chỉ số thêm lớp `.num` để mọi chữ số rộng bằng nhau.
 
 ## Ghi chú
 

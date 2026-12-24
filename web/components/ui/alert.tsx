@@ -7,7 +7,7 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        neutral: "bg-neutral-soft [&>svg]:text-neutral",
+        neutral: "glass [&>svg]:text-neutral",
         success: "bg-success-soft [&>svg]:text-success",
         warning: "bg-warning-soft [&>svg]:text-warning",
         error: "bg-error-soft [&>svg]:text-error",

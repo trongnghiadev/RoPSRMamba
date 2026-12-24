@@ -6,7 +6,9 @@ import ImagePage from "@/app/image/page";
 import LivePage from "@/app/live/page";
 import SharedPage from "@/app/shared/page";
 import TimelinePage from "@/app/timeline/page";
+import { Num, Wave } from "@/components/LiveCards";
 import { saveSession } from "@/lib/api";
+import { share } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
 import { SessionProvider } from "@/lib/session";
 
@@ -32,8 +34,9 @@ function open(page: React.ReactElement, routes: Routes, permissions = ALL) {
 beforeEach(() => history.replaceState(null, "", "/"));
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); sessionStorage.clear(); });
 
+const minutes = (n: number) => Array.from({ length: n }, (_, i) => ({ minute: 1.7e9 - 60 * (n - 1 - i), queued: 5, done: 4, failed: 0, rop: 1, low_confidence: 0, drift: 0 }));
 const live = (o = {}, total = {}) => ({
-  minutes: [{ minute: 1.7e9, queued: 5, done: 4, failed: 0, rop: 1, low_confidence: 0, drift: 0 }], total: { queued: 5, done: 4, failed: 0, rop: 1, low_confidence: 0, drift: 0, ...total },
+  minutes: minutes(15), total: { queued: 5, done: 4, failed: 0, rop: 1, low_confidence: 0, drift: 0, ...total },
   waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: false, drift_watched: true, cost_usd_estimate: 0, ...o,
 });
 
@@ -47,6 +50,69 @@ test("live: khoảng đang xem không có ảnh thì không nhắc cảnh báo c
   open(<LivePage />, { "/orgs/o/live": () => reply(live({ drift_now: true }, { queued: 0, done: 0, rop: 0 })) });
   expect(await screen.findByText(/Chưa có ảnh nào trong 15 phút/)).toBeTruthy();
   expect(screen.queryByText(/Đang có cảnh báo drift/)).toBeNull();
+});
+
+test("live: điểm sáng chỉ đổi màu khi có cảnh báo drift và có ảnh", async () => {
+  const alert = () => document.querySelector(".hotspot")!.classList.contains("alert");
+  for (const [o, total, want] of [[{}, {}, false], [{ drift_now: true }, {}, true], [{ drift_now: true }, { queued: 0, done: 0, rop: 0 }, false]] as const) {
+    open(<LivePage />, { "/orgs/o/live": () => reply(live(o, total)) });
+    await waitFor(() => expect(document.querySelector(".hotspot")).toBeTruthy());
+    expect(alert()).toBe(want);
+    cleanup();
+  }
+});
+
+test("live: đổi khoảng xem mà đọc lỗi thì số cũ vẫn ghi đúng khoảng của nó", async () => {
+  open(<LivePage />, { "/orgs/o/live?minutes=15": () => reply(live()), "/orgs/o/live?minutes=60": () => reply({}, 500) });
+  expect(await screen.findByText("ảnh có dự đoán trong 15 phút")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^60/ }));
+  expect(await screen.findByText(/lần đọc được gần nhất/)).toBeTruthy();
+  expect(screen.getByText("ảnh có dự đoán trong 15 phút")).toBeTruthy();
+  expect(screen.queryByText(/trong 60 phút/)).toBeNull();
+});
+
+test("biểu đồ sóng: giữ đúng phút đã chạm khi có phút mới, bỏ chọn khi phút đó ra khỏi khoảng xem", () => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 340 } as DOMRect);
+  const rows = minutes(60).map((r, i) => ({ ...r, queued: i }));
+  const { container, rerender } = render(<Wave rows={rows} />);
+  const text = () => container.querySelector("figcaption")!.textContent!;
+  fireEvent.pointerDown(container.querySelector("svg")!, { clientX: 100, pointerType: "touch" });
+  const before = text();
+  expect(before).toMatch(/gửi vào \d+/);
+  rerender(<Wave rows={[...rows.slice(1), { ...rows[59], minute: rows[59].minute + 60 }]} />);
+  expect(text()).toBe(before);
+  rerender(<Wave rows={rows.slice(-15)} />);
+  expect(text()).toMatch(/Trỏ hoặc chạm/);
+  vi.restoreAllMocks();
+});
+
+test("live: chi phí một ảnh tính cả ảnh lỗi, tỉ lệ nhỏ không thành 0%", async () => {
+  open(<LivePage />, { "/orgs/o/live": () => reply(live({ cost_usd_estimate: 0.01 }, { done: 10, failed: 90, rop: 1 })) });
+  expect(await screen.findByText(/khoảng 0,1 cho 1.000 ảnh/)).toBeTruthy();
+  expect([0, 0.002, 0.01, 0.995, 1].map(share)).toEqual(["0%", "< 1%", "1%", "> 99%", "100%"]);
+});
+
+test("live: nút tạm dừng tắt chuyển động lặp, thẻ theo phút có đủ số", async () => {
+  open(<LivePage />, { "/orgs/o/live": () => reply(live()) });
+  await screen.findByText("ảnh có dự đoán trong 15 phút");
+  fireEvent.click(screen.getByRole("button", { name: "Tạm dừng chuyển động" }));
+  expect(document.querySelector(".still .hotspot")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Bật chuyển động" }));
+  expect(document.querySelector(".still")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Theo phút" }), { button: 0 });
+  expect((await screen.findAllByRole("cell")).slice(1, 7).map((c) => c.textContent)).toEqual(["5", "4", "1", "0", "0", "0"]);
+});
+
+test("live: số chạy tới đúng giá trị mới và không dao động khi số không đổi", async () => {
+  const { container, rerender } = render(<Num value={10} />);
+  expect(container.textContent).toBe("10");
+  rerender(<Num value={1234} />);
+  await waitFor(() => expect(container.textContent).toBe("1.234"), { timeout: 3000 });
+  rerender(<Num value={1234} />);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(container.textContent).toBe("1.234");
+  rerender(<Num value={7} still />);
+  expect(container.textContent).toBe("7");
 });
 
 test("live: Redis lỗi thì báo, không hiện số 0", async () => {

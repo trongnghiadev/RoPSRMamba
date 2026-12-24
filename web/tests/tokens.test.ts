@@ -15,8 +15,11 @@ const TEXT = [
   ["primary-foreground", "primary"], ["primary-foreground", "primary-hover"], ["primary-foreground", "primary-active"],
   ["secondary-foreground", "secondary"], ["accent-foreground", "accent"], ["link", "background"], ["link", "card"], ["link", "error-soft"],
   ["destructive-foreground", "destructive"], ["destructive-foreground", "destructive-hover"],
-  ["success", "success-soft"], ["warning", "warning-soft"], ["error", "error-soft"], ["error", "background"], ["error", "card"], ["success", "card"], ["warning", "card"], ["neutral", "card"], ["neutral", "neutral-soft"],
-  ["foreground", "success-soft"], ["foreground", "warning-soft"], ["foreground", "error-soft"], ["foreground", "neutral-soft"],
+  ["success", "success-soft"], ["warning", "warning-soft"], ["error", "error-soft"], ["error", "background"], ["error", "card"], ["success", "card"], ["warning", "card"], ["neutral", "card"],
+  ["foreground", "success-soft"], ["foreground", "warning-soft"], ["foreground", "error-soft"],
+  ["muted-foreground", "canvas-edge"], ["link", "canvas-edge"], ["error", "canvas-edge"], ["nav-foreground", "nav"],
+  ...["cyan", "coral", "lavender", "sky"].flatMap((n) => [["foreground", `${n}-1`], ["foreground", `${n}-2`]]),
+  ["wave-foreground", "slate-1"], ["wave-foreground", "slate-2"], ["wave-foreground", "wave-panel"], ["wave-queued", "wave-panel"], ["wave-done", "wave-panel"],
   ["rop-foreground", "rop"], ["rop-foreground", "photo"],
   ["foreground", "heat-1"], ["foreground", "heat-2"], ["foreground", "heat-3"], ["foreground", "heat-4"], ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],
 ];
@@ -68,7 +71,7 @@ test("mã màu chỉ nằm trong tokens.css, và mọi tên màu được dùng 
     for (const m of text.matchAll(/var\(--color-([\w-]+)\)/g)) used.add(m[1]);
     for (const m of text.matchAll(/(?<![\w-])(?:bg|text|fill|stroke|ring|border)-([a-z][a-z-]*(?:-\d+)?)(?:\/\d+)?(?=["'\s`])/g)) used.add(m[1]);
   }
-  const NOT_COLOR = /^(xs|sm|base|\dxl|xl|left|right|center|dashed|separate|transparent|spacing-.*|[btylrx](-\d+)?)$/;
+  const NOT_COLOR = /^(xs|sm|base|lg|color|\dxl|xl|left|right|center|dashed|separate|transparent|spacing-.*|[btylrx](-\d+)?)$/;
   expect(used.size).toBeGreaterThan(20);
   expect([...used].filter((n) => !token[n] && !NOT_COLOR.test(n))).toEqual([]);
 });

@@ -57,7 +57,7 @@ function PsiChart({ id, feature, windows, first, picked, onPick }: Props) {
   const path = at.map((v, i) => (v === null ? "" : `${i > 0 && at[i - 1] !== null ? "L" : "M"}${x(i)},${y(v)}`)).join("");
   const alerts = windows.some((w) => w.alert.includes(id));
   return (
-    <figure className="rounded-lg border bg-card p-4">
+    <figure className="glass rounded-lg p-4">
       <div className="min-h-6 text-sm">
         {shown ? <><strong>Cửa sổ {first + on!}</strong>, {moment(shown.from)} đến {moment(shown.to)}: {at[on!] === null ? "không đủ số đo" : `PSI ${dec(at[on!]!, 2)}`}{shown.alert.includes(id) && ", đang báo"}</>
           : <span className="text-muted-foreground">PSI theo cửa sổ. Bấm một cửa sổ để xem phân bố.{alerts && " Dấu ▲ là cửa sổ đang báo."}</span>}
