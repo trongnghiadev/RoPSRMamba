@@ -42,7 +42,7 @@ function Heat({ t }: { t: Table }) {
                 const x = g.cell(r, c);
                 return (
                   <td key={c} className={`num min-w-24 rounded-sm px-3 py-2 text-right heat-${shade(value(x), max)}`} title={describe(x, t.count_margin_95)}>
-                    {x.hidden ? "ẩn" : x.rop_rate === undefined ? int(x.patients!) : <><b className="font-semibold">{pct(x.rop_rate)}</b><small className="block text-[13px] whitespace-nowrap">± {int(x.rate_margin_95! * 100)} điểm %, {int(x.patients!)} người</small></>}
+                    {x.hidden ? "ẩn" : x.rop_rate === undefined ? int(x.patients!) : <><b className="font-semibold">{pct(x.rop_rate)}</b><small className="block text-[0.8125rem] whitespace-nowrap">± {int(x.rate_margin_95! * 100)} điểm %, {int(x.patients!)} người</small></>}
                   </td>
                 );
               })}

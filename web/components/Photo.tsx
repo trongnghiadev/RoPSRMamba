@@ -104,7 +104,7 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
         <p className="note" role="status">
           {busy ? "Đang tính bản đồ nhiệt, thường mất vài giây."
             : hot
-              ? `${cam.empty ? "Không có vùng nào đẩy điểm về phía có ROP." : `Màu càng về phía đỏ thì vùng đó càng đẩy điểm về phía có ROP. Tỉ phần ủng hộ có ROP: ${pct(cam.share)}; màu nhạt đi khi tỉ phần thấp.`} Đây là cách mô hình nhìn ảnh, không phải vị trí tổn thương.`
+              ? `${cam.empty ? "Không có vùng nào đẩy điểm về phía có ROP." : `Vùng càng ngả xanh lục lam thì càng đẩy điểm về phía có ROP. Tỉ phần ủng hộ có ROP: ${pct(cam.share)}; lớp màu mờ đi khi tỉ phần thấp.`} Đây là cách mô hình nhìn ảnh, không phải vị trí tổn thương.`
               : image.preview ? `Ảnh đã ${uncut ? "" : "cắt theo vùng nhìn thấy, "}thu về 512 px và cân bằng sáng${model && !simulated ? ", đúng như ảnh đưa vào mô hình" : ""}.` : ""}
         </p>
       </figcaption>

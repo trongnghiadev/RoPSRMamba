@@ -55,13 +55,11 @@
   --color-heat-6: #1e40af;
   --color-heat-on-dark: #ffffff;
 
-  /* thang màu JET mà services/inference/gradcam.py đang tô lên ảnh */
-  --color-cam-1: #000080;
-  --color-cam-2: #0000ff;
-  --color-cam-3: #00ffff;
-  --color-cam-4: #ffff00;
-  --color-cam-5: #ff0000;
-  --color-cam-6: #800000;
+  /* phải giống COLORS trong services/inference/gradcam.py */
+  --color-cam-1: #172554;
+  --color-cam-2: #1d4ed8;
+  --color-cam-3: #0ea5e9;
+  --color-cam-4: #67e8f9;
 
   --font-sans: "Be Vietnam Pro", Arial, sans-serif;
   --font-num: "Inter", "Be Vietnam Pro", Arial, sans-serif;

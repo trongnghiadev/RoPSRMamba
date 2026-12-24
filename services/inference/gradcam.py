@@ -9,6 +9,19 @@ import numpy as np
 
 STEP = 0.05
 QUALITY = 85
+# Từ ít tới nhiều. Thang trên trang web (--color-cam-* trong web/app/tokens.css) phải giống hệt, web/tests/tokens.test.ts kiểm.
+COLORS = ("#172554", "#1d4ed8", "#0ea5e9", "#67e8f9")
+ALPHA = 0.6                    # độ đậm của màu ở chỗ nhiều nhất
+
+
+def ramp(colors):
+    """256 màu BGR, nội suy đều giữa các mã màu như linear-gradient của CSS."""
+    rgb = np.array([[int(c[i:i + 2], 16) for i in (5, 3, 1)] for c in colors], np.float64)
+    at = np.linspace(0, len(colors) - 1, 256)
+    return np.stack([np.interp(at, np.arange(len(colors)), rgb[:, i]) for i in range(3)], 1)
+
+
+RAMP = ramp(COLORS)
 
 
 def split(model):
@@ -58,12 +71,12 @@ def overlay(png, cam, share):
     """Ảnh sau tiền xử lý phủ bản đồ nhiệt, WebP. Vùng không có nhiệt giữ nguyên màu ảnh; bản đồ rỗng thì trả nguyên ảnh.
 
     Độ đậm nhân với `share`. Grad-CAM thường chia cho giá trị lớn nhất của chính nó, nên ảnh gần như chắc chắn không ROP vẫn hiện
-    vùng đỏ đậm như ảnh có ROP."""
+    vùng màu đậm như ảnh có ROP."""
     img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
     if cam.max() > 0:
         h = share * cv2.resize((cam / cam.max()).astype(np.float32), img.shape[1::-1], interpolation=cv2.INTER_LINEAR)
-        color = cv2.applyColorMap((h * 255).round().astype(np.uint8), cv2.COLORMAP_JET)
-        img = (img * (1 - 0.5 * h[..., None]) + color * (0.5 * h[..., None])).round().astype(np.uint8)
+        a = ALPHA * h[..., None]
+        img = (img * (1 - a) + RAMP[(h * 255).round().astype(np.uint8)] * a).round().astype(np.uint8)
     ok, buf = cv2.imencode(".webp", img, [cv2.IMWRITE_WEBP_QUALITY, QUALITY])
     if not ok:
         raise RuntimeError("không ghi được WebP")
