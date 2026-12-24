@@ -296,3 +296,53 @@ nhất 1,5 lần. **Không tệp INT8 nào đạt, cả bốn mô hình phục v
 - INT8 động chậm hơn FP32 ở cả bốn mô hình trên CPU này (không có VNNI).
 - **Trọng số cực nhỏ làm DenseNet-121 chậm khoảng 3,5 lần** (hai lần đo khác nhau, tải nền không giống hệt). Bản xuất đầu mất 1 968 ms mỗi ảnh (1 luồng) vì khoảng 78 nghìn trọng số denormal;
   đưa |w| < 1e-20 về 0 thì còn 554 ms, AUC không đổi. INT8 của DenseNet-121 vẫn cho AUC như cũ, nên đây không phải lý do INT8 hỏng.
+
+## Xác suất out-of-fold và ảnh nghi sai nhãn (train, 24/12/2026)
+
+```bash
+docker exec rop-mongo-1 mongosh --quiet rop_ops --eval 'print("image_id,exam,diagnosis"); db.images.find({split: "train"}).forEach(x => print([x._id, x.case_id, x.source + ":" + (x.labels.raw.DG ?? "")].join(",")))' > work/stats/label_issues/exams.csv
+python -m experiments.label_issues work/lake 2cfb2bfdade1 5ba015e6e057 d886f56272ae d0c4822c6167      # chỉ cần numpy, vài giây
+python -m experiments.label_issues sheet work/lake                                                    # trang xem tay 50 ảnh, cần opencv
+```
+
+Lệnh đầu chạy trong Git Bash (PowerShell 5.1 ghi `>` bằng UTF-16). `exams.csv` là tùy chọn, tạo thư mục `work/stats/label_issues` trước. Xác suất lấy từ `colab/train_oof.ipynb` (Tesla T4, 5 phần theo
+nhóm bệnh nhân): mỗi ảnh train được chấm bởi mô hình chưa từng thấy bệnh nhân đó.
+
+| Mô hình | AUC gộp 5 phần | AUC từng phần 0 / 1 / 2 / 3 / 4 | Ostrava | ROP-VL | HVDROPDB |
+|---|---|---|---|---|---|
+| DenseNet-121 | 0,980 | 1,000 / 0,992 / 0,964 / 0,968 / 0,991 | 0,973 | 0,990 | 0,988 |
+| Xception | 0,979 | 1,000 / 0,981 / 0,964 / 0,957 / 0,994 | 0,970 | 0,992 | 0,992 |
+| EfficientNet-B0 | 0,969 | 0,999 / 0,987 / 0,930 / 0,968 / 0,988 | 0,960 | 0,984 | 0,988 |
+| MobileNetV3-Large | 0,944 | 0,997 / 0,969 / 0,934 / 0,960 / 0,980 | 0,926 | 0,955 | 0,990 |
+
+AUC này cao hơn val (0,878–0,926) nhưng không so trực tiếp được vì khác bệnh nhân; mỗi phần chỉ có một nhóm dương Ostrava. Không dùng
+thay cho số trên test.
+
+Cách đánh cờ: confident learning theo từng mô hình và từng phần, cờ khi ít nhất 3 trong 4 mô hình cho rằng nhãn sai. Quy tắc và giới
+hạn 5 % ảnh bị cờ đặt sau khi thấy AUC ở trên, trước khi chạy cờ.
+
+| Số phiếu tối thiểu | Ảnh bị cờ | Bắt được khi lật nhãn từng ảnh |
+|---|---|---|
+| 1 | 462 | 96,0 % |
+| 2 | 212 | 92,5 % |
+| **3 (chọn)** | **113 (2,2 %)** | **87,2 %** |
+| 4 | 50 | 75,1 % |
+
+Recall khi lật nhãn không đều (từ 3 phiếu): ảnh không ROP 90,4 %, ảnh có ROP 80,6 %, riêng ảnh có ROP của Ostrava 75,2 %. Ở nhóm bệnh nhân
+dương lớn nhất (559 ảnh dương), được chấm bởi mô hình học ít ảnh dương hơn, chỉ còn 71,9 %, dưới mục tiêu 80 %.
+
+**Phần lớn cờ dồn vào vài bệnh nhân, chưa đủ căn cứ để coi là nhãn sai** (người xem ảnh không phải bác sĩ):
+
+- 95 ảnh có nhãn ROP thuộc ba nhóm bệnh nhân Ostrava. Nhãn Ostrava gán cho cả lượt khám, không cho từng ảnh.
+  - Hai nhóm 29 và 8 ảnh: chủ yếu là cực sau, không thấy tổn thương rõ. Có thể tổn thương nằm ngoài khung hình.
+  - Nhóm 58 ảnh (chẩn đoán gốc AP-ROP, thuộc nhóm dương lớn nhất): nhiều ảnh có đốm đỏ sẫm, nhiều ảnh là ngoại vi hoặc mờ. Có thể mô hình bỏ sót ROP
+    chứ không phải nhãn sai.
+- 8 ảnh thuộc hai bệnh nhân có chẩn đoán gốc là xuất huyết. Nhãn "không ROP" ở đó đúng theo định nghĩa, có vẻ mô hình nhầm xuất huyết với ROP.
+- 10 ảnh còn lại (5 ROP-VL, 3 Ostrava, 2 HVDROPDB) nên kiểm tra nhãn trước. Hai trong ba ảnh Ostrava cùng một lượt khám ROP giai đoạn 0
+  và cũng thuộc nhóm dương lớn nhất, nên nhóm đó có tổng cộng 60 cờ.
+
+Vì vậy chưa nên bỏ thẳng ảnh bị cờ khỏi train: nhiều khả năng sẽ mất ảnh khó và ảnh bệnh khác. Cờ không đổi nhãn nào.
+
+Giới hạn: con số khi lật nhãn lạc quan, vì lỗi thật hay rơi vào ảnh khó và có thể sai cả lượt khám. Precision chưa đo, cần bác sĩ xem trang
+50 ảnh (29 ảnh bị cờ, 21 ảnh đối chứng cùng nguồn và nhãn). 24 ảnh trùng mâu thuẫn nhãn không dùng để đo được: chúng đã bị cách ly khỏi
+train, và 19 ảnh Ostrava trong đó đều là "không ROP" ở cả hai bản, chỉ khác bệnh kèm theo.
