@@ -260,7 +260,7 @@ chứa 0 và NLL không tệ hơn. Không cách nào đạt: có trọng số �
 trung bình + nhiệt độ** (T = 1,71 khi khớp trên cả val).
 
 - **Chưa thấy ensemble tốt hơn DenseNet-121:** hiệu AUC 0,001 (−0,006 đến 0,008), NLL 0,007 (−0,025 đến 0,039). Trên val, chạy cả
-  bốn mô hình chưa có lợi rõ so với một mô hình. Có dùng cả bốn khi phục vụ hay không quyết sau khi đo trên test.
+  bốn mô hình chưa có lợi rõ so với một mô hình. Kết quả trên test ở cuối trang: dùng riêng DenseNet-121.
 - Ở ngưỡng 0,5, trung bình có độ nhạy thấp hơn DenseNet-121 (0,713 so với 0,797) và F1 thấp hơn (0,809 so với 0,842), đổi lại
   độ đặc hiệu cao hơn (0,977 so với 0,958).
 - **Nhiệt độ giảm NLL ở mọi mô hình**, nhiều nhất ở EfficientNet-B0 và MobileNetV3-Large (hai mô hình rất quá tự tin, T khoảng
@@ -346,3 +346,87 @@ Vì vậy chưa nên bỏ thẳng ảnh bị cờ khỏi train: nhiều khả n�
 Giới hạn: con số khi lật nhãn lạc quan, vì lỗi thật hay rơi vào ảnh khó và có thể sai cả lượt khám. Precision chưa đo, cần bác sĩ xem trang
 50 ảnh (29 ảnh bị cờ, 21 ảnh đối chứng cùng nguồn và nhãn). 24 ảnh trùng mâu thuẫn nhãn không dùng để đo được: chúng đã bị cách ly khỏi
 train, và 19 ảnh Ostrava trong đó đều là "không ROP" ở cả hai bản, chỉ khác bệnh kèm theo.
+
+## Đánh giá mô hình đã khóa trên test (24/12/2026)
+
+```powershell
+python -m experiments.final_eval farfum work/lake farfum_images.csv      # danh sách ảnh FARFUM, cần openpyxl
+python -m experiments.final_eval score  work/lake test                   # logit từng ảnh; lặp lại với test_external, farfum
+python -m experiments.final_eval report work/lake                        # work/stats/final_eval/final_eval.json, predictions.csv
+```
+
+Mô hình (theo SHA256), nhiệt độ, ngưỡng, quy tắc chọn và mã chấm được commit trước khi mở test (`ref/eval_protocol.json`). Mọi tham số khớp
+trên val, không khớp lại gì trên test. Dữ liệu `dv-20261222-3`, ONNX FP32 trên CPU, CI 95 % từ bootstrap theo nhóm bệnh nhân (2 000 lần).
+
+**Test** (1 088 ảnh, 335 dương, 262 nhóm; Ostrava, ROP-VL, HVDROPDB):
+
+| Cách | AUC (CI 95 %) | Độ nhạy | Độ đặc hiệu | F1 | ECE | NLL | Ảnh không cần đọc | Độ nhạy thật ở ngưỡng đó |
+|---|---|---|---|---|---|---|---|---|
+| **DenseNet-121 (chọn)** | 0,950 (0,926–0,974) | 0,851 | 0,942 | 0,858 | 0,046 | 0,250 | 25,1 % | 0,994 (0,987–1,000) |
+| Xception | 0,953 (0,931–0,980) | 0,821 | 0,955 | 0,854 | 0,064 | 0,240 | 25,2 % | 0,991 (0,976–1,000) |
+| EfficientNet-B0 | 0,927 (0,897–0,963) | 0,719 | 0,965 | 0,801 | 0,064 | 0,306 | 22,5 % | 0,985 (0,963–1,000) |
+| MobileNetV3-Large | 0,942 (0,906–0,975) | 0,693 | 0,985 | 0,803 | 0,102 | 0,309 | 11,1 % | 1,000 |
+| Trung bình bốn mô hình | 0,956 (0,933–0,983) | 0,782 | 0,981 | 0,858 | 0,052 | 0,229 | 25,7 % | 0,991 (0,983–1,000) |
+
+**Test ngoài, Shenzhen** (743 ảnh, 507 dương, 391 nhóm; bộ dữ liệu không có trong train, nhưng cùng bệnh viện với ROP-VL):
+
+| Cách | AUC (CI 95 %) | Độ nhạy | Độ đặc hiệu | F1 | ECE | NLL | Ảnh không cần đọc | Độ nhạy thật ở ngưỡng đó |
+|---|---|---|---|---|---|---|---|---|
+| **DenseNet-121 (chọn)** | 0,993 (0,989–0,996) | 0,945 | 0,970 | 0,965 | 0,059 | 0,139 | 2,6 % | 1,000 |
+| Xception | 0,997 (0,995–0,999) | 0,986 | 0,949 | 0,981 | 0,069 | 0,113 | 2,8 % | 1,000 |
+| EfficientNet-B0 | 0,956 (0,941–0,969) | 0,785 | 0,962 | 0,871 | 0,158 | 0,362 | 0,1 % | 1,000 |
+| MobileNetV3-Large | 0,961 (0,947–0,973) | 0,659 | 0,987 | 0,791 | 0,231 | 0,434 | 0 % | 1,000 |
+| Trung bình bốn mô hình | 0,996 (0,994–0,999) | 0,909 | 1,000 | 0,952 | 0,140 | 0,223 | 3,1 % | 1,000 |
+
+Độ nhạy, độ đặc hiệu, F1 ở ngưỡng 0,5. CI ghi "1,000" không có khoảng vì mọi mẫu bootstrap đều bằng 1; điều đó không có nghĩa là chắc chắn 100 %.
+
+**Quy tắc đặt trước:** chỉ dùng trung bình bốn mô hình nếu AUC test hơn DenseNet-121 với cận dưới CI > 0 và AUC test ngoài không kém quá
+0,01. Hiệu trên test là 0,006 (−0,0004 đến 0,0148), sát ngưỡng nhưng không đạt, nên **giữ DenseNet-121**. Trên test ngoài hiệu là 0,003
+(0,001 đến 0,006), nhưng NLL của trung bình kém hơn 0,084 (0,066 đến 0,103). Xception có AUC nhỉnh hơn DenseNet-121 ở cả hai tập, nhưng
+không nằm trong hai ứng viên đã ghi trước nên không đổi sang sau khi đã xem test. DenseNet-121 đạt cả hai điều kiện để đề nghị kích hoạt
+(cận dưới CI AUC test 0,926 ≥ 0,80; AUC test ngoài 0,993 ≥ 0,80).
+
+DenseNet-121 theo nguồn và thiết bị (không có CI, đọc kèm số nhóm dương; "–": một lớp có dưới 10 ảnh nên không báo AUC):
+
+| Nhóm ảnh | Ảnh | Dương | Nhóm dương | AUC | Độ nhạy | Độ đặc hiệu |
+|---|---|---|---|---|---|---|
+| Ostrava | 821 | 175 | 5 | 0,924 | 0,766 | 0,946 |
+| – Clarity RetCam 3 | 424 | 126 | 3 | 0,914 | 0,794 | 0,889 |
+| – Natus RetCam Envision | 195 | 41 | 1 | 0,900 | 0,732 | 0,994 |
+| – Phoenix ICON | 202 | 8 | 1 | – | 0,500 | 0,995 |
+| ROP-VL | 243 | 151 | 128 | 0,978 | 0,940 | 0,913 |
+| HVDROPDB | 24 | 9 | 9 | – | 1,000 | 0,933 |
+
+Ảnh có ROP theo giai đoạn, ngưỡng 0,5:
+
+| Tập, nguồn | Giai đoạn | Ảnh | Nhóm | Bỏ sót | Độ nhạy |
+|---|---|---|---|---|---|
+| Test, Ostrava | 1 | 50 | 3 | 20 | 0,600 |
+| Test, Ostrava | 2 | 125 | 4 | 21 | 0,832 |
+| Test, ROP-VL | 1 | 35 | 32 | 2 | 0,943 |
+| Test, ROP-VL | 2 | 55 | 49 | 3 | 0,945 |
+| Test, ROP-VL | 3 | 27 | 22 | 1 | 0,963 |
+| Test, ROP-VL | 4 | 7 | 7 | 0 | 1,000 |
+| Test, ROP-VL | 5 | 9 | 9 | 2 | 0,778 |
+| Test, ROP-VL | A-ROP | 18 | 15 | 1 | 0,944 |
+| Test, HVDROPDB | không ghi | 9 | 9 | 0 | 1,000 |
+| Shenzhen | 1 | 89 | 66 | 20 | 0,775 |
+| Shenzhen | 2 | 159 | 109 | 7 | 0,956 |
+| Shenzhen | 3 | 259 | 160 | 1 | 0,996 |
+
+- **Ở ngưỡng 0,5 mô hình bỏ sót 50/335 ảnh dương trên test**, trong đó 41 ảnh của Ostrava (5 nhóm bệnh nhân dương). Ở Ostrava và
+  Shenzhen, tỉ lệ sót cao nhất ở giai đoạn 1. Ở ROP-VL có ba ảnh thể nặng bị sót: hai giai đoạn 5, một A-ROP.
+- **Ngưỡng "không cần đọc":** trên test này độ nhạy vẫn cao (0,994), nhưng ngưỡng chỉ đặt cho 95 % và trên val đo được 0,936, nên đây không
+  phải mức bảo đảm. Bỏ được 273 ảnh, sót 2 ảnh có ROP, đều của Ostrava. 141 trong 273 ảnh là của Phoenix ICON, máy chỉ có 8 ảnh dương từ
+  một nhóm và bị sót 1. Ở ROP-VL chỉ bỏ được 7 trong 243 ảnh, ở Shenzhen 19 trong 743 (236 ảnh bình thường), tức gần như không giảm việc đọc.
+- **FARFUM** (850 ảnh có ROP theo ít nhất hai chuyên gia, 38 bệnh nhân, chỉ đo được độ nhạy): DenseNet-121 đạt 0,653 (0,546–0,757) ở ngưỡng
+  0,5 và 0,994 (0,985–1,000) ở ngưỡng "không cần đọc". Tách thêm sau khi mở test: 0,544 ở 590 ảnh có đúng hai chuyên gia ghi giai đoạn,
+  0,900 ở 260 ảnh có ba. Vậy số này phụ thuộc nhiều vào độ chắc của nhãn hoặc mức nặng, không chỉ do khác bệnh viện. Năm cặp nghi sinh
+  đôi chưa gộp nhóm nên CI có thể hơi hẹp.
+
+Giới hạn:
+- Shenzhen cùng bệnh viện với ROP-VL (có trong train), nên AUC 0,993 không chứng minh mô hình dùng được ở bệnh viện khác. Mã bệnh
+  nhân hai bộ không ánh xạ được: ảnh trùng đã bị loại, còn cùng một trẻ với ảnh khác nhau ở hai bộ thì không phát hiện được.
+- Ostrava chỉ có 5 nhóm dương trong test; số theo máy chụp dựa trên 1–3 nhóm.
+- Một seed. Tỉ lệ dương 31 % và 68 % không phải tỉ lệ khi sàng lọc, nên "% ảnh không cần đọc" không chuyển thẳng sang thực tế.
+- Test đã mở. Mọi thay đổi mô hình hay ngưỡng về sau cần dữ liệu khác để đánh giá.

@@ -1,0 +1,111 @@
+{
+  "data_version": "dv-20261222-3",
+  "data_checksum": "cf09ad7f90c43fee8309a40522ede2fdb31602a0f41bb4fc648a2dd5eb7f1011",
+  "members": {
+    "densenet121": {
+      "model": "densenet121.ra_in1k",
+      "run": "d057bbc6ed34",
+      "onnx_file": "model.onnx",
+      "onnx_sha256": "d19151a427b3f0b66dcce9ff74c2ba5ce20e1fad29e53d4ebfd64144f1bdd4de",
+      "graph_optimization": "all"
+    },
+    "legacy_xception": {
+      "model": "legacy_xception.tf_in1k",
+      "run": "27291fa33133",
+      "onnx_file": "model.onnx",
+      "onnx_sha256": "d484134fdd3785f2af2aca223d1d7b59b1c0516d715d2f631f1c0ba1ffcb52c2",
+      "graph_optimization": "all"
+    },
+    "efficientnet_b0": {
+      "model": "efficientnet_b0.ra_in1k",
+      "run": "7d1266c7188f",
+      "onnx_file": "model.onnx",
+      "onnx_sha256": "0357a98a6bda658cb70e9fa5ed1059810d5bdbb818ed33dbf3ee3b6e4e939b93",
+      "graph_optimization": "all"
+    },
+    "mobilenetv3_large_100": {
+      "model": "mobilenetv3_large_100.ra_in1k",
+      "run": "6298aa7a96ef",
+      "onnx_file": "model.onnx",
+      "onnx_sha256": "3480b0a42c3c355e8c34a76e1ad5b31f7cbd58692e3375dfb2df5e70a9968b8b",
+      "graph_optimization": "all"
+    }
+  },
+  "methods": {
+    "densenet121": {
+      "weights": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "T": 1.4781425169410496,
+      "threshold_sens95": 0.04673979495726528
+    },
+    "legacy_xception": {
+      "weights": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "T": 2.452754787739254,
+      "threshold_sens95": 0.06520310194043849
+    },
+    "efficientnet_b0": {
+      "weights": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "T": 10.364818098580997,
+      "threshold_sens95": 0.04338043423869507
+    },
+    "mobilenetv3_large_100": {
+      "weights": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "T": 12.801830665132732,
+      "threshold_sens95": 0.03093835328213169
+    },
+    "mean4": {
+      "weights": [
+        0.25,
+        0.25,
+        0.25,
+        0.25
+      ],
+      "T": 1.7145448299122077,
+      "threshold_sens95": 0.04450406524520523
+    }
+  },
+  "default": "densenet121",
+  "challenger": "mean4",
+  "rules": {
+    "challenger_min_test_auc_diff_ci_low": 0.0,
+    "challenger_min_external_auc_diff": -0.01,
+    "activate_min_test_auc_ci_low": 0.8,
+    "activate_min_external_auc": 0.8
+  },
+  "bootstrap": {
+    "n": 2000,
+    "unit": "split_group",
+    "seed": 0
+  },
+  "min_class": 10,
+  "farfum": {
+    "min_experts_with_numeric_stage": 2,
+    "labels_file": "Dataset_Labels.xlsx, Figshare 23609643.v10",
+    "labels_sha256": "31f9ef3d3d4a845e7bb553d7ce9614f76a6c3c9a830efc0647ee9984c2469c8b"
+  },
+  "counts": {
+    "val": 1090,
+    "test": 1088,
+    "test_external": 743,
+    "farfum": 850
+  }
+}
