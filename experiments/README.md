@@ -779,3 +779,63 @@ câu trả lời, dùng phép đoán tốt nhất là tỉ số hợp lý, khôn
 
 Giới hạn: ngày khám của phần lớn dữ liệu là giả lập nên bảng theo tháng chỉ thử cơ chế. Tỉ lệ ROP phản ánh cách chọn ca của từng bộ dữ liệu
 công khai, không phải tỉ lệ mắc. Chưa chạy qua Athena.
+
+## E16: tìm ca tương tự (cục bộ, 24/12/2026)
+
+`e16_similar.py`, trên 10.820 ảnh dùng được có vector ResNet-34 (ImageNet, đóng băng, 512 chiều). Chưa có Atlas Vector Search nên chưa có recall và độ
+trễ của Atlas. Phần dùng vector để tìm ảnh trùng đã đo ở E2: vector không thay được pHash và mạch máu.
+
+```powershell
+python -m experiments.e16_similar labels      # nhãn của ảnh lân cận, 20 giây; cần MongoDB đã có image_vectors
+python -m experiments.e16_similar coverage    # kiểm khoảng 95 %, khoảng 3 phút
+python -m experiments.e16_similar approx      # recall@10 của tìm gần đúng, 20 giây; cần faiss-cpu (đã chạy với 1.16.1)
+python -m experiments.e16_similar latency     # thời gian, khoảng 80 giây; không chạy việc khác cùng lúc
+```
+
+**Ảnh lân cận có cùng nhãn ROP không.** Tìm như API (cùng đơn vị, khác bệnh nhân, 10 ảnh). Mức nền là lấy ngẫu nhiên ảnh có nhãn của bệnh nhân khác;
+"cùng máy" là lấy ngẫu nhiên trong ảnh cùng thiết bị với ảnh lân cận. Trung bình theo bệnh nhân; ± là nửa khoảng 95 %.
+
+| Đơn vị | Ảnh hỏi | Ảnh / bệnh nhân | Cùng nhãn | Nền | Hơn nền (điểm %) | Hơn nền cùng máy |
+|---|---|---|---|---|---|---|
+| Ostrava | có ROP | 1.305 / 18 | 30 % | 23 % | 7 ± 21 | 8 ± 20 |
+| | không ROP | 4.168 / 175 | 85 % | 76 % | 9 ± 11 | 10 ± 12 |
+| Shenzhen | có ROP | 511 / 283 | 91 % | 68 % | 23 ± 4 | như trên |
+| | không ROP | 236 / 130 | 60 % | 31 % | 29 ± 6 | như trên |
+| ROP-VL | có ROP | 1.050 / 617 | 79 % | 63 % | 16 ± 3 | như trên |
+| | không ROP | 623 / 381 | 58 % | 37 % | 21 ± 4 | như trên |
+
+Luật đặt trước khi đo: nhãn lân cận đáng để tham khảo nếu ở cả ba đơn vị, cả hai loại ảnh hỏi đều hơn hai mức nền ít nhất 10 điểm và cận dưới trên 0.
+**Không đạt**, vì Ostrava.
+
+- **Danh sách dùng để xem ảnh giống, không dùng để đoán nhãn.** Ở Ostrava, trung bình cứ 10 ảnh lân cận có nhãn của một ảnh có ROP thì 7 ảnh không ROP.
+- Shenzhen và ROP-VL hơn mức nền rõ, nên vector có mang thông tin về bệnh. Chưa biết vì sao Ostrava khác; chỉ có 18 bệnh nhân có ROP nên cũng chưa kết
+  luận được là không có liên hệ.
+- **Ở Ostrava, 99,9 % ảnh lân cận cùng máy chụp** (nền 34 %): vector phân biệt máy chụp rất mạnh.
+
+**Tìm gần đúng so với tính chính xác.** recall@10 của danh sách cuối cùng, sau khi bỏ ảnh cùng bệnh nhân như API; 300 ảnh hỏi mỗi đơn vị, năm đơn vị.
+HNSW dùng M = 16, efConstruction = 100 và số ứng viên như truy vấn gửi Atlas; đây là phép thử thay thế, không phải kết quả của Atlas.
+
+| Cách | recall@10, đơn vị thấp nhất–cao nhất | Lượt dưới 0,95, đơn vị nhiều nhất | p50 / p95 ở 1× (ms) | p50 / p95 ở 10× (ms) |
+|---|---|---|---|---|
+| Đang dùng: đọc vector từ MongoDB rồi tính (Ostrava) | chuẩn so sánh | – | 192 / 251 | chưa đo |
+| Ma trận nằm sẵn trong bộ nhớ | 1 | 0 | 0,7 / 1,9 | 7,7 / 21,7 |
+| FAISS Flat | 1 | 0 | 0,9 / 2,1 | 9,6 / 22,6 |
+| FAISS HNSW, ứng viên như truy vấn Atlas | 1,000 | 0,3 % | 2,3 / 6,5 | 5,8 / 9,5 |
+| FAISS HNSW, ứng viên bằng số kết quả | 0,991–1,000 | 4 % | 0,8 / 1,9 | 4,2 / 6,4 |
+| FAISS IVF, dò 32 cụm | 0,992–0,999 | 3 % | 0,7 / 1,3 | 4,9 / 7,2 |
+| FAISS IVF, dò 8 cụm | 0,938–0,953 | 33 % | 1,0 / 1,7 | 4,6 / 7,0 |
+
+- **Ở cỡ hiện tại không cần tìm gần đúng.** Cách đang dùng có p95 dưới 0,3 s ở đơn vị lớn nhất (tiêu chí O16 là dưới 1 s), và gần hết thời gian là đọc
+  vector từ MongoDB, không phải tính.
+- **Phương án dự phòng nên là tính chính xác trên tệp vector nạp sẵn**, không phải HNSW hay IVF: 21 MB, tính 1–2 ms, kết quả đúng tuyệt đối. Ở 10×
+  (211 MB) vẫn khoảng 20 ms. Khi đó phải cập nhật tệp mỗi khi có ảnh mới; API vẫn phải đối chiếu lại với `images` như hiện nay.
+- HNSW đạt ngưỡng recall 0,95 ở mọi đơn vị. IVF dò 8 cụm không đạt.
+
+Giới hạn:
+- Thời gian đo trên một máy, một luồng, MongoDB cùng máy. Với Atlas M0, mỗi lượt ở Ostrava phải kéo khoảng 12 MB vector qua mạng nên có thể chậm hơn
+  nhiều; chưa đo. Chưa đo trên Lambda.
+- Bản 10× là vector gốc cộng nhiễu nhỏ, chỉ dùng đo thời gian.
+- Khoảng 95 % tính bằng cách bỏ lần lượt từng nhóm bệnh nhân. Cách tính đầu tiên (chỉ lấy mẫu lại bệnh nhân hỏi) cho khoảng quá hẹp nên đã thay sau khi thấy
+  kết quả; kết luận theo luật không đổi. Xáo nhãn giữa bệnh nhân 200 lần thì khoảng mới chứa 0 ở 95–99,5 % số lần.
+- Nhãn ROP có hay không là nhãn thống nhất từ các bộ dữ liệu, mỗi bộ gán theo cách riêng. HVDROPDB không có mã bệnh nhân và FARFUM không có nhãn ROP nên
+  không vào bảng đầu.
