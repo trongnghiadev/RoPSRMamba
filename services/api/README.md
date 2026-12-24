@@ -4,6 +4,8 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 
 | Route | Quyền cần | Cache Redis |
 |---|---|---|
+| `GET /me` | đã đăng nhập | không cache; đơn vị và tên các quyền |
+| `GET /dev/users`, `POST /dev/login` | không | chỉ có khi `DEV_LOGIN=1`; đăng nhập giả lập bằng tên người dùng mô phỏng. Chỉ trả lời khi gọi qua `localhost`, từ chối khởi động trên Lambda, ECS; không chặn được máy khác trong mạng nếu API nghe ở `0.0.0.0` |
 | `GET /jobs/{id}` | `RESULT_VIEW` | `job:{id}:v1`, 10 s khi đang chạy, 1 giờ khi xong |
 | `POST /predict` | `RESULT_RERUN` | không cache; 1–20 ảnh, trả 202 và `job_id` |
 | `POST /images/{id}/gradcam` | `RESULT_VIEW` | không cache; 202 và `job_id`, hoặc 200 nếu đã có |
@@ -13,8 +15,9 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `GET /images/{id}/similar` | `IMAGE_VIEW`, `RESULT_VIEW` | không cache; `?k=` 1–50 (mặc định 10), `?include_same_patient=true` |
 | `GET /cases/{id}/timeline` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | không cache |
 | `GET /orgs/{org}/cases` | `CASE_READ` | `cases:{org}:p1:v{n}`, 5 phút; tạo/sửa ca tăng `cases_ver:{org}` |
+| `GET /orgs/{org}/patients` | `CASE_READ` | không cache; `?min_visits=` (mặc định 2), `?limit=`; không trả mã bệnh nhân |
 | `GET /orgs/{org}/dashboard` | `ORG_STATS_VIEW` | `dash:...`, 5 phút, nạp lại kiểu single-flight (`lock:fill:{key}`) |
-| `GET /orgs/{org}/live` | `ORG_STATS_VIEW` | chỉ đọc bộ đếm `live:{org}:{phút}`, không đọc MongoDB; `?minutes=` 1–60 (mặc định 15); Redis lỗi trả 503 `live_unavailable` |
+| `GET /orgs/{org}/live` | `ORG_STATS_VIEW` | chỉ đọc bộ đếm `live:{org}:{phút}`, không đọc MongoDB; `?minutes=` 1–60 (mặc định 15); Redis lỗi trả 503 `live_unavailable`; `drift_watched` sai nghĩa là đơn vị không được theo dõi drift |
 | `GET /stats/shared` | `CROSS_ORG_AGGREGATE` | không cache; các bảng có thể hỏi, giá ε và ngân sách còn lại |
 | `POST /stats/shared/{template}` | `CROSS_ORG_AGGREGATE` | không cache; `?year=` chỉ cho `cases_by_month`; `lock:eps:{user}` 60 s |
 | `POST /orgs/{org}/users/{uid}/permissions` | `ORG_USER_MANAGE` | ghi MongoDB + audit, rồi xóa `perm:{uid}` |
@@ -41,6 +44,6 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 - **Rate limit:** `rl:{user}:{route}:{phút}` bằng `INCR` + `EXPIRE`, mặc định 120 request/phút (`RATE_LIMIT_PER_MIN`).
 - **Redis chỉ là cache:** lỗi Redis coi như trượt cache, API đọc MongoDB. Sau một lỗi, API bỏ qua Redis ít nhất 5 s (lâu hơn nếu lần lỗi chậm). Đo trên prototype: request đầu tiên sau khi tắt container Redis mất 8 s (chờ tra DNS tên `redis`), các request sau khoảng 7 ms.
 - **Khóa phân tán** (`app/locks.py`): `SET NX PX` + `INCR fence` trong một script Lua; nhả và gia hạn đều so token. Tính đúng do MongoDB giữ bằng `fenced_update` (`last_fence`).
-- **Token giả lập:** người dùng mô phỏng không có mật khẩu nên không có route đăng nhập; `python -m services.api.mint_token <user_id>` in token.
+- **Token giả lập:** người dùng mô phỏng không có mật khẩu. `python -m services.api.mint_token <user_id>` in token; trang web dùng `POST /dev/login`, chỉ mở khi `DEV_LOGIN=1`.
 
 Test chạy trên bản sao `rop_api_test` (không đụng `rop_ops`) và Redis DB 15. Có test ép khóa hết hạn giữa chừng: tiến trình cũ ghi với fence cũ bị MongoDB từ chối.

@@ -1,0 +1,7 @@
+export const PAGES = [
+  { href: "/live/", name: "Phát lại trực tiếp", about: "Số ảnh đã có dự đoán, số đang chờ, độ trễ và cảnh báo drift theo từng phút.", needs: ["ORG_STATS_VIEW"], who: "quản trị đơn vị" },
+  { href: "/timeline/", name: "Dòng thời gian bệnh nhân", about: "Mọi lượt khám của một bệnh nhân: nhãn, dự đoán của mô hình và các mốc.", needs: ["CASE_READ", "RESULT_VIEW", "COMPARE_VIEW"], who: "bác sĩ" },
+  { href: "/shared/", name: "Thống kê chung", about: "Bảng gộp nhiều đơn vị, có thêm nhiễu để không lộ từng bệnh nhân.", needs: ["CROSS_ORG_AGGREGATE"], who: "người được cấp quyền thống kê liên đơn vị" },
+] as const;
+
+export const allowed = (needs: readonly string[], permissions: string[]) => needs.every((n) => permissions.includes(n));

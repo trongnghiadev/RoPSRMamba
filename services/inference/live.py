@@ -36,22 +36,23 @@ def add(cache, org, counts, now=None):
         log.exception("không ghi được bộ đếm trực tiếp của %s", org)
 
 
-def done(cache, org, error, pred=None, flags=(), created_at=None, busy_s=0.0, now=None):
-    """Một ảnh vừa có kết quả. `created_at`: lúc tạo job (UTC); `busy_s`: thời gian hàm xử lý ảnh này. Như `add`, không ném lỗi."""
+def done(cache, org, error, pred=None, flags=(), created_at=None, busy_s=0.0, now=None, watched=False):
+    """Một ảnh vừa có kết quả. `created_at`: lúc tạo job (UTC); `busy_s`: thời gian hàm xử lý ảnh này;
+    `watched`: đơn vị này có được theo dõi drift không. Như `add`, không ném lỗi."""
     try:
         now = now or time.time()
-        add(cache, org, _counts(error, pred, flags, created_at, busy_s, now), now)
+        add(cache, org, _counts(error, pred, flags, created_at, busy_s, now, watched), now)
     except Exception:
         log.exception("không ghi được bộ đếm trực tiếp của %s", org)
 
 
-def _counts(error, pred, flags, created_at, busy_s, now):
+def _counts(error, pred, flags, created_at, busy_s, now, watched):
     memory_mb = int(os.environ.get("AWS_LAMBDA_FUNCTION_MEMORY_SIZE", "3008"))
     counts = {"gb_ms": round(busy_s * 1000 * memory_mb / 1024)}
     if error:
         counts["failed"] = 1
     else:
-        counts.update({"done": 1, "rop": int(pred == "rop"), "low_confidence": int(bool(flags)), "drift": int("drift" in flags)})
+        counts.update({"done": 1, "rop": int(pred == "rop"), "low_confidence": int(bool(flags)), "drift": int("drift" in flags), "watched": int(watched)})
         if created_at:
             counts[f"l{bisect.bisect_left(EDGES, now - created_at.replace(tzinfo=timezone.utc).timestamp())}"] = 1
     return counts
@@ -85,5 +86,6 @@ def read(cache, org, minutes, now=None):
         "waiting": max(waiting, 0),               # ước tính: job cũ hơn một giờ không còn trong bộ đếm
         "latency_s": {"p50": quantile(hist, 0.5), "p95": quantile(hist, 0.95), "over_max": hist[-1]},
         "drift_now": bool(seen and seen[-1].get("drift")),       # phút gần nhất có dự đoán
+        "drift_watched": bool(seen and seen[-1].get("watched")),  # sai thì "không có cảnh báo" không có nghĩa là không lệch
         "cost_usd_estimate": round(sum(r.get("gb_ms", 0) for r in shown) / 1000 * USD_PER_GB_S, 6),
     }

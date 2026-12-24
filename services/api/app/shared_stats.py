@@ -45,6 +45,7 @@ TEMPLATES = {
     "stage_by_device": {"epsilon": 0.3, "dims": {"device": list(DEVICES), "stage": list(STAGES)}, "parts": ("patients",), "year": False,
                         "title": "Số bệnh nhân theo giai đoạn nặng nhất và máy chụp ảnh đó"},
     "cases_by_month": {"epsilon": 0.5, "dims": {"month": [str(m) for m in range(1, 13)]}, "parts": ("patients",), "year": True,
+                       "note": "Ngày khám của Ostrava, Shenzhen và FARFUM là giả lập; chỉ ROP-VL có ngày thật.",
                        "title": "Số bệnh nhân đến khám trong năm, theo tháng của lượt khám đầu tiên trong năm đó"},
 }
 

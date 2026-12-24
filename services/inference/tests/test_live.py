@@ -34,7 +34,7 @@ def test_counts_by_minute_and_org(cache):
     live.done(cache, "o", None, "rop", ["drift"], at(T - 2), 0.5, T + 1)
     live.done(cache, "o", None, "no_rop", ["too_dark"], at(T), 0.5, T + 61)
     live.done(cache, "o", "decode_failed", now=T + 62)
-    live.done(cache, "p", None, "rop", [], at(T), 0.5, T)
+    live.done(cache, "p", None, "rop", [], at(T), 0.5, T, watched=True)
     d = live.read(cache, "o", 2, T + 70)
     assert [m["minute"] for m in d["minutes"]] == [T, T + 60]
     assert d["total"] == {"queued": 4, "done": 2, "failed": 1, "rop": 1, "low_confidence": 2, "drift": 1}

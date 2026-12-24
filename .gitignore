@@ -44,3 +44,8 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# Web
+web/out/
+web/next-env.d.ts
+*.tsbuildinfo

@@ -1,4 +1,4 @@
-"""Token giả lập cho prototype: người dùng mô phỏng không có mật khẩu nên không có route đăng nhập.
+"""Token giả lập cho prototype: người dùng mô phỏng không có mật khẩu; chỉ có `/dev/login` khi DEV_LOGIN=1.
 Token = base64url(JSON {sub, pv, exp}) + HMAC-SHA256. `pv` là perm_version lúc cấp token (đề tài §6.14)."""
 import base64
 import hashlib

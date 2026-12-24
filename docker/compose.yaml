@@ -67,6 +67,7 @@ services:
       REDIS_TEST_URL: "redis://redis:6379/15"
       PYTHONPATH: "/work"
       API_TOKEN_SECRET: "${API_TOKEN_SECRET:-chi-dung-cho-prototype-cuc-bo}"
+      DEV_LOGIN: "1"          # đăng nhập giả lập; cổng chỉ mở ở 127.0.0.1
     volumes: ["../:/work"]
     working_dir: /work
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
