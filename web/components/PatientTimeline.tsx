@@ -34,7 +34,7 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
       {t.warnings.map((w) => (
         <Notice key={w.from_case_id} kind="warning">Dự đoán chuyển từ có ROP sang không ROP giữa lượt {index(w.from_case_id) + 1} và lượt {index(w.to_case_id) + 1} mà chưa ghi điều trị. Nên xem lại{w.simulated ? " (dự đoán giả lập)" : ""}; ROP nhẹ có thể tự thoái triển.</Notice>
       ))}
-      <figure className="rounded-lg border bg-card p-4">
+      <figure className="glass rounded-lg p-4">
         <div className="overflow-x-auto"><svg className="plot min-w-[680px]" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Nhãn và dự đoán của ${t.visits.length} lượt khám`}>
           {ROWS.map((r, i) => <g key={r}><line x1={L} x2={W - R + 16} y1={y(i)} y2={y(i)} className="grid-line" /><text x={L - 12} y={y(i) + 4} textAnchor="end">{i < 5 ? `Giai đoạn ${r}` : r}</text></g>)}
           <text x={L - 12} y={PRED + 4} textAnchor="end">Mô hình dự đoán</text>

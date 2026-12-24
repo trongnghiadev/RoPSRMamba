@@ -29,7 +29,7 @@ function Heat({ t }: { t: Table }) {
   const value = (c: Cell) => (c.hidden ? undefined : c.rop_rate ?? c.patients);
   const max = t.template === "rop_rate_by_ga_bw" ? 1 : Math.max(...t.cells.map((c) => value(c) ?? 0));
   return (
-    <div role="region" aria-label="Bảng nhiệt" tabIndex={0} className="overflow-x-auto rounded-lg border bg-card p-4">
+    <div role="region" aria-label="Bảng nhiệt" tabIndex={0} className="glass overflow-x-auto rounded-lg p-4">
       <table className="w-full border-separate border-spacing-0.5 text-sm [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_thead_tr:last-child_th]:text-right">
         <thead>
           <tr><th rowSpan={2} scope="col">{DIMS[row]}</th><th colSpan={g.cols.length} scope="colgroup">{DIMS[col]}</th></tr>
@@ -62,7 +62,7 @@ function Months({ t }: { t: Table }) {
   const y = (v: number) => H - B - (v / scale[scale.length - 1]) * (H - T - B);
   const band = (W - L - R) / t.cells.length;
   return (
-    <figure className="rounded-lg border bg-card p-4">
+    <figure className="glass rounded-lg p-4">
       <div role="region" aria-label="Biểu đồ theo tháng" tabIndex={0} className="overflow-x-auto"><svg className="plot min-w-[540px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Số bệnh nhân theo tháng, kèm khoảng sai số. Số cụ thể ở bảng bên dưới.">
         {scale.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid-line" : "axis-line"} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{int(v)}</text></g>)}
         {t.cells.map((c, i) => {

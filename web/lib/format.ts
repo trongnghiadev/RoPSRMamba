@@ -4,6 +4,9 @@ export const int = (n: number) => vi({ maximumFractionDigits: 0 }).format(n);
 export const dec = (n: number, digits = 1) => vi({ maximumFractionDigits: digits }).format(n);
 export const pct = (x: number) => `${vi({ maximumFractionDigits: 0 }).format(x * 100)}%`;
 
+/** Tỉ lệ khác 0 không được làm tròn thành 0%, và chưa đủ thì không thành 100%. */
+export const share = (x: number) => (x > 0 && x < 0.01 ? "< 1%" : x > 0.99 && x < 1 ? "> 99%" : pct(x));
+
 // API trả giờ UTC không kèm múi giờ; ngày khám chỉ có nghĩa ở mức ngày nên hiển thị đúng ngày đã ghi
 export function day(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split("-");

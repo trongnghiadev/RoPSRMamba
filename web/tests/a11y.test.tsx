@@ -24,7 +24,7 @@ const visit = (id: string, l: object, images: object[]) => ({ case_id: id, case_
 const one = { image_id: "i1", eye: null, rop_binary: 1, rop_stage: 2, pred: "no_rop", confidence: 0.9, low_confidence: true };
 const API: Record<string, unknown> = {
   "/dev/users": [{ id: "u1", org_id: "o", roles: ["doctor"], permissions: ALL }],
-  "/orgs/o/live": { minutes: [row], total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
+  "/orgs/o/live": { minutes: Array.from({ length: 15 }, (_, i) => ({ ...row, minute: row.minute + 60 * i })), total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
   "/orgs/o/drift": { watched: true, window: 100, consecutive: 2, images: 3, since: 1.7e9, last: 1.7e9, closed: 3, alert: ["resolution"],
     features: { brightness: { edges: [10, 20], counts: [5, 5, 5], threshold: 0.5 }, resolution: { names: ["640x480", "khác"], counts: [9, 0], threshold: 0.2 } },
     windows: [0.1, 5, 6].map((p, i) => ({ from: 1.7e9, to: 1.7e9 + 60, psi: { brightness: i === 1 ? null : 0.1, resolution: p }, alert: i === 2 ? ["resolution"] : [], counts: { brightness: i === 1 ? [0, 0, 0] : [30, 30, 40], resolution: [i ? 0 : 100, i ? 100 : 0] } })) },
