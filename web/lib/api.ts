@@ -39,6 +39,9 @@ async function call(path: string, init: RequestInit = {}) {
   return body;
 }
 
+/** Đường dẫn tạm: S3 trả địa chỉ đầy đủ, API trên máy trả đường dẫn của chính nó. */
+export const fileUrl = (u: string) => (u.startsWith("/") ? BASE + u : u);
+
 export type DevUser = { id: string; org_id: string | null; roles: string[]; permissions: string[] };
 
 export const devUsers = (): Promise<DevUser[]> => call("/dev/users");
@@ -102,6 +105,13 @@ const MESSAGES: Record<string, string> = {
   not_found: "Không tìm thấy trong đơn vị của bạn.",
   live_unavailable: "Không đọc được bộ đếm trực tiếp vì Redis đang lỗi hoặc chưa bật.",
   privacy_budget_exhausted: "Ngân sách ε còn lại không đủ cho bảng này. Ngân sách được cấp lại vào đầu tháng sau (giờ UTC).",
+  no_prediction: "Ảnh này chưa có dự đoán của mô hình đang dùng.",
+  no_active_model: "Chưa có mô hình nào đang dùng.",
+  model_not_servable: "Mô hình đang dùng là bản giả lập nên không tính được Grad-CAM.",
+  queue_unavailable: "Không gửi được yêu cầu vì hàng đợi suy luận chưa bật.",
+  storage_unavailable: "Không lấy được ảnh vì kho tệp chưa bật.",
+  no_vector: "Ảnh này chưa có vector đặc trưng nên không tìm được ảnh tương tự.",
+  search_busy: "Đang có nhiều lượt tìm cùng lúc. Chờ vài giây rồi thử lại.",
   query_in_progress: "Một câu hỏi khác của bạn đang chạy. Chờ xong rồi thử lại.",
   not_enough_orgs: "Chưa đủ 3 đơn vị đồng ý chia sẻ số liệu gộp.",
 };

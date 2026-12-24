@@ -6,6 +6,7 @@ Next.js, xuất ra tệp tĩnh để đặt lên S3 + CloudFront (đề tài §6
 |---|---|---|
 | Phát lại trực tiếp `/live/` | `ORG_STATS_VIEW` | `GET /orgs/{org}/live`, đọc lại mỗi 3 giây, dừng khi thẻ bị ẩn |
 | Dòng thời gian bệnh nhân `/timeline/` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | `GET /orgs/{org}/patients`, `GET /cases/{id}/timeline` |
+| Chi tiết ảnh `/image/?id=`, mở từ dòng thời gian | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
 | Thống kê chung `/shared/` | `CROSS_ORG_AGGREGATE` | `GET /stats/shared`, `POST /stats/shared/{template}` |
 
 ## Chạy trên máy
@@ -20,6 +21,14 @@ npm --prefix web run dev
 Mở http://localhost:3000 và chọn một người dùng mô phỏng. API ở chỗ khác thì đặt `API_URL`. Đặt `NEXT_TELEMETRY_DISABLED=1` nếu không muốn Next.js gửi số liệu sử dụng.
 
 Mỗi bảng ở trang thống kê chung trừ ngân sách ε thật trong MongoDB mà API đang dùng.
+
+**Xem ảnh và Grad-CAM:** API thường không có kho tệp nên trang chi tiết chỉ hiện số liệu. Dừng nó (`docker compose -f docker/compose.yaml stop api`) rồi chạy bản đọc ảnh từ `data/raw`, từ thư mục gốc repo:
+
+```powershell
+$env:DEV_LOGIN="1"; $env:REDIS_URL="redis://localhost:6379"; python -m uvicorn --factory services.ropctl.local_api:build --host 127.0.0.1 --port 8000
+```
+
+Cần các gói trong `requirements.txt` của `services/api`, `services/ingest`, `services/inference`, và mô hình ở `work/lake/models/`. Grad-CAM chỉ tính được khi mô hình đang dùng là mô hình thật và ảnh đã có dự đoán của nó (`POST /predict`); mô hình giả lập trong seed thì trang nói rõ là không có. Đổi sang mô hình thật bằng `POST /admin/models/{id}/activate`, cần hai quản trị hệ thống (`services/api/README.md`). Tắt API lúc đang tính thì yêu cầu đó mất; 10 phút sau mới gửi lại được cho cùng ảnh.
 
 **Xem phát lại trực tiếp:** `ropctl replay` ghi vào database và Redis riêng, nên API phải đọc đúng chỗ đó. Dừng API đang chạy ở cổng 8000 trước (`docker compose -f docker/compose.yaml stop api`), rồi mở ba cửa sổ từ thư mục gốc repo:
 
@@ -42,6 +51,6 @@ npm --prefix web run dev
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
 - Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi. Phần này chưa có trong `infra/`.
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
-- Chưa có: ảnh đáy mắt trong dòng thời gian (API chưa trả ảnh gốc), trang tải ảnh lên, Grad-CAM, truy vết, tìm ca tương tự.
+- Chưa có: trang tải ảnh lên, tải ảnh gốc về máy, ảnh thu nhỏ ngay trong dòng thời gian.
 
 Kiểm tra: `npm --prefix web test` và `npm --prefix web run build` (có kiểm kiểu).

@@ -136,7 +136,7 @@ jobs:
         run: |
           npm test
           npm run build
-          test -f out/live/index.html && test -f out/shared/index.html && test -f out/timeline/index.html
+          test -f out/image/index.html && test -f out/live/index.html && test -f out/shared/index.html && test -f out/timeline/index.html
 
   inference-container:
     runs-on: ubuntu-latest

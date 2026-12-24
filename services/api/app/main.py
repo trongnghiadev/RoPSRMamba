@@ -4,7 +4,7 @@
 
 Biến môi trường: MONGO_URI, MONGO_DB (mặc định rop_ops), REDIS_URL (bỏ trống = không cache),
 RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET, QUEUE_URL (bỏ trống = không nhận yêu cầu suy luận),
-BUCKET (bỏ trống = không trả đường dẫn Grad-CAM), VECTOR_SEARCH (`atlas` = dùng index Atlas; mặc định `exact`, tính chính xác bằng numpy),
+BUCKET (bỏ trống = không trả đường dẫn ảnh và Grad-CAM), VECTOR_SEARCH (`atlas` = dùng index Atlas; mặc định `exact`, tính chính xác bằng numpy),
 DEV_LOGIN (`1` = mở đăng nhập giả lập cho người dùng mô phỏng; chỉ dùng trên máy).
 """
 import json
@@ -33,6 +33,7 @@ BIT = {p["name"]: 1 << p["bit"] for p in REG["permissions"]}
 ORG_GRANTABLE = int(REG["org_grantable"], 16)
 PERM_TTL, JOB_TTL_RUNNING, JOB_TTL_DONE, PRED_TTL, CASES_TTL, MODEL_TTL, DASH_TTL = 900, 10, 3600, 3600, 300, 300, 300
 URL_TTL = 300
+PREVIEW_PV = "pv-0.1"          # bản xem là ảnh silver, cùng khung với Grad-CAM; phải bằng PREPROCESS_VERSION của J5
 EXACT_SLOTS, EXACT_WAIT = 2, 1.0          # tìm chính xác đọc mọi vector của đơn vị: tối đa 2 lượt cùng lúc, chờ tối đa 1 giây
 
 
@@ -244,6 +245,23 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             raise HTTPException(503, "storage_unavailable")
         return {"url": storage.url(pred["gradcam_key"], URL_TTL), "expires_in": URL_TTL, "model_version": mv, **pred["gradcam"]}
 
+    def temporary(key):
+        return storage.url(key, URL_TTL) if storage is not None and key else None
+
+    @app.get("/images/{image_id}")
+    def get_image(image_id: str, u: User = Depends(current_user)):
+        """Thông tin và đường dẫn tạm tới bản xem 512 px. Ảnh gốc cần `IMAGE_DOWNLOAD_ORIGINAL` nên không trả ở đây. `label` là nhãn của bộ dữ liệu."""
+        guard(u, "image", "IMAGE_VIEW", "RESULT_VIEW")
+        d = db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": "ingested"},
+                               {"source": 1, "device": 1, "eye": 1, "width": 1, "height": 1, "case_id": 1, "labels.unified": 1, "qc.flags": 1})
+        if d is None:
+            raise HTTPException(404, "not_found")
+        label = (d.get("labels") or {}).get("unified") or {}
+        return {"image_id": image_id, **{k: d.get(k) for k in ("source", "device", "eye", "width", "height", "case_id")},
+                "label": {k: label.get(k) for k in ("rop_binary", "rop_stage", "aggressive_rop", "plus_status", "treated")},
+                "qc_flags": (d.get("qc") or {}).get("flags") or [],
+                "preview": temporary(f"objects/silver/pv={PREVIEW_PV}/{image_id}.png"), "expires_in": URL_TTL}
+
     @app.get("/images/{image_id}/prediction")
     def get_prediction(image_id: str, u: User = Depends(current_user)):
         guard(u, "prediction", "RESULT_VIEW")
@@ -294,6 +312,8 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
                 found = similar.search(db, img, k, include_same_patient, atlas=False)
             finally:
                 exact_slots.release()
+        for x in found:
+            x["thumb"] = temporary(f"objects/thumbs/{x['image_id']}.webp")
         return {"image_id": image_id, "backbone_version": q["backbone_version"], "simulated": q.get("simulated", True), "results": found}
 
     @app.get("/cases/{case_id}/timeline")

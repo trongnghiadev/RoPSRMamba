@@ -3,16 +3,17 @@ import { useEffect, useState } from "react";
 import { Gate, Problem } from "@/components/Gate";
 import { PatientTimeline } from "@/components/PatientTimeline";
 import { request } from "@/lib/api";
+import { allowed, IMAGE_PAGE } from "@/lib/pages";
 import { dec } from "@/lib/format";
 import type { Timeline } from "@/lib/timeline";
 
 type Patient = { case_id: string; visits: number; ga_weeks: number | null };
 
 export default function Page() {
-  return <Gate href="/timeline/">{(me) => <Browse key={me.id} org={me.org_id!} />}</Gate>;
+  return <Gate href="/timeline/">{(me) => <Browse key={me.id} org={me.org_id!} canOpen={allowed(IMAGE_PAGE.needs, me.permissions)} />}</Gate>;
 }
 
-function Browse({ org }: { org: string }) {
+function Browse({ org, canOpen }: { org: string; canOpen: boolean }) {
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [data, setData] = useState<Timeline | null>(null);
@@ -53,7 +54,7 @@ function Browse({ org }: { org: string }) {
       {patients?.length === 0 && !picked && <p>Đơn vị này không có bệnh nhân nào khám từ hai lượt trở lên, hoặc bộ dữ liệu không có mã bệnh nhân.</p>}
       {error ? <Problem error={error} /> : null}
       {!error && (!patients || (picked && !data)) && <p className="muted">Đang tải…</p>}
-      {data && <PatientTimeline key={data.visits[0]?.case_id} t={data} />}
+      {data && <PatientTimeline key={data.visits[0]?.case_id} t={data} canOpen={canOpen} />}
     </>
   );
 }

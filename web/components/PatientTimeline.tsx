@@ -1,6 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { day, dec, pct } from "@/lib/format";
+import { imageLabel } from "@/lib/image";
 import { EVENTS, labelText, positions, rowOf, ROWS, type Timeline, type Visit } from "@/lib/timeline";
 
 const W = 860, L = 190, R = 40, T = 44, STEP = 30, PRED = T + ROWS.length * STEP + 22, H = PRED + 64;
@@ -8,7 +10,7 @@ const W = 860, L = 190, R = 40, T = 44, STEP = 30, PRED = T + ROWS.length * STEP
 const mark = (t: Timeline, v: Visit, i: number) => (t.axis === "pma" ? `${dec(v.pma_weeks!)} tuần` : t.axis === "exam_date" ? day(v.exam_date) : `Lượt ${i + 1}`);
 const prediction = (v: Visit) => v.prediction ? `${v.prediction.rop ? "Có ROP" : "Không ROP"} (${v.prediction.images_rop}/${v.prediction.images} ảnh)${v.prediction.simulated ? ", giả lập" : ""}` : "Chưa có dự đoán";
 
-export function PatientTimeline({ t }: { t: Timeline }) {
+export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?: boolean }) {
   const [on, setOn] = useState(0);
   const xs = positions(t).map((p) => L + 16 + p * (W - L - R - 16));
   const y = (row: number) => T + (row + 0.5) * STEP;
@@ -69,8 +71,8 @@ export function PatientTimeline({ t }: { t: Timeline }) {
           <div className="scroll"><table>
             <thead><tr><th>Ảnh</th><th>Mắt</th><th>Nhãn</th><th>Dự đoán</th><th>Điểm mô hình (chưa hiệu chỉnh)</th></tr></thead>
             <tbody>{v.images.map((m) => (
-              <tr key={m.image_id}><td className="id">{m.image_id}</td><td>{m.eye === "OD" ? "phải" : m.eye === "OS" ? "trái" : "không ghi"}</td>
-                <td>{m.rop_binary === null ? "Chưa rõ" : !m.rop_binary ? "Không ROP" : m.rop_stage ? `Giai đoạn ${m.rop_stage}` : "Có ROP"}</td>
+              <tr key={m.image_id}><td className="id">{canOpen ? <Link href={`/image/?id=${m.image_id}`} aria-label={`Mở ảnh ${m.image_id.slice(0, 12)}`}>{m.image_id.slice(0, 12)}</Link> : m.image_id.slice(0, 12)}</td><td>{m.eye === "OD" ? "phải" : m.eye === "OS" ? "trái" : "không ghi"}</td>
+                <td>{imageLabel(m)}</td>
                 <td>{m.pred === null ? "—" : m.pred === "rop" ? "Có ROP" : "Không ROP"}</td>
                 <td>{m.confidence === null ? "—" : `${pct(m.confidence)}${m.low_confidence ? ", ảnh có cờ chất lượng hoặc drift" : ""}`}</td></tr>
             ))}</tbody>

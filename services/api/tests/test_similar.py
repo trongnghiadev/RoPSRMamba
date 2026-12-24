@@ -50,7 +50,7 @@ def test_order_and_fields(db):
     b = r.json()
     assert b["backbone_version"] == "bb" and b["simulated"] is False
     assert b["results"][0] == {"image_id": "a", "score": round(float(np.cos(np.radians(10))), 4), "source": "s", "device": "RetCam", "case_id": "case_a",
-                               "label": {"rop_binary": 1, "rop_stage": 2}, "same_patient": False, "duplicate": False}
+                               "label": {"rop_binary": 1, "rop_stage": 2}, "same_patient": False, "duplicate": False, "thumb": None}
     assert [x["duplicate"] for x in b["results"]] == [False, True, False, False] and b["results"][3]["same_patient"] is None
     assert "s:p" not in r.text and ".jpg" not in r.text
 

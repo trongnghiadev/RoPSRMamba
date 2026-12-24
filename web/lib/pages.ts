@@ -4,4 +4,7 @@ export const PAGES = [
   { href: "/shared/", name: "Thống kê chung", about: "Bảng gộp nhiều đơn vị, có thêm nhiễu để không lộ từng bệnh nhân.", needs: ["CROSS_ORG_AGGREGATE"], who: "người được cấp quyền thống kê liên đơn vị" },
 ] as const;
 
+/** Mở từ một ảnh cụ thể nên không có trong menu. */
+export const IMAGE_PAGE = { href: "/image/", name: "Chi tiết ảnh", needs: ["IMAGE_VIEW", "RESULT_VIEW"], who: "người được xem ảnh và kết quả của đơn vị" } as const;
+
 export const allowed = (needs: readonly string[], permissions: string[]) => needs.every((n) => permissions.includes(n));
