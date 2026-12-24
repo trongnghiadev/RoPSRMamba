@@ -488,11 +488,59 @@ Giới hạn:
 - Mô phỏng trên số đo có sẵn, chưa qua S3, Lambda, Redis; chưa dùng độ tin cậy của mô hình. So với KS, MMD và kiểm theo ngày ở mục dưới.
 - Lượt khám lấy có hoàn lại từ 21–393 bệnh nhân. Khoảng theo seed chỉ gồm sai số của hiệu chỉnh và phát lại, không gồm việc bệnh viện có
   bệnh nhân khác, nên báo nhầm thực tế có thể cao hơn. Độ trễ dùng ngưỡng của một seed, đo cho một nguồn.
-- **Thứ tự lượt khám là ngẫu nhiên, nên số của ROP-VL không áp dụng cho luồng theo thời gian.** Cỡ ảnh của ROP-VL đổi theo ngày khám. Chạy
-  một lần 2.018 ảnh (gồm cả train) đúng thứ tự ngày khám, cửa sổ 100, mốc riêng: 15 trên 20 cửa sổ bị báo; xáo thứ tự ca 50 lần thì 0 trên
-  1.000. Ngày khám của Ostrava là giả lập nên chưa kiểm được điều tương tự ở đó.
+- **Thứ tự lượt khám là ngẫu nhiên, nên số của ROP-VL không áp dụng cho luồng theo thời gian**; xem mục "ROP-VL theo đúng ngày khám". Ngày
+  khám của Ostrava là giả lập nên chưa kiểm được điều tương tự ở đó.
 - Forus Neo chỉ có 160 ảnh, lấy lại nhiều lần, và khác cả bệnh viện chứ không chỉ khác máy. Tối và mờ là làm hỏng nhân tạo trên chính
   ảnh val, test.
+
+### ROP-VL theo đúng ngày khám
+
+`e14_by_date.py`. ROP-VL có ngày khám thật (2005–2023) và đổi cách cắt ảnh trong năm 2014: trước đó ảnh rộng khoảng 620 px, từ 2015 hầu hết
+trên 1.000 px, mỗi cỡ còn dao động vài phần trăm. Với mỗi thời điểm T, mốc và ngưỡng chỉ dùng ảnh train trước T; luồng là mọi ảnh từ T trở đi,
+đúng thứ tự, trừ bệnh nhân có trong mốc. Cửa sổ 100 ảnh.
+
+```powershell
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e14_by_date prepare   # sau e14_online_drift prepare; cần MongoDB
+docker compose -f docker/compose.yaml exec -e OPENBLAS_NUM_THREADS=1 spark python3 -m experiments.e14_by_date run
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e14_online_drift export   # ghi work/e14/baseline.json
+```
+
+Tỉ lệ cửa sổ bị báo khi không đặt sự cố, trên các cửa sổ có thể báo (từ cửa sổ thứ hai), trung bình 10 cách đặt điểm đầu:
+
+| Mốc | 7/2020 | 1/2021 | 7/2021 | 1/2022 | 7/2022 |
+|---|---|---|---|---|---|
+| Mọi năm, có cỡ ảnh (mốc cũ) | 1,00 | 1,00 | 1,00 | 1,00 | 1,00 |
+| Mọi năm, chỉ độ sáng và độ nét | 1,00 | 0,79 | 0,79 | 0,69 | 0,39 |
+| Từ 2015, có cỡ ảnh | 0,27 | 0,71 | 0,77 | 0,94 | 0,98 |
+| Từ 2015, chỉ độ sáng và độ nét | 0,00 | 0,00 | 0,00 | 0,00 | 0,00 |
+| **300 ảnh cuối từ 2015, chỉ độ sáng và độ nét** | như trên | như trên | như trên | 0,00 | 0,00 |
+
+Ba cột đầu có dưới 300 ảnh train từ 2015 (194, 250, 290), nên hai hàng cuối là một mốc.
+
+- **Phải bỏ cả ảnh cũ lẫn cỡ ảnh.** Bỏ một thứ thì vẫn báo nhầm nhiều, vì cách cắt ảnh còn đổi tiếp (năm 2022 có một đợt ảnh rộng 1.700 px).
+- **Mốc đem dùng là 300 ảnh train cuối** (21/9/2022–30/10/2023). Không còn ảnh nào sau nó, nên chỉ thử được trên ảnh ngoài train từ 2015, phần
+  lớn cũ hơn mốc: báo 6 % cửa sổ. Lấy hết 860 ảnh từ 2015 thì ngưỡng chặt hơn (0,29) và báo 17 %. Chênh lệch này đến từ một đợt ảnh cuối 2019
+  đến đầu 2020 trên một luồng 5 cửa sổ, nên giữ 300 ảnh là lựa chọn thận trọng, chưa phải kết quả đã chứng minh.
+
+Số ảnh từ lúc sự cố đến lúc báo, 1.000 lần mỗi ô, lượt khám lấy ngẫu nhiên có hoàn lại (không theo ngày), theo sau là 1.000 ảnh. "Năm thời điểm"
+là khoảng của năm mốc ở bảng trên:
+
+| Sự cố | Năm thời điểm: trung vị | Mốc đem dùng: trung vị / p95 | Phát hiện |
+|---|---|---|---|
+| Đổi sang Phoenix ICON | 167–179 | 180 / 225 | 100 % |
+| Đổi sang RetCam Envision | 164–176 | 172 / 220 | 100 % |
+| Đổi sang Forus Neo | 165–180 | 176 / 222 | 100 % |
+| Đổi sang RetCam 3 của FARFUM | 202–216 | 183 / 233 | 100 % |
+| Đổi sang RetCam 3 của Ostrava | 192–227 | 272 / 643 | 100 %; mốc đem dùng 98,9 % |
+| Tối 50 % | 165–179 | 169 / 216 | 100 % |
+| Tối 20 % | 218–233 | 184 / 235 | 100 % |
+| Mờ, sigma 2 | 165–177 | 179 / 220 | 100 % |
+| Mờ, sigma 0,5 | 173–195 | 187 / 235 | 100 % |
+
+Giới hạn:
+- Luồng sau T chỉ dài 510–987 ảnh, tức 5–9 cửa sổ không chồng nhau, và năm luồng chồng lên nhau. 0,00 ở đây chưa chứng minh tỉ lệ thật dưới 5 %.
+- Cách lấy mốc được chọn sau khi xem kết quả trên chính các luồng này, chưa có dữ liệu mới để kiểm lại.
+- Không theo dõi cỡ ảnh thì bỏ lỡ thay đổi chỉ nằm ở cỡ ảnh. Ảnh cũ hơn mốc nhiều có thể bị báo, nhất là ảnh trước 2015.
 
 ### So PSI với KS, MMD và kiểm theo ngày
 

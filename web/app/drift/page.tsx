@@ -5,7 +5,7 @@ import { Loading, Metric, Notice, PageHead } from "@/components/Common";
 import { DriftFeature } from "@/components/DriftFeature";
 import { Gate, Problem } from "@/components/Gate";
 import { NativeSelect } from "@/components/ui/native-select";
-import { type DriftData, moment, status } from "@/lib/drift";
+import { type DriftData, FEATURES, moment, nameOf, status } from "@/lib/drift";
 import { clock, date, int } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
 
@@ -21,9 +21,10 @@ function Drift({ org }: { org: string }) {
   const picked = chosen !== null && chosen >= first && chosen < first + count ? chosen - first : count - 1;
   if (d && chosen !== null && (chosen < first || chosen >= first + count)) setChosen(null);
   const now = d && status(d);
+  const unwatched = d ? Object.keys(FEATURES).filter((f) => !(f in d.features)).map((f) => nameOf(f).toLowerCase()) : [];
   return (
     <>
-      <PageHead title="Drift ảnh đầu vào" about="So ảnh mới của đơn vị với ảnh huấn luyện của chính đơn vị đó. Ảnh khác đi thì dự đoán có thể kém tin cậy hơn, nhưng trang này không đo dự đoán sai bao nhiêu, và thay đổi nhỏ có thể không bị báo." />
+      <PageHead title="Drift ảnh đầu vào" about="So ảnh mới của đơn vị với mốc lấy từ ảnh huấn luyện của chính đơn vị đó. Ảnh khác đi thì dự đoán có thể kém tin cậy hơn, nhưng trang này không đo dự đoán sai bao nhiêu, và thay đổi nhỏ có thể không bị báo." />
       {error ? <div className="mb-6"><Problem error={error} />{data && <p className="mt-2">Số bên dưới là lần đọc được gần nhất.</p>}</div> : null}
       {!data && !error && <Loading className="h-96" />}
       {data && !data.watched && <Notice>Chưa có số liệu so sánh: đơn vị chưa có mốc, hoặc chưa có ảnh mới nào được so. Ảnh lệch có thể không được báo.</Notice>}
@@ -36,6 +37,7 @@ function Drift({ org }: { org: string }) {
             <Metric name="Ảnh gần nhất được so">{clock(d.last)} <small>{date(d.last)}</small></Metric>
           </dl>
           <p className="note">Cứ {int(d.window)} ảnh là một cửa sổ. PSI đo hai phân bố lệch nhau bao nhiêu, 0 là giống hệt. Ngưỡng đặt riêng cho từng đơn vị; một đặc trưng vượt ngưỡng ở {d.consecutive} cửa sổ liền nhau thì báo.{at && !error ? ` Cập nhật lúc ${clock(at)}, đọc lại mỗi 10 giây.` : ""}</p>
+          {unwatched.length > 0 && <p className="note">Không theo dõi {unwatched.join(", ")} ở đơn vị này: nếu chỉ thay đổi về mặt đó thì không được báo.</p>}
           {count > 0 && (
             <>
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2">

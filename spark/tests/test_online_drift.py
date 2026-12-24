@@ -86,3 +86,92 @@ def test_experiment_counts_like_the_detector():
         assert hit.tolist() == [bool(x["alert"]) for x in out]
         seen += hit.sum()
     assert 0 < seen < 200
+
+
+# ---------- mốc theo ngày khám (experiments/e14_by_date.py): mốc không được nhìn thấy ảnh của luồng. Số liệu bịa.
+
+@pytest.fixture
+def by_date():
+    pytest.importorskip("pandas")
+    pytest.importorskip("cv2")
+    from experiments import e14_by_date, e14_online_drift
+    e14_by_date.e14 = e14_online_drift
+    return e14_by_date
+
+
+def dated_images(n=900, seed=0):
+    pd = pytest.importorskip("pandas")
+    """Mỗi ngày một lượt khám ba ảnh từ 2014-07-01; bệnh nhân thứ k quay lại sau 100 lượt. Dòng bị xáo để không dựa vào thứ tự sẵn có."""
+    r, visit = np.random.default_rng(seed), np.arange(n) // 3
+    day = pd.Timestamp("2014-07-01") + pd.to_timedelta(visit * 5, unit="D")
+    d = pd.DataFrame({"image_id": np.arange(n), "case_id": [f"c{v:04d}" for v in visit], "patient_key": visit % 100 + 1000 * (visit // 200),
+                      "source_path": [f"{i:04d}.jpg" for i in range(n)], "exam_date": day.strftime("%Y-%m-%d"),
+                      "brightness": r.normal(100, 10, n), "blur_lapvar": r.gamma(2, 30, n), "resolution": "a"})
+    d["split"] = np.where(d.patient_key % 4 == 0, "val", np.where(d.patient_key % 4 == 1, None, "train"))
+    return d.sample(frac=1, random_state=seed)
+
+
+def test_reference_only_uses_the_past(by_date):
+    d = dated_images()
+    cut = d.exam_date.sort_values().iloc[450]                                                        # đúng một ngày có lượt khám
+    ref, live = by_date.before_after(d, cut, by_date.ROP_VL_SINCE)
+    assert set(ref.split) == {"train"} and ref.exam_date.min() >= by_date.ROP_VL_SINCE and ref.exam_date.max() < cut <= live.exam_date.min()
+    assert not set(ref.patient_key) & set(live.patient_key) and len(live) > 100
+    assert live.image_id.is_monotonic_increasing and {"train", "val"} <= set(live.split.dropna())       # luồng đúng thứ tự, gồm mọi tập
+    last = by_date.before_after(d, cut, by_date.ROP_VL_SINCE, 30)[0]
+    assert len(last) == 30 and set(last.image_id) == set(ref.image_id.nlargest(30))
+
+
+def test_exported_reference_is_checked_on_images_outside_train(by_date):
+    ref, live = by_date.before_after(dated_images(), by_date.EXPORTED, by_date.ROP_VL_SINCE, 50)
+    assert len(ref) == 50 and set(ref.split) == {"train"} and "train" not in set(live.split) and live.split.isna().any()
+    assert live.exam_date.min() >= by_date.ROP_VL_SINCE and not set(ref.patient_key) & set(live.patient_key)
+
+
+def test_calibration_only_uses_the_watched_features(by_date):
+    e14, d = by_date.e14, dated_images(1500)
+    args = dict(w=100, n=300, reps=20, splits=10)
+    runs = {f: e14.calibrate(np.random.default_rng(0), d, **args, features=f) for f in (e14.NUMERIC, e14.FEATURES)}
+    assert [set(t) for t in runs.values()] == [set(e14.NUMERIC), set(e14.FEATURES)]
+    noisy = d.assign(resolution=np.where(d.image_id % 3 == 0, d.image_id.astype(str), "a"))           # cỡ ảnh nhiễu không đổi ngưỡng hai đặc trưng kia
+    assert e14.calibrate(np.random.default_rng(0), noisy, **args, features=e14.NUMERIC) == runs[e14.NUMERIC]
+
+
+def test_false_alarm_target_covers_all_watched_features(by_date, monkeypatch):
+    e14, d = by_date.e14, dated_images(1500)
+    monkeypatch.setattr(e14, "FLOOR", 0)
+    args = dict(w=100, n=400, reps=400, splits=20)
+    both = e14.calibrate(np.random.default_rng(0), d, **args, features=e14.NUMERIC)
+    for f in e14.NUMERIC:                                                    # 5 % cho cả bộ nên mỗi ngưỡng phải cao hơn khi theo dõi riêng nó
+        assert both[f] > e14.calibrate(np.random.default_rng(0), d, **args, features=(f,))[f]
+
+
+def test_thresholds_are_calibrated_on_the_reference_only(by_date, monkeypatch):
+    d, seen = dated_images(), []
+    monkeypatch.setattr(by_date, "load", lambda: (d, None, None))
+    monkeypatch.setattr(by_date, "with_dates", lambda x: x)
+    monkeypatch.setattr(by_date, "calibrate", lambda rng, train, *a, **k: seen.append(train) or dict.fromkeys(k["features"], 0.0))
+    cut = "2016-06-01"
+    row, _ = by_date.cell((cut, "từ 2015, hai đặc trưng", 1))
+    assert set(seen[0].image_id) == set(by_date.before_after(d, cut, by_date.ROP_VL_SINCE)[0].image_id) and seen[0].exam_date.max() < cut
+    assert row["cửa sổ bị báo"] == 1.0                                       # ngưỡng 0: mọi cửa sổ có thể báo đều báo
+
+
+def test_export_uses_the_latest_training_images(by_date, tmp_path, monkeypatch):
+    import pandas as pd
+    e14, d = by_date.e14, dated_images()
+    qc = pd.concat([d.drop(columns=["exam_date", "source_path"]).assign(source="rop_vl", device=None),
+                    d.drop(columns=["exam_date", "source_path"]).assign(image_id=lambda x: x.image_id + 10_000, source="ostrava", device="Clarity RetCam 3")])
+    qc.assign(width=640, height=480).drop(columns="resolution").to_parquet(tmp_path / "qc.parquet")
+    monkeypatch.setattr(e14, "OUT", str(tmp_path))
+    with pytest.raises(SystemExit, match="e14_by_date prepare"):
+        e14.export()
+    d[["image_id", "exam_date", "source_path"]].to_parquet(tmp_path / "rop_vl_dates.parquet")
+    e14.export()
+    orgs = json.loads((tmp_path / "baseline.json").read_text(encoding="utf-8"))["orgs"]
+    vl, last = orgs["org_rop_vl"], d[(d.split == "train") & (d.exam_date >= "2015-01-01")].nlargest(300, "image_id")
+    assert set(orgs["org_ostrava"]["thresholds"]) == set(e14.FEATURES) and set(vl["thresholds"]) == set(e14.NUMERIC)
+    assert vl["reference"] == {f: x for f, x in build_reference(last).items() if f in e14.NUMERIC}
+    det = Detector(vl["reference"], vl["thresholds"])
+    out = [det.add({"brightness": 200.0, "blur_lapvar": 60.0, "resolution": f"{i}x{i}"}) for i in range(200)]
+    assert "brightness" in out[-1]["alert"] and "resolution" not in out[-1]["psi"]

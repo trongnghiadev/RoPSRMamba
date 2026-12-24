@@ -272,3 +272,16 @@ test("đọc định kỳ: lỗi thì giữ số cũ rồi tự hết lỗi, th�
   await go(60_000);
   expect(f).toHaveBeenCalledTimes(n);
 });
+
+test("drift: nói rõ đặc trưng nào không được theo dõi, và không nói gì khi theo dõi đủ", async () => {
+  const watching = (names: string[]) => () => {
+    const all = <T,>(x: T) => Object.fromEntries(names.map((f) => [f, x]));
+    return reply(drifted({ features: all(feature), windows: [{ ...win(0.1), psi: all(0.1), counts: all([40, 30, 30]) }], closed: 1 }));
+  };
+  open(<DriftPage />, { "/orgs/o/drift": watching(["brightness", "blur_lapvar"]) });
+  expect(await screen.findByText(/^Không theo dõi cỡ ảnh ở đơn vị này/)).toBeTruthy();
+  cleanup();
+  open(<DriftPage />, { "/orgs/o/drift": watching(["brightness", "blur_lapvar", "resolution"]) });
+  await screen.findByRole("combobox");
+  expect(screen.queryByText(/^Không theo dõi/)).toBeNull();
+});

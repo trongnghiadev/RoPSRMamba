@@ -40,6 +40,8 @@ def test_order_and_idle_days():
 def test_filters():
     assert [i.path for i in schedule(CASES, IMAGES, ["org_x"], 1, device={"org_x": "B"})] == ["c.jpg"]
     assert len(schedule(CASES, IMAGES, ["org_x", "org_y"], 1, limit=1)) == 2
+    late = schedule(CASES, IMAGES, ["org_x", "org_y"], 1, since={"org_x": "2024-05-01"})      # đúng ngày thì giữ, đơn vị khác không đổi
+    assert {i.path for i in late} == {"c.jpg", "d.jpg"} and all(i.at < DAY for i in late)
     many = [image(str(k), "c1", "org_x") for k in range(2000)]
     assert 340 < sum(i.infer for i in schedule(CASES, many, ["org_x"], 1, sample=0.2)) < 460
     assert all(i.infer for i in schedule(CASES, many, ["org_x"], 1))
@@ -116,3 +118,11 @@ def test_queue_survives_a_crashing_handler():
     q.send(["a"])
     assert q.wait_idle(5) and len(q.dead) == 1
     q.close()
+
+
+@pytest.mark.parametrize("since, say", [("rop_vl=2015-13-01", "YYYY-MM-DD"), ("khac=2015-01-01", "YYYY-MM-DD"), ("ostrava=2015-01-01", "không nằm trong --orgs")])
+def test_bad_since_is_refused(since, say, capsys):
+    from services.ropctl.__main__ import main
+    with pytest.raises(SystemExit):
+        main(["replay", "--orgs", "rop_vl", "--since", since, "--dry-run"])
+    assert say in capsys.readouterr().err
