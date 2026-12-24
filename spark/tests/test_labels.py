@@ -13,7 +13,7 @@ M = load()
 
 def test_unmapped_gives_all_null():
     u, ok = unify(M, "ostrava", "DG13", "PF2")
-    assert not ok and all(u[f] is None for f in M["fields"]) and u["mapping_version"] == "lm-0.1"
+    assert not ok and all(u[f] is None for f in M["fields"]) and u["mapping_version"] == "lm-0.2"
 
 
 def test_plus_from_and_null_not_guessed():
@@ -23,6 +23,12 @@ def test_plus_from_and_null_not_guessed():
     assert u["plus_status"] == "plus" and u["rop_binary"] is None      # FARFUM không có nhãn ROP có/không
     u, _ = unify(M, "shenzhen", "laser scars")
     assert u["treated"] is True and u["rop_binary"] is None
+
+
+def test_status_post_rop_is_mapped_but_treatment_unknown():
+    u, ok = unify(M, "ostrava", "DG9", "PF2")
+    assert ok and u.pop("mapping_version") == "lm-0.2"
+    assert {k: v for k, v in u.items() if v is not None} == {"plus_status": "plus"}
 
 
 def test_unknown_field_rejected(tmp_path):
@@ -110,7 +116,7 @@ def test_label_map_table_written_once(spark):
     from spark.jobs.j2_labels import full_table, save_map
     rows = full_table(spark, M).collect()
     n = sum(len(s["labels"]) * len(s.get("plus_from", [None])) for s in M["sources"].values())
-    assert len(rows) == n and {r.mapping_version for r in rows} == {"lm-0.1"}
+    assert len(rows) == n and {r.mapping_version for r in rows} == {"lm-0.2"}
     spark.sql("CREATE NAMESPACE IF NOT EXISTS local.test_j2")
     spark.sql("DROP TABLE IF EXISTS local.test_j2.label_map")
     assert save_map(spark, M, "local.test_j2.label_map")

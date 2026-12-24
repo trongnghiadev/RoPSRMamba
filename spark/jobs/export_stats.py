@@ -8,8 +8,8 @@
   J3 (`local.silver.image_qc`, đo trên ảnh thật sự được nạp) khi bảng có sẵn; không có thì dùng `qc` trong
   MongoDB (số đo lúc khảo sát; Ostrava đo trên bản có chữ in đè). Cột `qc_source` ghi nguồn đã dùng.
 - visits: một dòng/lượt khám Ostrava cho A8 (tuổi thai, PMA, nhãn gộp từ ảnh còn dùng được). Chỉ Ostrava, vì PMA của các nguồn
-  khác là giả lập. `rop` null khi không ảnh nào có nhãn ROP; `treated` ở
-  Ostrava là nhãn st.p. ROP: từng có ROP, nguồn không ghi đã điều trị hay tự thoái triển.
+  khác là giả lập. `rop` null khi không ảnh nào có nhãn ROP; `past_rop` lấy từ
+  nhãn gốc DG9 "st.p. ROP": từng có ROP, nguồn không ghi đã điều trị hay tự thoái triển nên không có trong nhãn thống nhất.
 - label_shift: số ảnh theo nguồn × nhãn trước và sau sửa dữ liệu (từ local.silver.images_repaired).
 - pairs: 22 cặp trùng Shenzhen ↔ ROP-VL với nhãn hai bên đưa về cùng thang (giai đoạn).
 Cần chạy trước: spark/jobs/bronze_local.py và spark/repair/run.py; nên chạy J1 và J3 để có số đo QC mới.
@@ -71,7 +71,7 @@ def main():
     pts.toPandas().to_parquet(f"{OUT}/patients.parquet", index=False)
 
     lab = (img.where("status = 'ingested'").groupBy(F.col("case_id").alias("_id"))
-           .agg(F.max("labels.unified.rop_binary").alias("rop"), F.max("labels.unified.treated").alias("treated")))
+           .agg(F.max("labels.unified.rop_binary").alias("rop"), F.max(F.get_json_object("labels.raw", "$.DG") == "9").alias("past_rop")))
     visits = (cases.where("source = 'ostrava'").select("_id", "patient_key", "ga_weeks", "pma_weeks", "exam_date", "case_code")
               .join(lab, "_id", "left").drop("_id"))
     visits.toPandas().to_parquet(f"{OUT}/visits.parquet", index=False)

@@ -175,7 +175,7 @@ Cỡ mẫu chỉ 22 cặp, khoảng tin cậy rộng; kết quả dùng để mi
 Chỉ mô tả, không kiểm định: số bệnh nhân có ROP quá ít. Chỉ dùng Ostrava vì PMA của các nguồn khác là giả lập. Biến cố là **dấu hiệu ROP đầu tiên**: lượt khám đầu tiên có ảnh nhãn ROP hoặc nhãn *st.p. ROP* (đã từng có ROP; nguồn không ghi rõ đã điều trị hay tự thoái triển).
 
 ```{r a8-data}
-sign <- visits |> mutate(positive = coalesce(rop == 1, FALSE) | coalesce(treated, FALSE), negative = !positive & coalesce(rop == 0, FALSE)) |>
+sign <- visits |> mutate(positive = coalesce(rop == 1, FALSE) | coalesce(past_rop, FALSE), negative = !positive & coalesce(rop == 0, FALSE)) |>
   filter(positive | negative) |> arrange(patient_key, pma_weeks, exam_date, case_code)
 a8 <- sign |> group_by(patient_key) |>
   summarise(ga = first(ga_weeks), first_exam = first(pma_weeks), last_exam = last(pma_weeks), event = any(positive),

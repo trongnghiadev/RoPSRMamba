@@ -18,7 +18,7 @@ OUT = os.path.join(ROOT, "seed", "rop_ops"); os.makedirs(OUT, exist_ok=True)
 NOW = datetime(2026, 12, 21, tzinfo=timezone.utc)
 RNG = np.random.default_rng(20261221)
 BUCKET = "s3://rop-lake-demo"
-MAPPING_VERSION = "lm-0.1"
+MAPPING_VERSION = "lm-0.2"   # same mapping as spark/labels/label_map.yaml
 MODEL_ACTIVE, MODEL_OLD = "rop-ensemble:0.1.0-sim", "rop-ensemble:0.0.9-sim"
 DATA_VERSION = "dv-2026.12.21-sim"
 
@@ -86,7 +86,8 @@ for r in om.itertuples():
     if dg in (0, 1): u = unified(0, 0 if dg == 1 else None, False, "plus" if pf == 2 else "normal", False, "none")
     elif dg in (2, 3, 4, 5, 6, 7): u = unified(1, {2: 1, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5}[dg], False, "plus" if pf == 2 else "normal", False, None)
     elif dg == 8: u = unified(1, None, True, "plus" if pf == 2 else "normal", False, None)
-    elif dg == 9: u = unified(None, None, None, "plus" if pf == 2 else "normal", True, None)
+    # "Status post ROP": the source does not say whether the eye was treated or ROP regressed on its own
+    elif dg == 9: u = unified(None, None, None, "plus" if pf == 2 else "normal", None, None)
     elif dg in (10, 11, 12): u = unified(0, None, False, "plus" if pf == 2 else "normal", False, DG[dg])
     else: u = unified()
     recs.append(dict(source="ostrava", source_path=f"images_stack_without_captions/{r.file}", sha256=hashlib.sha256(b).hexdigest(),
@@ -403,7 +404,8 @@ for cid, ims in sorted(img_by_case.items()):
     if failed: continue
     for d in ims:
         y = d["labels"]["unified"]["rop_binary"]
-        base = (1.5 if y == 1 else -1.5) if y is not None else (0.8 if d["labels"]["unified"]["treated"] else RNG.normal(0, 1.5))
+        past_rop = d["labels"]["unified"]["treated"] or d["labels"]["raw"].get("DG") == 9
+        base = (1.5 if y == 1 else -1.5) if y is not None else (0.8 if past_rop else RNG.normal(0, 1.5))
         shift = 1.0 if d["device"] == "Forus 3nethra Neo" else 0.0
         lg = base + RNG.normal(0, 1.5 + shift)
         probs = {m: round(sig(lg + RNG.normal(0, 0.6)), 4) for m in ("densenet121", "efficientnet_b0", "mobilenetv3", "xception")}
