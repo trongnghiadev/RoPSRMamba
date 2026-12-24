@@ -430,3 +430,60 @@ Giới hạn:
 - Ostrava chỉ có 5 nhóm dương trong test; số theo máy chụp dựa trên 1–3 nhóm.
 - Một seed. Tỉ lệ dương 31 % và 68 % không phải tỉ lệ khi sàng lọc, nên "% ảnh không cần đọc" không chuyển thẳng sang thực tế.
 - Test đã mở. Mọi thay đổi mô hình hay ngưỡng về sau cần dữ liệu khác để đánh giá.
+
+## Drift trực tuyến: báo nhầm và độ trễ (mô phỏng cục bộ, 24/12/2026)
+
+`e14_online_drift.py`, bộ phát hiện ở `spark/drift/online.py`. Phát lại số đo QC đã có (độ sáng, độ nét, cỡ ảnh) theo cửa sổ 100 hoặc 200
+ảnh, báo khi cùng một đặc trưng vượt ngưỡng PSI ở hai cửa sổ liền nhau. Luồng lấy từ val và test; tham chiếu và ngưỡng chỉ dùng train.
+Ngưỡng hiệu chỉnh nhắm báo nhầm khoảng 5 % số lần phát lại, không thấp hơn 0,2.
+
+```powershell
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e14_online_drift prepare   # cần J1–J6 và data/raw
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e14_online_drift run
+```
+
+Tỉ lệ lần phát lại 1.000 ảnh **không có sự cố** mà vẫn báo ít nhất một lần. Trung vị (nhỏ nhất–lớn nhất) của 10 seed, mỗi seed hiệu chỉnh
+lại và phát lại 500 lần:
+
+| Nguồn (bệnh nhân) | Cửa sổ | Chung, 0,2 | Riêng, 0,2 | Chung, hiệu chỉnh | Riêng, hiệu chỉnh |
+|---|---|---|---|---|---|
+| Ostrava, RetCam 3 (41) | 100 | 1,00 | 1,00 | 0,00 (0,00–0,00) | 0,00 (0,00–0,00) |
+| | 200 | 1,00 | 0,96 | 0,00 (0,00–0,00) | 0,00 (0,00–0,00) |
+| Ostrava, Phoenix ICON (21) | 100 | 1,00 | 1,00 | 0,32 (0,22–0,37) | 0,04 (0,01–0,07) |
+| | 200 | 1,00 | 0,56 | 0,15 (0,12–0,17) | 0,03 (0,01–0,04) |
+| Ostrava, cả ba máy (89) | 100 | 1,00 | 1,00 | 0,09 (0,06–0,10) | 0,07 (0,02–0,09) |
+| | 200 | 1,00 | 0,98 | 0,14 (0,10–0,16) | 0,01 (0,00–0,02) |
+| ROP-VL (393) | 100 | 1,00 | 1,00 | 0,02 (0,01–0,04) | 0,02 (0,00–0,04) |
+| | 200 | 1,00 | 0,99 | 0,11 (0,06–0,15) | 0,01 (0,01–0,01) |
+
+"Chung" là so với ảnh train của mọi nguồn, "riêng" là so với ảnh train của chính nguồn đó.
+
+Số ảnh từ lúc sự cố đến lúc báo (trung vị / phân vị 95), luồng RetCam 3 của Ostrava, tham chiếu riêng, ngưỡng hiệu chỉnh. Mỗi ô 1.000 lần;
+sự cố rơi ngẫu nhiên đều trong một cửa sổ, theo sau là 1.000 ảnh:
+
+| Sự cố | Cửa sổ 100: phát hiện | Độ trễ | Cửa sổ 200: phát hiện | Độ trễ |
+|---|---|---|---|---|
+| Đổi sang Phoenix ICON (cùng bệnh viện) | 100 % | 155 / 198 | 100 % | 305 / 397 |
+| – không dùng cỡ ảnh | 100 % | 223 / 274 | 100 % | 429 / 522 |
+| Đổi sang Forus Neo (HVDROPDB) | 100 % | 152 / 197 | 100 % | 313 / 398 |
+| – không dùng cỡ ảnh | 100 % | 199 / 246 | 100 % | 381 / 475 |
+| Tối 50 % | 100 % | 206 / 255 | 100 % | 395 / 495 |
+| Tối 20 % | 93,3 % | 399 / không báo | 100 % | 462 / 560 |
+| Mờ, sigma 2 | 100 % | 196 / 244 | 100 % | 373 / 470 |
+| Mờ, sigma 0,5 | 40,1 % | không báo | 97,1 % | 502 / 916 |
+
+- **Ngưỡng quy ước 0,2 không dùng được với cửa sổ 100–200 ảnh**, dù so với phân bố chung hay riêng: phần lớn hoặc mọi lần phát lại bình
+  thường đều báo. Với tham chiếu riêng, RetCam 3 và Phoenix ICON báo do độ sáng và độ nét: ảnh cùng lượt khám giống nhau, và bệnh nhân
+  val/test khác bệnh nhân train. ROP-VL báo chủ yếu do cỡ ảnh, vì có quá nhiều cỡ so với 100–200 ảnh.
+- **Cần hiệu chỉnh ngưỡng theo nguồn; tham chiếu riêng ổn định hơn.** Tham chiếu chung với ngưỡng hiệu chỉnh vẫn dùng được cho RetCam 3
+  nhưng báo nhầm 15–32 % ở Phoenix ICON. Ngưỡng độ sáng (cửa sổ 100, tham chiếu riêng) từ 0,27 ở ROP-VL đến 1,86 ở RetCam 3.
+- **Đổi máy luôn bị phát hiện**, sau khoảng 155 ảnh với cửa sổ 100. Cỡ ảnh làm báo sớm hơn khoảng 50–70 ảnh; bỏ nó vẫn phát hiện đủ.
+- **Đổi lại, ngưỡng cao làm khó thấy thay đổi nhẹ:** cửa sổ 100 bỏ lỡ phần lớn trường hợp mờ nhẹ. Cửa sổ 200 bắt được 97 % nhưng báo chậm
+  gần gấp đôi khi đổi máy.
+
+Giới hạn:
+- Mô phỏng trên số đo có sẵn, chưa qua S3, Lambda, Redis; chưa dùng độ tin cậy của mô hình. Chưa so với KS, MMD và `j9_drift.py`.
+- Lượt khám lấy có hoàn lại từ 21–393 bệnh nhân. Khoảng theo seed chỉ gồm sai số của hiệu chỉnh và phát lại, không gồm việc bệnh viện có
+  bệnh nhân khác, nên báo nhầm thực tế có thể cao hơn. Độ trễ dùng ngưỡng của một seed, đo cho một nguồn.
+- Forus Neo chỉ có 160 ảnh, lấy lại nhiều lần, và khác cả bệnh viện chứ không chỉ khác máy. Tối và mờ là làm hỏng nhân tạo trên chính
+  ảnh val, test.

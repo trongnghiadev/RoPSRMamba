@@ -70,7 +70,7 @@ jobs:
 
       - name: Cài phụ thuộc
         run: |
-          pip install --quiet -r services/ingest/requirements.txt -r infra/requirements.txt pyyaml==6.0.2 opencv-python-headless==4.10.0.84
+          pip install --quiet -r services/ingest/requirements.txt -r infra/requirements.txt pyyaml==6.0.2 opencv-python-headless==4.10.0.84 pandas==2.2.3
 
       - name: Lambda ingest (MongoDB thật, có validator)
         env:
@@ -112,8 +112,8 @@ jobs:
         run: |
           python -m pytest -q -rs -p no:cacheprovider spark/tests/test_labels.py spark/tests/test_qc.py spark/tests/test_dedup.py \
             spark/tests/test_j4_write_back.py spark/tests/test_preprocess.py \
-            spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py spark/tests/test_j6_write_back.py spark/tests/test_drift.py spark/tests/test_j1_models.py spark/tests/test_lineage_write_back.py | tee spark.log
-          ! grep -qE "SKIPPED.*test_(j4_write_back|j6_write_back|vectors|j1_models|lineage_write_back)" spark.log
+            spark/tests/test_split.py spark/tests/test_pipeline.py spark/tests/test_embeddings.py spark/tests/test_vectors.py spark/tests/test_j6_write_back.py spark/tests/test_drift.py spark/tests/test_online_drift.py spark/tests/test_j1_models.py spark/tests/test_lineage_write_back.py | tee spark.log
+          ! grep -qE "SKIPPED.*test_(j4_write_back|j6_write_back|vectors|j1_models|lineage_write_back|online_drift)" spark.log
 
   inference-container:
     runs-on: ubuntu-latest
