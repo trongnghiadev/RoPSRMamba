@@ -1,4 +1,5 @@
-"""Lambda suy luận (đề tài §6.8). Tin từ SQS do worker.py xử lý; gọi trực tiếp thì nhận một ảnh bronze + danh sách mô hình và trả
+"""Lambda suy luận (đề tài §6.8). Tin từ SQS do worker.py xử lý; {"task": "sweep"} (gọi theo lịch) đóng các job
+bị kẹt; gọi trực tiếp thì nhận một ảnh bronze + danh sách mô hình và trả
 logit, xác suất của từng mô hình.
 
 Gọi trực tiếp: {"image_key": "objects/bronze/<sha256>.<jpg|png|tif>", "models": [{"id": "<tên>:<phiên bản>", "onnx_sha256": "…"}]}
@@ -114,9 +115,11 @@ def infer(event, models):
 
 def lambda_handler(event, context):
     global _cold, _db, _cache
-    if "Records" in event:
+    if "Records" in event or event.get("task") == "sweep":
         if _db is None:
             _db, _cache = worker.connect(), worker.connect_cache()
+        if "Records" not in event:
+            return worker.sweep(_db, _cache)
         return worker.handle(event, _db, _cache, lambda e: infer(e, runtime()), lambda e: explain(e, runtime()),
                              lambda *a: runtime().store.write(*a))
     cold, _cold = _cold, False

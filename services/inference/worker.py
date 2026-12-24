@@ -10,7 +10,7 @@ cuối job ghi thêm `internal_error` để người dùng không chờ mãi, c�
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 log = logging.getLogger("inference")
 THRESHOLD = 0.5              # tạm: ngưỡng và hiệu chỉnh chốt sau khi đo test
@@ -18,6 +18,7 @@ THRESHOLD = 0.5              # tạm: ngưỡng và hiệu chỉnh chốt sau kh
 QUALITY_FLAGS = {"too_dark", "fov_not_found"}
 PROB_TOL = 1e-4              # xác suất tính lại khi làm Grad-CAM phải khớp dự đoán đã lưu
 MAX_RECEIVE = 3              # bằng maxReceiveCount của hàng đợi
+STALE = timedelta(minutes=60)  # phải dài hơn MAX_RECEIVE lần visibility timeout của hàng đợi
 
 
 class Rejected(Exception):
@@ -47,10 +48,13 @@ def now():
 
 
 def mark(db, job_id, image_id, error):
-    """Ghi kết quả một ảnh vào job. Ảnh đã xong thì không ghi lại nữa, kể cả lỗi đến muộn. Trả False nếu không có gì để ghi."""
+    """Ghi kết quả một ảnh vào job. Ảnh đã xong thì không ghi lại nữa, kể cả lỗi đến muộn;
+    `timed_out` không thay lý do lỗi đã có. Trả False nếu không có gì để ghi."""
     at = now()
     q = {"_id": job_id, "status": {"$ne": "cancelled"}, "error": {"$ne": "enqueue_failed"}, "image_ids": image_id,
          "results": {"$not": {"$elemMatch": {"image_id": image_id, "error": None}}}}
+    if error == "timed_out":
+        q["results.image_id"] = {"$ne": image_id}
     done = {"$gte": [{"$size": "$results"}, {"$size": "$image_ids"}]}
     failed = {"$size": {"$filter": {"input": "$results", "cond": {"$ne": ["$$this.error", None]}}}}
     others = {"$filter": {"input": {"$ifNull": ["$results", []]}, "cond": {"$ne": ["$$this.image_id", {"$literal": image_id}]}}}
@@ -174,3 +178,33 @@ def handle(event, db, cache, infer, explain=None, write=None):
         counts[res] = counts.get(res, 0) + 1
     log.info(json.dumps({"counts": counts}))
     return {"batchItemFailures": failures}
+
+
+def timed_out(_):
+    raise Rejected("timed_out")
+
+
+def sweep(db, cache, limit=100):
+    """Đóng các job không tiến triển quá STALE: hàm bị giết ở lần giao cuối, hoặc API chết trước khi gửi hàng đợi.
+
+    Mỗi ảnh chưa có kết quả đi qua `process` với bước suy luận luôn báo `timed_out`, nên ảnh đã có dự đoán vẫn được tính là
+    xong. Tin đến muộn sau đó vẫn sửa được job như khi chạy lại từ DLQ.
+    """
+    q = {"type": "infer", "status": {"$in": ["queued", "running"]}, "updated_at": {"$lt": now() - STALE}, "simulated": {"$ne": True}}
+    counts = {}
+    for job in list(db.jobs.find(q).sort("updated_at", 1).limit(limit)):
+        have = {r["image_id"] for r in job.get("results") or []}
+        for image_id in [i for i in job["image_ids"] if i not in have]:
+            msg = {"job_id": job["_id"], "image_id": image_id, "model_version": job["model_version"], "task": job.get("task")}
+            try:
+                res = process(db, cache, msg, timed_out, timed_out, None)
+            except Exception:
+                log.exception("không đóng được ảnh %s của job %s", image_id, job["_id"])
+                res = "error"
+                try:                                              # dữ liệu job hỏng thì lượt sau cũng lỗi: đóng luôn để không chặn job khác
+                    mark(db, job["_id"], image_id, "timed_out")
+                except Exception:
+                    log.exception("không ghi được lỗi vào job")   # MongoDB lỗi: lượt sau làm lại
+            counts[res] = counts.get(res, 0) + 1
+    log.info(json.dumps({"sweep": counts}))
+    return counts

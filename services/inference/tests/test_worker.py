@@ -3,7 +3,7 @@ import json
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from pymongo import MongoClient
@@ -369,3 +369,90 @@ def test_lambda_runs_gradcam_for_real(db, monkeypatch, tmp_path):
     assert handler.lambda_handler({"Records": [msg("a"), g]}, None) == {"batchItemFailures": []}
     p = db.predictions.find_one()
     assert p["gradcam_key"] == "outputs/g/a/gradcam.webp" and (tmp_path / p["gradcam_key"]).read_bytes()[8:12] == b"WEBP"
+
+
+def ago(minutes):
+    t = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    return {"created_at": t, "updated_at": t}
+
+
+def test_sweep_closes_a_stuck_job(db):
+    job(db, "ab", **ago(61))
+    c = NoCache()
+    assert worker.sweep(db, c) == {"timed_out": 2} and state(db) == ("failed", 1, "2 ảnh lỗi")
+    assert db.jobs.find_one()["finished_at"] is not None and "job:j:v1" in c.deleted and db.predictions.count_documents({}) == 0
+    assert worker.sweep(db, c) == {}
+    run(db, Infer(), msg("a"), msg("b"))                                  # tin đến muộn
+    assert state(db) == ("succeeded", 1, None)
+
+
+def test_sweep_keeps_finished_images(db):
+    """`a` đã ghi kết quả, `b` lỗi trước đó, `d` không còn dùng được: chỉ ảnh thiếu được đóng, mỗi ảnh đúng lý do."""
+    job(db, "abd", **ago(61), status="running", results=[{"image_id": "a", "error": None}, {"image_id": "b", "error": "internal_error"}])
+    assert worker.sweep(db, NoCache()) == {"image_not_available": 1}
+    assert {r["image_id"]: r["error"] for r in db.jobs.find_one()["results"]} == {"a": None, "b": "internal_error", "d": "image_not_available"}
+
+
+def test_sweep_uses_an_existing_prediction(db):
+    """Hàm bị giết sau khi ghi dự đoán, trước khi ghi job."""
+    job(db, "a")
+    run(db, Infer(), msg("a"))
+    p = db.predictions.find_one()
+    db.jobs.update_one({}, {"$set": {"status": "queued", "results": [], **ago(61)}})
+    assert worker.sweep(db, NoCache()) == {"ok": 1} and state(db) == ("succeeded", 1, None) and db.predictions.find_one() == p
+
+
+def test_sweep_gradcam_job(predicted):
+    predicted.jobs.update_one({"_id": "g"}, {"$set": ago(61)})
+    assert worker.sweep(predicted, NoCache()) == {"timed_out": 1}
+    assert predicted.jobs.find_one({"_id": "g"})["status"] == "failed" and state(predicted)[0] == "succeeded"
+    assert predicted.predictions.find_one()["gradcam_key"] is None
+
+
+@pytest.mark.parametrize("kw", [ago(59), {**ago(600), "status": "succeeded"}, {**ago(600), "status": "failed"}, {**ago(600), "status": "cancelled"},
+                                {**ago(600), "simulated": True}, {**ago(600), "type": "export"}])
+def test_sweep_leaves_other_jobs_alone(db, kw):
+    job(db, "a", **kw)
+    before = db.jobs.find_one()
+    assert worker.sweep(db, NoCache()) == {} and db.jobs.find_one() == before
+
+
+def test_sweep_continues_after_an_error(db):
+    job(db, "ab", **ago(61))
+
+    class Flaky(NoCache):
+        def delete(self, *keys):
+            super().delete(*keys)
+            if len(self.deleted) == 2:
+                raise ConnectionError("Redis")
+    assert worker.sweep(db, Flaky()) == {"error": 1, "timed_out": 1} and state(db)[0] == "failed"
+
+
+def test_lambda_routes_sweep(db, monkeypatch):
+    job(db, "a", **ago(61))
+    monkeypatch.setattr(worker, "connect", lambda: db)
+    monkeypatch.setattr(worker, "connect_cache", NoCache)
+    monkeypatch.setattr(handler, "_db", None)
+    assert handler.lambda_handler({"task": "sweep"}, None) == {"timed_out": 1}
+
+
+def test_sweep_keeps_an_error_written_meanwhile(db):
+    job(db, "ab", **ago(61))
+
+    class Worker(NoCache):
+        def delete(self, *keys):
+            if not self.deleted:
+                worker.mark(db, "j", "b", "decode_failed")
+            super().delete(*keys)
+    worker.sweep(db, Worker())
+    assert {r["image_id"]: r["error"] for r in db.jobs.find_one()["results"]} == {"a": "timed_out", "b": "decode_failed"}
+
+
+def test_sweep_broken_job_does_not_block_others(db):
+    """Job cũ nhất làm hàm ném lỗi vẫn được đóng, lượt sau tới job tiếp theo."""
+    db.images.update_one({"_id": "a"}, {"$unset": {"s3": 1}})
+    job(db, "b", **ago(61))
+    db.jobs.insert_one({**db.jobs.find_one(), "_id": "hong", "image_ids": ["a"], **ago(90)})
+    assert worker.sweep(db, NoCache(), limit=1) == {"error": 1}
+    assert db.jobs.find_one({"_id": "hong"})["status"] == "failed" and state(db)[0] == "queued"
+    assert worker.sweep(db, NoCache(), limit=1) == {"timed_out": 1} and state(db)[0] == "failed"
