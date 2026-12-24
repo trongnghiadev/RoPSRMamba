@@ -137,6 +137,35 @@ python colab/smoke_oof.py work/lake        # chạy thử trên CPU, có ngắt 
 python -m pytest colab/tests/test_oof.py
 ```
 
+## Huấn luyện bỏ một nguồn
+
+`train_lodo.ipynb` bỏ hẳn một bộ dữ liệu khỏi train và val, huấn luyện trên các bộ còn lại rồi chấm chính bộ bị bỏ (ảnh train và val của
+nó; test không được đọc). Epoch chọn trên val của các nguồn còn lại, nên nguồn bị bỏ không ảnh hưởng tới huấn luyện
+và chọn epoch (cấu hình và bốn kiến trúc thì đã chốt từ trước, trên đủ ba nguồn).
+
+1. Dữ liệu trên Drive giống mục trên. Drive nên còn trống khoảng 5 GB, tính cả checkpoint bị ghi đè còn trong thùng rác.
+2. Mở `colab/train_lodo.ipynb` trên Colab, chọn GPU T4, Run all. Ước lượng khoảng 3 giờ cho ba nguồn × bốn mô hình, tối đa khoảng 4 giờ nếu không lần nào dừng sớm. Mất phiên thì mở lại và
+   Run all.
+3. Chép `MyDrive/rop_lake/landing/_colab/kind=lodo/` về `work/lake/landing/_colab/`, không cần `last.pt`.
+
+| Tệp trong `kind=lodo/dv=…/model=…/run=…/` | Nội dung |
+|---|---|
+| `held={nguồn}.csv` | Logit: `part=held` là ảnh của nguồn bị bỏ, `part=val` là val của các nguồn còn lại (để khớp nhiệt độ, ngưỡng) |
+| `held={nguồn}.json` | AUC trên nguồn bị bỏ, CI theo nhóm bệnh nhân, epoch, cấu hình, SHA256 của csv; ghi sau cùng |
+
+Trọng số không được giữ. AUC trong json tính trên cả train và val của nguồn bị bỏ; muốn so với xác suất out-of-fold thì lọc `split=train` rồi tính lại.
+
+Khi đọc kết quả:
+
+- Bỏ ROP-VL thì ảnh dương còn lại gần như chỉ của Ostrava: 956 trong 1.001 ảnh, từ 5 nhóm bệnh nhân. AUC thấp có thể do quá ít bệnh nhân dương, không chỉ do khác nguồn.
+- Bỏ Ostrava thì train chỉ còn 1.251 ảnh, nên AUC giảm có cả phần do ít dữ liệu.
+- HVDROPDB chỉ có 139 ảnh nên khoảng tin cậy rộng.
+
+```text
+python colab/smoke_lodo.py work/lake       # chạy thử trên CPU, có ngắt giữa chừng
+python -m pytest colab/tests/test_lodo.py
+```
+
 ## Xuất ONNX và model card
 
 `export_onnx.py` chạy trên CPU của máy cá nhân, không cần Colab. ONNX Runtime chưa có bản cho Python 3.15 nên dùng môi trường Python 3.12
