@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ApiError, loadSession, message, request, saveSession } from "@/lib/api";
+import { day, ticks } from "@/lib/format";
+import { delay } from "@/lib/live";
+import { type Cell, describe as text, grid, shade } from "@/lib/shared";
+import { labelText, positions, rowOf, type Label, type Timeline, type Visit } from "@/lib/timeline";
+
+const L = (o: Partial<Label> = {}): Label => ({ rop: false, max_stage: null, aggressive_rop: null, plus_status: null, treated: null, ...o });
+const V = (o: Partial<Label> = {}, images: (number | null)[] = [0]) => ({ label: L(o), images: images.map((rop_binary) => ({ rop_binary })) }) as unknown as Visit;
+const T = (axis: Timeline["axis"], at: (number | string)[]) => ({ axis, visits: at.map((x) => ({ pma_weeks: axis === "pma" ? x : null, exam_date: axis === "pma" ? "2020-01-01" : x })) }) as unknown as Timeline;
+
+test("chưa rõ khác với không ROP", () => {
+  expect(rowOf(V())).toBe(6);
+  expect(rowOf(V({ rop: null }))).toBe(7);
+  expect(rowOf(V({ rop: true, max_stage: 3 }))).toBe(2);
+  expect(rowOf(V({ rop: true, max_stage: 0 }))).toBe(5);
+  expect(labelText(V({ rop: null, treated: true }))).toBe("Chưa rõ, đã điều trị");
+  expect(rowOf(V({ treated: true }, [0, null]))).toBe(7);
+  expect(labelText(V({ treated: true }, [0, null]))).toBe("Không ROP ở ảnh có nhãn, còn ảnh chưa rõ, đã điều trị");
+  expect(labelText(V({ rop: true, aggressive_rop: true }))).toBe("Có ROP, không rõ giai đoạn, thể hung hãn");
+});
+
+test("vị trí theo trục thật, tách lượt trùng, trục giả lập chỉ giữ thứ tự", () => {
+  expect(positions(T("pma", [30, 32, 40]))).toEqual([0, 0.2, 1]);
+  const same = positions(T("pma", [30, 30, 40]));
+  expect(same[1]).toBeGreaterThan(0.03);
+  const late = positions(T("pma", [30, 40, 40]));
+  expect(Math.max(...late)).toBeLessThanOrEqual(1);
+  expect(late[2]).toBeGreaterThan(late[1]);
+  expect(positions(T(null, ["2020-01-01", "2024-01-01", "2024-01-02"]))).toEqual([0, 0.5, 1]);
+  expect(positions(T("pma", [30]))).toEqual([0.5]);
+  expect(positions(T("pma", [30, 30]))).toEqual([0, 1]);
+});
+
+test("ô ẩn không bị đọc thành số 0", () => {
+  const cells: Cell[] = [{ a: "1", b: "x", hidden: true }, { a: "1", b: "y", hidden: false, patients: 40, rop_rate: 0.75, rate_margin_95: 0.1 }];
+  expect(text(cells[0], 6)).toMatch(/Ẩn/);
+  expect(text(cells[1], 6)).toBe("75% ± 10 điểm phần trăm có ROP, trong 40 ± 6 bệnh nhân");
+  expect([shade(undefined, 1), shade(0, 1), shade(1, 1)]).toEqual([0, 1, 6]);
+  const g = grid(cells, "a", "b");
+  expect([g.rows, g.cols, g.cell("1", "y").patients]).toEqual([["1"], ["x", "y"], 40]);
+});
+
+test("định dạng", () => {
+  expect(day("2022-03-01T00:00:00")).toBe("01/03/2022");
+  expect(ticks(0)).toEqual([0, 1]);
+  expect(ticks(3)).toEqual([0, 1, 2, 3]);
+  expect(ticks(203).at(-1)).toBeGreaterThanOrEqual(203);
+  expect([delay(null, 0), delay(null, 2), delay(13, 0), delay(90, 0)]).toEqual(["—", "> 10 phút", "≤ 13 giây", "≤ 1,5 phút"]);
+});
+
+const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+beforeEach(() => saveSession({ userId: "u", token: "old" }));
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+
+test("token hết hạn: xin lại một lần rồi gọi lại", async () => {
+  const f = vi.fn().mockResolvedValueOnce(reply(401, { detail: "invalid_token" })).mockResolvedValueOnce(reply(200, { token: "new" })).mockResolvedValueOnce(reply(200, { ok: 1 }));
+  vi.stubGlobal("fetch", f);
+  expect(await request("/x")).toEqual({ ok: 1 });
+  expect(f.mock.calls[2][1].headers.Authorization).toBe("Bearer new");
+});
+
+test("vẫn 401 thì dừng, không lặp; lỗi khác không xin token", async () => {
+  const f = vi.fn().mockImplementation((u: string) => Promise.resolve(u.endsWith("/dev/login") ? reply(200, { token: "n" }) : reply(401, { detail: "perm_stale" })));
+  vi.stubGlobal("fetch", f);
+  await expect(request("/x")).rejects.toMatchObject({ status: 401 });
+  expect(f).toHaveBeenCalledTimes(3);
+  const g = vi.fn().mockResolvedValue(reply(403, { detail: "missing_permission" }));
+  vi.stubGlobal("fetch", g);
+  await expect(request("/x")).rejects.toMatchObject({ code: "missing_permission" });
+  expect(g).toHaveBeenCalledTimes(1);
+});
+
+test("đổi người trong lúc xin lại token: không ghi đè phiên mới", async () => {
+  let give!: (r: Response) => void;
+  vi.stubGlobal("fetch", vi.fn((u: string) => u.endsWith("/dev/login") ? new Promise<Response>((r) => { give = r; }) : Promise.resolve(reply(401, { detail: "invalid_token" }))));
+  const old = request("/x");
+  await vi.waitFor(() => expect(give).toBeTypeOf("function"));
+  saveSession({ userId: "b", token: "tb" });
+  give(reply(200, { token: "ta" }));
+  await expect(old).rejects.toMatchObject({ code: "signed_out" });
+  expect(loadSession()).toEqual({ userId: "b", token: "tb" });
+});
+
+test("nhiều yêu cầu cùng hết hạn chỉ xin token một lần; tài khoản bị khóa báo đúng", async () => {
+  const f = vi.fn((u: string, o: RequestInit) => Promise.resolve(u.endsWith("/dev/login") ? reply(200, { token: "new" })
+    : (o.headers as Record<string, string>).Authorization === "Bearer new" ? reply(200, 1) : reply(401, { detail: "invalid_token" })));
+  vi.stubGlobal("fetch", f);
+  expect(await Promise.all([request("/a"), request("/b"), request("/c")])).toEqual([1, 1, 1]);
+  expect(f.mock.calls.filter(([u]) => u.endsWith("/dev/login"))).toHaveLength(1);
+  saveSession({ userId: "u", token: "old" });
+  vi.stubGlobal("fetch", (u: string) => Promise.resolve(u.endsWith("/dev/login") ? reply(404, { detail: "not_found" }) : reply(401, { detail: "invalid_token" })));
+  await expect(request("/x")).rejects.toMatchObject({ status: 401, code: "user_disabled" });
+});
+
+test("thông báo lỗi", () => {
+  expect(message(new ApiError(429, "privacy_budget_exhausted"))).toMatch(/Ngân sách/);
+  expect(message(new ApiError(500, "http_500"))).toMatch(/API không trả lời được/);
+});

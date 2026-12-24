@@ -160,7 +160,8 @@ def process(db, cache, msg, infer, explain, write, drift=None):
     cache.delete(f"job:{msg['job_id']}:v1", f"pred:{job.get('org_id')}:{msg['image_id']}:{msg['model_version']}")
     # tin giao lại: ảnh đã xong thì `mark` không ghi, ảnh đã lỗi mà vẫn lỗi thì không đếm thêm
     if fresh and msg["task"] is None and not (error and job.get("results")):
-        live.done(cache, job["org_id"], error, pred, flags, job.get("created_at"), time.perf_counter() - start)
+        live.done(cache, job["org_id"], error, pred, flags, job.get("created_at"), time.perf_counter() - start,
+                  watched=job["org_id"] in getattr(drift, "orgs", ()))
     return error or "ok"
 
 

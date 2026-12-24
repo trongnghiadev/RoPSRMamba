@@ -1,10 +1,11 @@
 """API cục bộ (đề tài §6.14, đề xuất website §9): kiểm quyền bằng effective_mask, cache Redis, rate limit.
 
-    uvicorn services.api.app.main:app --host 0.0.0.0 --port 8000
+    uvicorn services.api.app.main:app --host 127.0.0.1 --port 8000
 
 Biến môi trường: MONGO_URI, MONGO_DB (mặc định rop_ops), REDIS_URL (bỏ trống = không cache),
 RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET, QUEUE_URL (bỏ trống = không nhận yêu cầu suy luận),
-BUCKET (bỏ trống = không trả đường dẫn Grad-CAM), VECTOR_SEARCH (`atlas` = dùng index Atlas; mặc định `exact`, tính chính xác bằng numpy).
+BUCKET (bỏ trống = không trả đường dẫn Grad-CAM), VECTOR_SEARCH (`atlas` = dùng index Atlas; mặc định `exact`, tính chính xác bằng numpy),
+DEV_LOGIN (`1` = mở đăng nhập giả lập cho người dùng mô phỏng; chỉ dùng trên máy).
 """
 import json
 import logging
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from bson.int64 import Int64
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
@@ -51,15 +52,26 @@ class Activation(BaseModel):
     registry_version: int           # số thấy ở GET /admin/models
 
 
+class DevLogin(BaseModel):
+    user_id: str
+
+
 class PredictRequest(BaseModel):
     image_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+def names_of(mask):
+    return [n for n, b in BIT.items() if mask & b]
 
 
 def jsonable(doc):
     return json.loads(json.dumps(doc, default=lambda o: o.isoformat() if isinstance(o, datetime) else str(o)))
 
 
-def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, queue=None, storage=None):
+def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, queue=None, storage=None, dev_login=None):
+    dev_login = os.environ.get("DEV_LOGIN") == "1" if dev_login is None else dev_login
+    if dev_login and any(os.environ.get(k) for k in ("AWS_LAMBDA_FUNCTION_NAME", "AWS_EXECUTION_ENV", "ECS_CONTAINER_METADATA_URI_V4")):
+        raise RuntimeError("DEV_LOGIN cho vào bằng tên người dùng, chỉ dùng trên máy")
     mongo_uri = mongo_uri or os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")
     db = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)[mongo_db or os.environ.get("MONGO_DB", "rop_ops")]
     cache = Cache(redis_url if redis_url is not None else os.environ.get("REDIS_URL", ""))
@@ -104,6 +116,31 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     def health():
         db.command("ping")
         return {"mongo": "ok", "redis": "ok" if cache._do(lambda r: r.ping(), False) else "unavailable"}
+
+    if dev_login:
+        def on_this_machine(request: Request):
+            """Chặn trang web lạ trỏ tên miền về 127.0.0.1. Người trong mạng LAN giả được header này, nên API vẫn phải chỉ nghe ở 127.0.0.1."""
+            if request.url.hostname not in ("localhost", "127.0.0.1", "::1"):
+                raise HTTPException(404, "not_found")
+
+        @app.get("/dev/users", dependencies=[Depends(on_this_machine)])
+        def dev_users():
+            """Người dùng mô phỏng để chọn ở trang đăng nhập giả lập."""
+            return [{"id": d["_id"], "org_id": d["org_id"], "roles": d.get("roles", []), "permissions": names_of(int(d["effective_mask"]))}
+                    for d in db.users.find({"status": "active"}, {"org_id": 1, "roles": 1, "effective_mask": 1}).sort([("org_id", 1), ("_id", 1)])]
+
+        @app.post("/dev/login", dependencies=[Depends(on_this_machine)])
+        def dev_token(body: DevLogin):
+            d = db.users.find_one({"_id": body.user_id, "status": "active"}, {"perm_version": 1})
+            if d is None:
+                raise HTTPException(404, "not_found")
+            return {"token": auth.mint(d["_id"], d["perm_version"]), "expires_in": auth.TOKEN_TTL_S}
+
+    @app.get("/me")
+    def me(u: User = Depends(current_user)):
+        """Quyền hiện tại, để giao diện biết trang nào mở được. Mỗi route vẫn tự kiểm quyền."""
+        guard(u, "me")
+        return {"id": u.id, "org_id": u.org_id, "permissions": names_of(u.mask)}
 
     @app.get("/jobs/{job_id}")
     def get_job(job_id: str, u: User = Depends(current_user)):
@@ -282,6 +319,16 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             cache.set_json(key, page, CASES_TTL)
         return page
 
+    @app.get("/orgs/{org}/patients")
+    def list_patients(org: str, min_visits: int = Query(2, ge=1, le=50), limit: int = Query(50, ge=1, le=200), u: User = Depends(current_user)):
+        """Bệnh nhân có từ `min_visits` lượt khám, nhiều lượt trước. `case_id` là một ca bất kỳ của người đó, để mở dòng thời gian."""
+        guard(u, "patients", "CASE_READ")
+        same_org(u, org)
+        return list(db.cases.aggregate([
+            {"$match": {"org_id": org, "patient_key": {"$ne": None}}},
+            {"$group": {"_id": "$patient_key", "case_id": {"$min": "$_id"}, "visits": {"$sum": 1}, "ga_weeks": {"$first": "$ga_weeks"}}},
+            {"$match": {"visits": {"$gte": min_visits}}}, {"$sort": {"visits": -1, "case_id": 1}}, {"$limit": limit}, {"$project": {"_id": 0}}]))
+
     @app.get("/orgs/{org}/dashboard")
     def dashboard(org: str, u: User = Depends(current_user)):
         guard(u, "dashboard", "ORG_STATS_VIEW")
@@ -311,7 +358,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         """Các bảng có thể hỏi, giá ε của từng bảng và ngân sách còn lại trong tháng."""
         guard(u, "shared", "CROSS_ORG_AGGREGATE")
         return {"epsilon_remaining": shared_stats.remaining(db, u.id, datetime.now(timezone.utc)), "epsilon_budget": shared_stats.BUDGET,
-                "templates": [{"id": k, "title": t["title"], "epsilon": t["epsilon"], "needs_year": t["year"]} for k, t in shared_stats.TEMPLATES.items()]}
+                "templates": [{"id": k, "title": t["title"], "epsilon": t["epsilon"], "needs_year": t["year"], "note": t.get("note")} for k, t in shared_stats.TEMPLATES.items()]}
 
     @app.post("/stats/shared/{template}")
     def shared_table(template: str, year: int | None = None, u: User = Depends(current_user)):
