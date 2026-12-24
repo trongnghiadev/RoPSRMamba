@@ -482,8 +482,66 @@ sự cố rơi ngẫu nhiên đều trong một cửa sổ, theo sau là 1.000 �
   gần gấp đôi khi đổi máy.
 
 Giới hạn:
-- Mô phỏng trên số đo có sẵn, chưa qua S3, Lambda, Redis; chưa dùng độ tin cậy của mô hình. Chưa so với KS, MMD và `j9_drift.py`.
+- Mô phỏng trên số đo có sẵn, chưa qua S3, Lambda, Redis; chưa dùng độ tin cậy của mô hình. So với KS, MMD và kiểm theo ngày ở mục dưới.
 - Lượt khám lấy có hoàn lại từ 21–393 bệnh nhân. Khoảng theo seed chỉ gồm sai số của hiệu chỉnh và phát lại, không gồm việc bệnh viện có
   bệnh nhân khác, nên báo nhầm thực tế có thể cao hơn. Độ trễ dùng ngưỡng của một seed, đo cho một nguồn.
 - Forus Neo chỉ có 160 ảnh, lấy lại nhiều lần, và khác cả bệnh viện chứ không chỉ khác máy. Tối và mờ là làm hỏng nhân tạo trên chính
   ảnh val, test.
+
+### So PSI với KS, MMD và kiểm theo ngày
+
+`e14_compare.py`, cùng cách phát lại, tham chiếu riêng, 5 seed. Mỗi seed hiệu chỉnh lại ngưỡng (1.000 lần phát lại trên train), đo báo nhầm
+400 lần và mỗi sự cố 200 lần. KS dùng độ sáng, độ nét, bề rộng ảnh; MMD² (kernel RBF) dùng số đo QC hoặc embedding ResNet-34. "Cuối ngày"
+là gom ảnh cả ngày rồi kiểm một lần bằng PSI và KS, báo ngay khi một ngày vượt ngưỡng. Nó phỏng theo luật báo một lần của `j9_drift.py`,
+không phải chính job đó: J9 so với train của mọi nguồn, dùng sáu số đo QC cộng MMD trên embedding, và ngưỡng cố định.
+
+```powershell
+docker compose -f docker/compose.yaml exec spark python3 -m experiments.e14_compare prepare   # sau e14_online_drift prepare
+docker compose -f docker/compose.yaml exec -e OPENBLAS_NUM_THREADS=1 spark python3 -m experiments.e14_compare run   # khoảng 3 phút
+```
+
+Tỉ lệ lần phát lại 1.000 ảnh không sự cố mà vẫn báo, ngưỡng hiệu chỉnh, trung vị (nhỏ nhất–lớn nhất) của 5 seed:
+
+| Cách | RetCam 3 | Phoenix ICON | Ostrava, cả ba máy | ROP-VL |
+|---|---|---|---|---|
+| Trực tuyến, PSI | 0,00 (0,00–0,00) | 0,02 (0,02–0,05) | 0,06 (0,05–0,07) | 0,02 (0,01–0,04) |
+| Trực tuyến, KS | 0,00 (0,00–0,00) | 0,05 (0,03–0,06) | 0,01 (0,00–0,01) | 0,20 (0,18–0,32) |
+| – KS, cỡ ảnh dùng PSI hạng mục | 0,00 (0,00–0,00) | 0,03 (0,02–0,04) | 0,07 (0,02–0,08) | 0,01 (0,00–0,01) |
+| Trực tuyến, MMD trên số đo QC | 0,00 (0,00–0,00) | 0,10 (0,06–0,12) | 0,00 (0,00–0,00) | 0,11 (0,09–0,13) |
+| Trực tuyến, MMD trên embedding | 0,00 (0,00–0,00) | 0,02 (0,01–0,08) | 0,01 (0,00–0,01) | 0,10 (0,09–0,14) |
+| Cuối ngày, 50 ảnh/ngày | 0,00 (0,00–0,00) | 0,11 (0,10–0,14) | 0,00 (0,00–0,00) | 0,03 (0,03–0,05) |
+| Cuối ngày, 100 ảnh/ngày | 0,00 (0,00–0,00) | 0,06 (0,05–0,08) | 0,01 (0,00–0,01) | 0,08 (0,05–0,09) |
+| – cùng chỉ số, hai lần liền | 0,00 (0,00–0,00) | 0,03 (0,02–0,06) | 0,03 (0,01–0,06) | 0,14 (0,10–0,24) |
+| Cuối ngày, 200 ảnh/ngày | 0,00 (0,00–0,00) | 0,03 (0,03–0,05) | 0,04 (0,03–0,05) | 0,18 (0,15–0,20) |
+
+Với ngưỡng quy ước (PSI 0,2; p < 0,01), mọi cách đều báo ở 98–100 % số lần bình thường trên ba luồng Ostrava. Ở ROP-VL, KS báo 65 %, MMD
+trên số đo QC 41 %, MMD trên embedding 90 %, các cách còn lại 100 %.
+
+Luồng RetCam 3 của Ostrava, tỉ lệ phát hiện trong 1.000 ảnh (trong ngoặc: thấp nhất–cao nhất theo seed) và số ảnh đến lúc báo (trung vị /
+phân vị 95):
+
+| Cách | Đổi sang Phoenix ICON | Tối 50 % | Tối 20 % | Mờ, sigma 0,5 |
+|---|---|---|---|---|
+| Trực tuyến, PSI | 100 %, 154 / 198 | 100 %, 201 / 251 | 96 % (91–100), 305 / 940 | 42 % (31–52) |
+| Trực tuyến, KS | 100 %, 150 / 196 | 100 %, 199 / 249 | 92 % (88–98), 375 / không báo | 19 % (16–23) |
+| Trực tuyến, MMD trên số đo QC | 100 %, 194 / 241 | 100 %, 195 / 242 | 98 % (96–100), 287 / 779 | 7 % (3–10) |
+| Trực tuyến, MMD trên embedding | 100 %, 214 / 259 | chưa đo | chưa đo | chưa đo |
+| Cuối ngày, 50 ảnh/ngày | 100 %, 26 / 48 | 100 %, 68 / 92 | 8 % (5–13) | 10 % (6–14) |
+| Cuối ngày, 100 ảnh/ngày | 100 %, 50 / 96 | 100 %, 120 / 167 | 36 % (22–57) | 16 % (15–16) |
+| – cùng chỉ số, hai lần liền | 100 %, 150 / 196 | 100 %, 201 / 250 | 92 % (77–99), 368 / không báo | 31 % (23–40) |
+| Cuối ngày, 200 ảnh/ngày | 100 %, 104 / 193 | 100 %, 215 / 307 | 95 % (80–100), 346 / 967 | 55 % (44–68), 906 / không báo |
+
+Đổi sang Forus Neo và mờ sigma 2 cũng được mọi cách đã đo phát hiện 100 %. Luồng Phoenix ICON đổi sang RetCam 3 hoặc Forus Neo cho kết quả
+tương tự: PSI 151–153 ảnh, KS 148–149, MMD 172–181. Số của PSI ở thay đổi nhẹ khác mục trên vì ngưỡng ở đây thay đổi theo seed.
+
+- **Đổi máy: mọi cách đều phát hiện.** PSI và KS báo sớm hơn MMD khoảng 20–60 ảnh, vì xét riêng cỡ ảnh, còn MMD gộp mọi số đo.
+- **Giữ PSI cho phần trực tuyến** vì chỉ cần lưu số đếm và báo nhầm thấp ở cả bốn luồng. Lợi thế trước KS ở ROP-VL đến từ việc coi cỡ ảnh
+  là hạng mục, không phải từ PSI: KS dùng cùng cách đó cũng chỉ báo nhầm 1 %. Chênh lệch giữa các cách chưa chắc chắn vì mỗi luồng chỉ có
+  21–393 bệnh nhân. Không cách nào tốt nhất ở mọi sự cố.
+- **Gom theo ngày hay trực tuyến không quan trọng bằng luật báo.** Ở cỡ 100 ảnh, chỉ đổi từ một lần sang hai lần liền đã đưa phát hiện tối
+  20 % từ 36 % lên 92 %, và độ trễ khi đổi máy từ 50 lên 150 ảnh. Báo ngay một lần thì nhanh với sự cố lớn nhưng yếu với thay đổi nhẹ, trừ
+  khi mỗi lần kiểm có 200 ảnh.
+- **Hiệu chỉnh trên train không bảo đảm mức 5 % với bệnh nhân mới.** Ở ROP-VL, KS (20 %), cuối ngày 200 ảnh (18 %) và MMD (10–11 %) đều vượt.
+  Với KS, nguyên nhân là bề rộng ảnh phân bố khác nhau giữa train và val/test.
+- Tỉ lệ phát hiện được đo trên RetCam 3, nơi mọi cách đều báo nhầm 0 %, tức ngưỡng đang chặt hơn mục tiêu 5 %. Vì vậy đây chưa phải so sánh
+  độ nhạy ở cùng mức báo nhầm.
