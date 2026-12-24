@@ -44,10 +44,32 @@ export function against(psi: number, threshold: number): [string, string] {
 }
 
 export const moment = (s: number) => `${clock(s)} ${date(s)}`;
+/** Câu trạng thái tách thành ý chính và phần giải thích, để ý chính viết to. */
+export function headline(text: string): [string, string] {
+  const m = /^(.+?)([:.]) (.+)$/s.exec(text);
+  return m ? [m[1], m[3][0].toUpperCase() + m[3].slice(1)] : [text.replace(/\.$/, ""), ""];
+}
+
+type Watched = Extract<DriftData, { watched: true }>;
+
+/** Đặc trưng đang báo đứng trước, rồi tới đặc trưng vượt ngưỡng ở cửa sổ mới nhất. Còn lại giữ thứ tự cũ, nên khối không nhảy chỗ khi PSI xê dịch. */
+export function ranked(d: Watched): string[] {
+  const psi = d.windows.at(-1)?.psi ?? {};
+  const rank = (f: string) => (d.alert.includes(f) ? 0 : (psi[f] ?? 0) > d.features[f].threshold ? 1 : 2);
+  return Object.keys(d.features).sort((a, b) => rank(a) - rank(b));
+}
+
+/** PSI gấp mấy lần ngưỡng, bằng lời. */
+export function times(psi: number, threshold: number): string {
+  if (psi <= threshold) return "không vượt ngưỡng";
+  const r = psi / threshold;
+  return threshold <= 0 || r < 1.5 ? "vượt ngưỡng" : `gấp ${dec(r, r < 10 ? 1 : 0)} lần ngưỡng`;
+}
+
 const STALE_DAYS = 7;
 
 /** Chỉ nói "không có cảnh báo" khi cửa sổ mới nhất đo đủ mọi đặc trưng và ảnh vẫn đang được so. `now`: giây. */
-export function status(d: Extract<DriftData, { watched: true }>, now = Date.now() / 1000): Status {
+export function status(d: Watched, now = Date.now() / 1000): Status {
   const days = Math.floor((now - d.last) / 86400);
   const stale = days >= STALE_DAYS ? `${int(days)} ngày qua không có ảnh nào được so: đơn vị không gửi ảnh, hoặc việc theo dõi đang tắt.` : "";
   const list = (f: string[]) => f.map((x) => nameOf(x).toLowerCase()).join(", ");

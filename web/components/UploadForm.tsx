@@ -112,13 +112,13 @@ export function UploadForm({ org, cases, onSending, onNamed, onFailed }: { org: 
       <h2 id="pick">Chọn ảnh</h2>
       <div className={cn("grid items-start gap-5", cases && "xl:grid-cols-[28fr_72fr] xl:gap-8")}>
       {cases && <PickCase org={org} value={caseId} onChange={setCaseId} disabled={!!sending} />}
-      <div className={cn("flex min-w-0 flex-col items-center gap-3 rounded-lg border border-dashed border-input bg-card p-6 text-center md:py-10", over && "bg-accent")}
+      <div className={cn("flex min-w-0 flex-col items-center gap-3 rounded-lg border border-dashed border-input bg-card p-6 text-center transition-colors duration-200 md:py-10", over && "border-solid border-link bg-accent")}
         onDragOver={(e) => { e.preventDefault(); setOver(!sending); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!sending) add([...e.dataTransfer.files]); }}>
         <input ref={input} type="file" multiple accept=".jpg,.jpeg,.png,.tif,.tiff" className="hidden" aria-label="Tệp ảnh" tabIndex={-1}
           onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; add(f); }} />
         <Button variant={rows.length ? "outline" : "default"} disabled={!!sending} onClick={() => input.current?.click()}><ImagePlus aria-hidden="true" />{rows.length ? "Thêm ảnh" : "Chọn ảnh"}</Button>
-        <p className="note">hoặc kéo thả vào đây. JPG, PNG, TIFF; tối đa 25 MB mỗi ảnh, {MAX_FILES} ảnh mỗi lần.</p>
+        <p className="note">{over ? "Thả ra để thêm ảnh." : "hoặc kéo thả vào đây."} JPG, PNG, TIFF; tối đa 25 MB mỗi ảnh, {MAX_FILES} ảnh mỗi lần.</p>
       </div>
       </div>
       {rows.length > 0 && (

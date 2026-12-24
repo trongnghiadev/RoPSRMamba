@@ -15,14 +15,14 @@ const under = (path: string, href: string) => path.startsWith(href.slice(0, -1))
 function Nav({ permissions, className, onPick }: { permissions: string[]; className?: string; onPick?: () => void }) {
   const path = usePathname();
   return (
-    <nav aria-label="Các trang" className={cn("flex gap-2", className)}>
+    <nav aria-label="Các trang" className={cn("flex gap-1.5", className)}>
       {PAGES.filter((p) => allowed(p.needs, permissions)).map((p) => {
         const Icon = p.icon;
         const on = under(path, p.href);
         return (
           <Link key={p.href} href={p.href} onClick={onPick} aria-current={on ? "page" : undefined}
-            className={cn("flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors duration-150", on ? "bg-nav text-nav-foreground" : "glass hover:bg-card")}>
-            <Icon className="size-4 shrink-0" aria-hidden="true" />{p.name}
+            className={cn("flex h-11 items-center gap-2 rounded-full px-3.5 text-[0.9375rem] font-medium xl:max-[1439px]:text-sm transition-colors duration-150", on ? "bg-nav text-nav-foreground" : "glass hover:bg-card")}>
+            <Icon className="size-4 shrink-0 xl:max-[1439px]:hidden" aria-hidden="true" />{p.name}
           </Link>
         );
       })}

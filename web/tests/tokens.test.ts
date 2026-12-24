@@ -71,7 +71,7 @@ test("mã màu chỉ nằm trong tokens.css, và mọi tên màu được dùng 
     for (const m of text.matchAll(/var\(--color-([\w-]+)\)/g)) used.add(m[1]);
     for (const m of text.matchAll(/(?<![\w-])(?:bg|text|fill|stroke|ring|border)-([a-z][a-z-]*(?:-\d+)?)(?:\/\d+)?(?=["'\s`])/g)) used.add(m[1]);
   }
-  const NOT_COLOR = /^(xs|sm|base|lg|color|\dxl|xl|left|right|center|dashed|separate|transparent|spacing-.*|[btylrx](-\d+)?)$/;
+  const NOT_COLOR = /^(xs|sm|base|lg|color|\dxl|xl|left|right|center|balance|dashed|solid|separate|transparent|spacing-.*|[btylrx](-\d+)?)$/;
   expect(used.size).toBeGreaterThan(20);
   expect([...used].filter((n) => !token[n] && !NOT_COLOR.test(n))).toEqual([]);
 });

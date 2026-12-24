@@ -88,8 +88,8 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
   const hot = heat && cam;
   const uncut = image.qc_flags.includes("fov_not_found");
   return (
-    <Card flat className="mx-auto w-full max-w-[560px] !p-3 md:!p-4"><figure>
-      <div className="aspect-square w-full overflow-hidden rounded-lg bg-photo">
+    <Card flat className="mx-auto w-full max-w-[640px] !p-3 md:sticky md:top-4 md:max-w-[max(20rem,min(640px,calc(100vh-12rem)))] md:!p-4"><figure>
+      <div className="aspect-square w-full overflow-hidden rounded-lg bg-photo swap">
         {hot
           ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />
           : <Picture key="plain" url={image.preview} alt="Ảnh đáy mắt sau tiền xử lý" renew={async () => (await request<ImageInfo>(`/images/${id}`, { signal: alive.current.signal })).preview} />}

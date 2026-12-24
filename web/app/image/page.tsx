@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CircleCheck, TriangleAlert } from "lucide-react";
+import { cn } from "cn";
 import { Fact, Loading, Notice, Origin, PageHead, RopBadge } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
 import { Card, CardTitle, Dial } from "@/components/Glass";
 import { Photo, Picture } from "@/components/Photo";
 import { ApiError } from "@/lib/api";
-import { beside, day, dec, pct } from "@/lib/format";
+import { bar, beside, day, dec } from "@/lib/format";
 import { flagNames, fullLabel, type Got, imageLabel, type ImageInfo, labelNotes, type Lineage, type Prediction, problemText, ropOf, type Similar, useGet } from "@/lib/image";
 import { allowed, PAGES } from "@/lib/pages";
 
@@ -43,25 +44,25 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
   return (
     <>
       <PageHead title={TITLE} back={back} />
-      <div className="grid items-start gap-5 md:grid-cols-[3fr_2fr] xl:grid-cols-[28fr_40fr_32fr] xl:gap-4">
+      <div className="grid items-start gap-5 md:grid-cols-[55fr_45fr] xl:grid-cols-[45fr_55fr] xl:gap-4">
         <Photo id={id} image={d} model={prediction.data?.model_version ?? null} simulated={!!prediction.data?.simulated} why={why} />
-        <div className="grid min-w-0 gap-5 xl:order-first xl:gap-4">
+        <div className="grid min-w-0 gap-5 xl:gap-4">
           <Result {...prediction} />
-          <Card turn={2}><dl className="grid gap-4">
-          {flags.length > 0 && <Fact name="Cần lưu ý">{flags.join("; ")}</Fact>}
-          <Fact name={d.source === "upload" ? "Nhãn" : "Nhãn của bộ dữ liệu"}>
-            <div className="flex flex-wrap items-center gap-2"><RopBadge value={ropOf(d.label)}>{fullLabel(d.label)}</RopBadge>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
-            {notes.length > 0 && <p className="note mt-1">Lưu ý: {notes.join("; ")}</p>}
-          </Fact>
-          <Fact name="Mắt">{d.eye === "OD" ? "Phải" : d.eye === "OS" ? "Trái" : "Không ghi"}</Fact>
-          <Fact name="Máy chụp">{d.device ?? "Không ghi"}, <span className="whitespace-nowrap">ảnh gốc {d.width} × {d.height} px</span></Fact>
-          <Fact name="Nguồn ảnh">{d.source === "upload" ? "Tải lên từ trang web" : `Bộ dữ liệu ${d.source}`}</Fact>
+          <Card flat turn={2}><dl className="grid gap-x-8 gap-y-4 sm:max-md:grid-cols-2 xl:grid-cols-2">
+            <Fact name={d.source === "upload" ? "Nhãn" : "Nhãn của bộ dữ liệu"}>
+              <div className="flex flex-wrap items-center gap-2"><RopBadge value={ropOf(d.label)}>{fullLabel(d.label)}</RopBadge>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
+              {notes.length > 0 && <p className="note mt-1">Lưu ý: {notes.join("; ")}</p>}
+            </Fact>
+            <Fact name="Máy chụp">{d.device ?? "Không ghi"}, <span className="whitespace-nowrap">ảnh gốc {d.width} × {d.height} px</span></Fact>
+            <Fact name="Mắt">{d.eye === "OD" ? "Phải" : d.eye === "OS" ? "Trái" : "Không ghi"}</Fact>
+            <Fact name="Nguồn ảnh">{d.source === "upload" ? "Tải lên từ trang web" : `Bộ dữ liệu ${d.source}`}</Fact>
+            {flags.length > 0 && <Fact name="Cần lưu ý">{flags.join("; ")}</Fact>}
           </dl></Card>
+          <Card flat turn={3}>
+            <h2 className="mb-3">Truy vết dự đoán</h2>
+            {prediction.data ? <Trace id={id} /> : prediction.error ? <p className="note">{noPrediction(prediction.error) ? "Cần có dự đoán trước khi truy vết." : "Chưa đọc được dự đoán nên chưa truy vết được."}</p> : <Loading className="h-60" />}
+          </Card>
         </div>
-        <Card flat turn={3} className="md:col-span-2 xl:col-span-1">
-          <h2 className="mb-3">Truy vết dự đoán</h2>
-          {prediction.data ? <Trace id={id} /> : prediction.error ? <p className="note">{noPrediction(prediction.error) ? "Cần có dự đoán trước khi truy vết." : "Chưa đọc được dự đoán nên chưa truy vết được."}</p> : <Loading className="h-60" />}
-        </Card>
       </div>
       <SimilarImages id={id} />
     </>
@@ -70,19 +71,28 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
 
 function Result({ data: p, error }: Got<Prediction>) {
   const score = p?.probs?.ensemble, limit = p?.threshold;
-  const has = typeof score === "number", bar = typeof limit === "number";
+  const has = typeof score === "number", known = typeof limit === "number";
   const shown = has ? beside(score, limit) : "";
   const marks = p && <>{has && !p.calibrated && <Origin of="uncalibrated" />}{p.simulated && <Origin of="simulated" />}</>;
   return (
-    <Card turn={1}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><CardTitle className="!mb-0">Mô hình dự đoán</CardTitle>{p && <RopBadge value={p.pred === "rop"} />}</div>
+    <Card flat turn={1}>
+      <CardTitle>Mô hình dự đoán</CardTitle>
       {error ? (noPrediction(error) ? <p>Chưa có dự đoán của mô hình đang dùng</p> : <Problem error={error} />) : !p ? <Loading className="h-40" /> : (
-        <>
-          {has && <Dial value={score} top={1} mark={limit} label={`Điểm có ROP ${shown}${p.calibrated ? "" : ", chưa hiệu chỉnh"}${p.simulated ? ", giả lập" : ""}, thang từ 0 tới 100%${bar ? `, ngưỡng ${pct(limit)}` : ""}`}><span className="num">{shown}</span></Dial>}
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-2 empty:hidden">{marks}</div>
-          {has && <p className="mt-2 text-center text-sm">điểm có ROP{bar && <>, vạch là ngưỡng <span className="num">{pct(limit)}</span></>}</p>}
-          <p className="note mt-1 text-center">{p.model_version}</p>
-        </>
+        <div className="grid items-center gap-x-8 gap-y-4 sm:grid-cols-[13rem_1fr] md:max-lg:grid-cols-1">
+          {has && (
+            <div>
+              <Dial value={score} top={1} mark={limit} label={`Điểm có ROP ${shown}${p.calibrated ? "" : ", chưa hiệu chỉnh"}${p.simulated ? ", giả lập" : ""}, thang từ 0 tới 100%${known ? `, ngưỡng ${bar(limit)}` : ""}`}><span className="num">{shown}</span></Dial>
+              <p className="mt-1 text-center text-sm">điểm có ROP</p>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2 empty:hidden">{marks}</div>
+            </div>
+          )}
+          <div className="min-w-0">
+            <RopBadge value={p.pred === "rop"} />
+            {!has && <span className="ml-2 inline-flex gap-2">{marks}</span>}
+            {has && known && <p className="mt-3">{score >= limit ? <>Điểm từ ngưỡng <span className="num">{bar(limit)}</span> trở lên.</> : <>Điểm dưới ngưỡng <span className="num">{bar(limit)}</span>.</>} Vạch trên cung là ngưỡng.</p>}
+            <p className="note mt-1 [overflow-wrap:anywhere]">{p.model_version}</p>
+          </div>
+        </div>
       )}
     </Card>
   );
@@ -110,23 +120,57 @@ function SimilarImages({ id }: { id: string }) {
   );
 }
 
-const Step = ({ name, children }: { name: string; children: React.ReactNode }) => <li className="py-3 last:pb-0"><h3 className="text-sm">{name}</h3><p className="max-w-none text-sm [overflow-wrap:anywhere]">{children}</p></li>;
+/** Mỗi điều thiếu nằm ở mắt xích nào của chuỗi. Mã chưa biết thì nêu ở đầu. */
+const LINKS = ["Dự đoán", "Mô hình", "Dữ liệu huấn luyện", "Ảnh gốc"];
+const WHERE: Record<string, number> = {
+  simulated_prediction: 0, input_checksum_unknown: 0, model_not_found: 1, model_file_mismatch: 1, preprocess_version_mismatch: 1, training_code_unknown: 1,
+  data_version_mismatch: 2, data_version_not_found: 2, training_preprocess_mismatch: 2, data_checksum_unknown: 2, data_code_unknown: 2,
+};
+
+function Joint({ name, problems, last = false, children }: { name: string; problems: string[]; last?: boolean; children: React.ReactNode }) {
+  const bad = problems.length > 0, Icon = bad ? TriangleAlert : CircleCheck;
+  return (
+    <li className={cn("relative pb-5 pl-9", last && "pb-0")}>
+      {!last && <span aria-hidden="true" className={cn("absolute top-6 bottom-0 left-[9px] border-l-2 border-input", bad && "border-dashed")} />}
+      <Icon aria-hidden="true" className={cn("absolute top-0.5 left-0 size-5", bad ? "text-warning" : "text-success")} />
+      <h3 className="text-sm">{name}<span className="sr-only">{bad ? ": thiếu hoặc không khớp" : ": đủ"}</span></h3>
+      {problems.map((p) => <p key={p} className="text-sm font-medium">{problemText(p)}</p>)}
+      <p className="text-sm [overflow-wrap:anywhere]">{children}</p>
+    </li>
+  );
+}
+
+const Code = ({ name, children }: { name: string; children: React.ReactNode }) => <div className="min-w-0"><dt className="note">{name}</dt><dd className="text-sm"><code>{children}</code></dd></div>;
 
 function Trace({ id }: { id: string }) {
   const { data: t, error } = useGet<Lineage>(`/images/${id}/lineage`);
+  if (error) return <Problem error={error} />;
+  if (!t) return <Loading className="h-60" />;
+  const at = (i: number) => t.problems.filter((p) => WHERE[p] === i), stray = t.problems.filter((p) => !(p in WHERE));
+  const broken = LINKS.filter((_, i) => at(i).length > 0).map((n) => n.toLowerCase());
+  const seen = t.image.in_training_set;
   return (
-    error ? <Problem error={error} /> : !t ? <Loading className="h-60" /> : (
-        <>
-          {t.complete
-            ? <Notice kind="success">Đủ mọi mắt xích từ dự đoán về ảnh gốc.</Notice>
-            : <Notice kind="warning"><p>Chuỗi truy vết còn thiếu hoặc không khớp:</p><ul className="list-disc pl-5">{t.problems.map((p) => <li key={p}>{problemText(p)}</li>)}</ul></Notice>}
-          <ol className="mt-3 divide-y">
-            <Step name="Dự đoán">{t.prediction.created_at ? `Tạo ngày ${day(t.prediction.created_at)}. ` : ""}Tiền xử lý {t.prediction.preprocess_version ?? "không ghi"}, ảnh đưa vào mô hình <code>{short(t.prediction.silver_sha256)}</code>.</Step>
-            <Step name="Mô hình">{t.model ? <>{t.model.id}. Tệp <code>{short(t.prediction.onnx_sha256)}</code>, mã huấn luyện <code>{short(t.model.train_code_sha256)}</code>.</> : "Không tìm thấy."}</Step>
-            <Step name="Dữ liệu huấn luyện">{t.data_version ? <>{t.data_version.id}. Mã băm <code>{short(t.data_version.checksum)}</code>, cách chia {t.data_version.split_version ?? "không ghi"}, mã nguồn <code>{short(t.data_version.code_commit)}</code>.</> : "Không tìm thấy."}</Step>
-            <Step name="Ảnh gốc"><code>{t.image.sha256}</code>, {t.image.source === "upload" ? "tải lên từ trang web" : `bộ ${t.image.source}`}{t.image.ingested_at ? `, nạp ngày ${day(t.image.ingested_at)}` : ""}. {t.image.in_training_set === null ? "Không xác định được ảnh có trong tập huấn luyện hay không." : t.image.in_training_set ? "Ảnh này nằm trong tập huấn luyện, nên dự đoán không cho biết mô hình tốt đến đâu trên ảnh mới." : "Ảnh này không nằm trong tập huấn luyện."}</Step>
-          </ol>
-        </>
-      )
+    <>
+      {t.complete
+        ? <Notice kind="success">Đủ mọi mắt xích từ dự đoán về ảnh gốc.</Notice>
+        : <Notice kind="warning">Chuỗi truy vết còn thiếu hoặc không khớp{broken.length > 0 && ` ở ${broken.join(", ")}`}.{stray.map((p) => ` ${problemText(p)}`)}</Notice>}
+      <ol className="mt-5">
+        <Joint name={LINKS[0]} problems={at(0)}>{t.prediction.created_at ? `Tạo ngày ${day(t.prediction.created_at)}.` : "Không ghi ngày tạo."}</Joint>
+        <Joint name={LINKS[1]} problems={at(1)}>{t.model ? t.model.id : at(1).length ? "" : "Không tìm thấy."}</Joint>
+        <Joint name={LINKS[2]} problems={at(2)}>{t.data_version ? t.data_version.id : at(2).length ? "" : "Không tìm thấy."}</Joint>
+        <Joint name={LINKS[3]} problems={at(3)} last>{t.image.source === "upload" ? "Tải lên từ trang web" : `Bộ ${t.image.source}`}{t.image.ingested_at ? `, nạp ngày ${day(t.image.ingested_at)}` : ""}. {seen === null ? "Không xác định được ảnh có trong tập huấn luyện hay không." : seen ? "Ảnh này nằm trong tập huấn luyện, nên dự đoán không cho biết mô hình tốt đến đâu trên ảnh mới." : "Ảnh này không nằm trong tập huấn luyện."}</Joint>
+      </ol>
+      <details className="mt-4">
+        <summary className="link text-sm">Mã băm và phiên bản</summary>
+        <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          <Code name="Phiên bản tiền xử lý">{t.prediction.preprocess_version ?? "không ghi"}</Code>
+          <Code name="Ảnh đưa vào mô hình">{short(t.prediction.silver_sha256)}</Code>
+          <Code name="Tệp mô hình">{short(t.prediction.onnx_sha256)}</Code>
+          {t.model && <Code name="Mã huấn luyện">{short(t.model.train_code_sha256)}</Code>}
+          {t.data_version && <><Code name="Dữ liệu huấn luyện">{short(t.data_version.checksum)}</Code><Code name="Cách chia">{t.data_version.split_version ?? "không ghi"}</Code><Code name="Mã tạo dữ liệu">{short(t.data_version.code_commit)}</Code></>}
+          <div className="min-w-0 sm:col-span-2"><dt className="note">Ảnh gốc</dt><dd className="text-sm"><code>{t.image.sha256}</code></dd></div>
+        </dl>
+      </details>
+    </>
   );
 }

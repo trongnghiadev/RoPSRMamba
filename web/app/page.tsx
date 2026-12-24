@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { cn } from "cn";
 import { Loading, Notice, PageHead } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { Card, Eye } from "@/components/Glass";
@@ -23,11 +23,11 @@ export default function Home() {
       {open.length === 0 && <Notice>Tài khoản này chưa có trang nào dùng được. Đăng xuất rồi chọn tài khoản khác.</Notice>}
       <ul className="grid gap-4 sm:grid-cols-2">
         {open.map((p, i) => (
-          <li key={p.href}>
-            <Card turn={i} className="relative flex h-full flex-col gap-2 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-              <span className="mb-2 flex items-start justify-between"><span className="tile tile-cyan grid size-11 place-items-center rounded-full"><p.icon aria-hidden="true" className="size-5" /></span><ArrowRight aria-hidden="true" className="size-5 text-muted-foreground" /></span>
-              <h2 className="!text-base"><Link href={p.href} className="outline-none after:absolute after:inset-0 after:rounded-xl">{p.name}</Link></h2>
-              <p className="note">{p.about}</p>
+          <li key={p.href} className={cn((i === 0 || (i === open.length - 1 && open.length % 2 === 0)) && "sm:col-span-2")}>
+            <Card turn={i} className={cn("relative flex h-full flex-col gap-1", i === 0 && "md:!p-8", "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring")}>
+              <p.icon aria-hidden="true" className={cn("mb-2 shrink-0 text-link", i === 0 ? "size-8" : "size-6")} />
+              <h2 className={i === 0 ? "!text-[1.75rem] !leading-tight !font-medium tracking-tight" : undefined}><Link href={p.href} className="outline-none after:absolute after:inset-0 after:rounded-xl">{p.name}</Link></h2>
+              <p className={i === 0 ? undefined : "note"}>{p.about}</p>
             </Card>
           </li>
         ))}

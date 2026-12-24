@@ -41,6 +41,13 @@
   .part-coral { background: linear-gradient(90deg, var(--color-coral-1), var(--color-coral-2)); }
   .part-lavender { background: linear-gradient(90deg, var(--color-lavender-1), var(--color-lavender-2)); }
 
+  /* phần sắp mất đi của thanh: sọc đậm trên nền trắng, không chỉ khác màu */
+  .spend { background: repeating-linear-gradient(135deg, var(--color-foreground) 0 2px, var(--color-card) 2px 6px); }
+
+  /* Chuyển động một lần: đường được vẽ ra, ảnh hiện dần khi đổi cách xem */
+  .draw { animation: draw .9s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .swap img { animation: swap .3s ease-out; }
+
   /* Chuyển động lặp chỉ để trang trí. `.still` là nút tạm dừng của người dùng. */
   .hotspot { --glow: var(--color-cyan-2); background: radial-gradient(circle, var(--color-card) 0 12%, var(--glow) 26%, color-mix(in srgb, var(--glow) 45%, transparent) 48%, transparent 70%); animation: breathe 2.4s ease-in-out infinite; }
   .hotspot.alert { --glow: var(--color-coral-2); }
@@ -61,7 +68,7 @@
   .plot .trend { stroke: var(--color-muted-foreground); stroke-width: 2; opacity: 0.5; }
   .plot .event { stroke: var(--color-muted-foreground); stroke-width: 1.5; stroke-dasharray: 6 4; }
   .plot .visit { cursor: pointer; outline: none; }
-  .plot .picked { fill: var(--color-accent); }
+  .plot .picked { fill: var(--color-accent); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
   .plot .visit:focus-visible > .hit { stroke: var(--color-ring); stroke-width: 2; }
 
   /* Kết quả ROP phân biệt bằng hình: đặc, rỗng, viền đứt. Dùng chung cho hình và chú giải. */
@@ -76,10 +83,12 @@
   .cam-scale { background: linear-gradient(to right, var(--color-cam-1), var(--color-cam-2), var(--color-cam-3), var(--color-cam-4)); }
 }
 
+@keyframes draw { from { stroke-dasharray: 1 2; stroke-dashoffset: 1; } to { stroke-dasharray: 1 2; stroke-dashoffset: 0; } }
+@keyframes swap { from { opacity: 0; } }
 @keyframes breathe { 50% { opacity: .55; transform: scale(1.18); } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(500%); } }
 
 @media (prefers-reduced-motion: reduce) {
   .sweep { display: none; }
-  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
