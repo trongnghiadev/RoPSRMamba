@@ -26,7 +26,7 @@ docker compose -f docker/compose.yaml exec r quarto render docker/examples/hello
 
 Kết quả mong đợi: `1`, `PONG`, `Tất cả kiểm tra đạt.`, 5 bộ dữ liệu và `iceberg rows: 5`, tệp `work/quarto/hello.html`.
 
-Báo cáo R (A1–A5) và API (cần đã chạy `spark/repair/run.py` và `spark/jobs/export_stats.py`, xem `spark/README.md`):
+Báo cáo R (A1–A5, A8) và API (cần đã chạy `spark/repair/run.py` và `spark/jobs/export_stats.py`, xem `spark/README.md`):
 
 ```powershell
 docker compose -f docker/compose.yaml exec r bash reports/render.sh
