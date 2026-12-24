@@ -6,7 +6,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from experiments import test_eval as t
+from experiments import final_eval as t
 
 T95 = 0.05
 P = {"data_version": "dv", "data_checksum": "ck", "members": {"a": {"onnx_sha256": "sa"}, "b": {"onnx_sha256": "sb"}},

@@ -2,9 +2,9 @@
 
 Mô hình, nhiệt độ, ngưỡng và quy tắc chọn nằm ở `ref/eval_protocol.json`, commit trước khi mở test. `score` không đọc test khi tệp đó khác
 bản đã commit. Mọi tham số khớp trên val; ở đây không khớp lại gì.
-    python -m experiments.test_eval farfum work/lake farfum_images.csv   -> work/stats/test_eval/farfum.images.csv (cần openpyxl)
-    python -m experiments.test_eval score  work/lake test                -> logit từng ảnh (cần onnxruntime, torch); ngắt thì chạy tiếp
-    python -m experiments.test_eval report work/lake                     -> test_eval.json, predictions.csv (chỉ cần numpy)
+    python -m experiments.final_eval farfum work/lake farfum_images.csv   -> work/stats/final_eval/farfum.images.csv (cần openpyxl)
+    python -m experiments.final_eval score  work/lake test                -> logit từng ảnh (cần onnxruntime, torch); ngắt thì chạy tiếp
+    python -m experiments.final_eval report work/lake                     -> final_eval.json, predictions.csv (chỉ cần numpy)
 """
 import csv
 import hashlib
@@ -19,7 +19,7 @@ import numpy as np
 from experiments.ensemble import apply_weighted, auc, ci, draws, scores, sigmoid
 
 PROTOCOL = "ref/eval_protocol.json"
-OUT = "work/stats/test_eval"
+OUT = "work/stats/final_eval"
 FARFUM = "data/raw/farfum/_meta/Dataset_Labels_v10.xlsx"
 SPLITS = ("test", "test_external")
 COLS = ("image_id", "split_group", "source", "device", "rop_binary", "rop_stage")
@@ -200,7 +200,7 @@ def cmd_report(lake, *splits):
         w.writerow(["split", *COLS, *(f"p_{k}" for k in p["methods"])])
         for s, (rows, z) in dump:
             w.writerows([s, *(r[c] for c in COLS), *(f"{sigmoid(z[k][i]):.8g}" for k in p["methods"])] for i, r in enumerate(rows))
-    with open(f"{OUT}/test_eval.json", "w", encoding="utf-8") as f:
+    with open(f"{OUT}/final_eval.json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1, ensure_ascii=False)
     for s in dict.fromkeys((test, external)):
         r = res[s]
