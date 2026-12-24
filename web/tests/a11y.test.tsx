@@ -1,19 +1,16 @@
 import axe from "axe-core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import DriftPage from "@/app/drift/page";
-import ImagePage from "@/app/image/page";
-import LivePage from "@/app/live/page";
-import Home from "@/app/page";
-import SharedPage from "@/app/shared/page";
-import TimelinePage from "@/app/timeline/page";
-import UploadPage from "@/app/upload/page";
-import { Shell } from "@/components/Shell";
+import "@/features/drift";
+import "@/features/home";
+import "@/features/image";
+import "@/features/live";
+import "@/features/shared";
+import "@/features/timeline";
+import "@/features/upload";
 import { saveSession } from "@/lib/api";
-import { SessionProvider } from "@/lib/session";
-
-let at = "/";
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => at }));
+import { IMAGE_PAGE, PAGES } from "@/lib/pages";
+import { renderApp } from "./app";
 
 const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE", "IMAGE_UPLOAD"];
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -41,9 +38,8 @@ const API: Record<string, unknown> = {
   "/images/i1": { image_id: "i1", source: "s", device: null, eye: null, width: 640, height: 480, case_id: "a", label: { rop_binary: 1, rop_stage: 2, aggressive_rop: null, plus_status: null, treated: null }, qc_flags: ["plus_mapping_unverified"], preview: "/files/a.png" },
 };
 
-function open(page: React.ReactElement, path: string, { signedIn = true, permissions = ALL, answer }: { signedIn?: boolean; permissions?: string[]; answer?: (path: string) => Response | Promise<Response> | undefined } = {}) {
-  at = path;
-  history.replaceState(null, "", path === "/image/" ? "/image/?id=i1" : path);
+function open(path: string, { signedIn = true, permissions = ALL, answer, search = path === "/image/" ? "?id=i1" : "" }: { search?: string; signedIn?: boolean; permissions?: string[]; answer?: (path: string) => Response | Promise<Response> | undefined } = {}) {
+  history.replaceState(null, "", path + search);
   if (signedIn) saveSession({ userId: "u1", token: "t" });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const p = url.replace(/^\/api/, "");
@@ -53,11 +49,11 @@ function open(page: React.ReactElement, path: string, { signedIn = true, permiss
     const hit = Object.keys(API).find((k) => p.startsWith(k));
     return hit ? reply(API[hit]) : reply({ detail: "not_found" }, 404);
   }));
-  render(<SessionProvider><Shell>{page}</Shell></SessionProvider>);
+  renderApp();
 }
 
-async function clean() {
-  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });     // jsdom không vẽ; tương phản kiểm ở tokens.test.ts
+async function clean(part: Element = document.body) {
+  const r = await axe.run(part, { rules: { "color-contrast": { enabled: false } } });     // jsdom không vẽ; tương phản kiểm ở tokens.test.ts
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(" | ")}`)).toEqual([]);
 }
 
@@ -65,19 +61,19 @@ beforeEach(() => { sessionStorage.clear(); vi.spyOn(HTMLCanvasElement.prototype,
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test("đăng nhập", async () => {
-  open(<Home />, "/", { signedIn: false });
+  open("/", { signedIn: false });
   await screen.findByRole("button", { name: "Đăng nhập bằng u1" });
   await clean();
 });
 
 test("phát lại trực tiếp", async () => {
-  open(<LivePage />, "/live/");
+  open("/live/");
   await screen.findByText(/Đang có cảnh báo drift/);
   await clean();
 });
 
 test("drift: đang báo, thiếu số đo ở một cửa sổ", async () => {
-  open(<DriftPage />, "/drift/");
+  open("/drift/");
   await screen.findByText(/Đang có cảnh báo drift về cỡ ảnh/);
   await clean();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
@@ -87,7 +83,7 @@ test("drift: đang báo, thiếu số đo ở một cửa sổ", async () => {
 });
 
 test("dòng thời gian: giả lập có nhãn, chưa rõ không thành không ROP, điểm là điểm có ROP", async () => {
-  open(<TimelinePage />, "/timeline/");
+  open("/timeline/");
   await screen.findByRole("heading", { name: /Lượt 1/ });
   expect(screen.getByText("Giả lập")).toBeTruthy();
   expect(screen.getByRole("cell", { name: "10%" })).toBeTruthy();
@@ -100,7 +96,7 @@ test("dòng thời gian: giả lập có nhãn, chưa rõ không thành không R
 });
 
 test("chi tiết ảnh: mọi số không chắc đều có nhãn", async () => {
-  open(<ImagePage />, "/image/");
+  open("/image/");
   await screen.findByText(/Chuỗi truy vết còn thiếu/);
   await screen.findByText(/Độ giống/);
   for (const t of ["Chưa hiệu chỉnh", "Chưa xác nhận"]) expect(screen.getByText(t)).toBeTruthy();
@@ -109,75 +105,171 @@ test("chi tiết ảnh: mọi số không chắc đều có nhãn", async () => 
 });
 
 test("thống kê chung: ô ẩn ghi ẩn, bảng có nhãn nhiễu", async () => {
-  open(<SharedPage />, "/shared/");
+  open("/shared/");
   fireEvent.click(await screen.findByRole("button", { name: "Xem bảng (trừ 0,5 ε)" }));
   await screen.findByText("Có nhiễu");
   expect(screen.getByRole("cell", { name: "ẩn" })).toBeTruthy();
   await clean();
 });
 
-const PAGES: [string, React.ReactElement, string][] = [["trực tiếp", <LivePage key="l" />, "/live/"], ["dòng thời gian", <TimelinePage key="t" />, "/timeline/"], ["thống kê", <SharedPage key="s" />, "/shared/"], ["ảnh", <ImagePage key="i" />, "/image/"], ["tải ảnh", <UploadPage key="u" />, "/upload/"]];
+const EACH = [["trực tiếp", "/live/"], ["dòng thời gian", "/timeline/"], ["thống kê", "/shared/"], ["ảnh", "/image/"], ["tải ảnh", "/upload/"]];
 
-test.each(PAGES)("%s: có trạng thái đang tải, lỗi và không có quyền", async (_, page, path) => {
-  open(page, path, { answer: () => new Promise<Response>(() => {}) });
+test.each(EACH)("%s: có trạng thái đang tải, lỗi và không có quyền", async (_, path) => {
+  open(path, { answer: () => new Promise<Response>(() => {}) });
   expect((await screen.findAllByText("Đang tải…")).length).toBeGreaterThan(0);
-  await screen.findByRole("button", { name: "Đăng xuất" });
+  await screen.findByRole("button", { name: /^Tài khoản/ });
   expect(screen.getAllByText("Đang tải…").length).toBeGreaterThan(0);          // khung chờ của chính trang, không phải của bước đăng nhập
   await clean();
   cleanup();
-  open(page, path, { answer: () => reply({}, 500) });
+  open(path, { answer: () => reply({}, 500) });
   expect((await screen.findAllByRole("alert"))[0].textContent).toMatch(/API không trả lời được/);
   await clean();
   cleanup();
-  open(page, path, { permissions: [] });
+  open(path, { permissions: [] });
   expect(await screen.findByText(/không có quyền xem trang này/)).toBeTruthy();
   await clean();
 });
 
-test.each(PAGES)("%s: hết phiên thì dẫn tới trang đăng nhập", async (_, page, path) => {
-  open(page, path, { answer: (p) => (p.startsWith("/dev/login") ? reply({}, 404) : reply({ detail: "invalid_token" }, 401)) });
+test.each(EACH)("%s: hết phiên thì dẫn tới trang đăng nhập", async (_, path) => {
+  open(path, { answer: (p) => (p.startsWith("/dev/login") ? reply({}, 404) : reply({ detail: "invalid_token" }, 401)) });
   expect((await screen.findAllByRole("link", { name: "Tới trang đăng nhập" })).length).toBeGreaterThan(0);
 });
 
 test("menu trên màn hình nhỏ mở được và đóng lại sau khi chọn trang", async () => {
-  open(<LivePage />, "/live/");
-  fireEvent.click(await screen.findByRole("button", { name: "Mở menu" }));
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  open("/live/");
+  const opener = await screen.findByRole("button", { name: "Mở menu" });
+  opener.focus();
+  fireEvent.click(opener);
+  await screen.findByRole("dialog");
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });          // một lần Esc là đóng, tiêu điểm về nút mở
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+  fireEvent.click(opener);
   const menu = await screen.findByRole("dialog");
   await clean();
   fireEvent.click([...menu.querySelectorAll("a")].find((a) => a.textContent === "Thống kê chung")!);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await screen.findByRole("heading", { level: 1, name: "Thống kê chung" })).toBeTruthy();
+  expect(location.pathname).toBe("/shared/");
+});
+
+test("mọi trang trong menu đều mở được, đặt tên cửa sổ và đưa tiêu điểm về nội dung", async () => {
+  open("/");
+  await screen.findByRole("heading", { name: /Xin chào/ });
+  const menu = screen.getByRole("navigation", { name: "Các trang" });
+  for (const p of PAGES) {
+    fireEvent.click([...menu.querySelectorAll("a")].find((a) => a.getAttribute("href") === p.href)!);
+    await waitFor(() => expect(document.title).toBe(`${p.name} · ROP`));
+    expect(await screen.findByRole("heading", { level: 1, name: p.name })).toBeTruthy();
+    expect(document.activeElement?.id).toBe("main");
+    expect(menu.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(menu.querySelector('[aria-current="page"]')!.textContent).toBe(p.name);
+  }
+});
+
+test("địa chỉ: trang lạ báo không có, mã ảnh toàn chữ số vẫn là chữ", async () => {
+  open("/khong-co/");
+  expect(await screen.findByRole("heading", { name: "Không có trang này" })).toBeTruthy();
+  await clean();
+  cleanup();
+  const asked: string[] = [];
+  open("/image/", { search: "?id=0012e45", answer: (p) => { asked.push(p); return undefined; } });
+  await waitFor(() => expect(asked).toContain("/images/0012e45"));
+  cleanup();
+  open("/upload/abc/");
+  await screen.findByRole("heading", { name: "Không có trang này" });
+  expect([document.title, document.querySelector('[aria-current="page"]')]).toEqual(["ROP", null]);
+  expect(IMAGE_PAGE.href).toBe("/image/");
+});
+
+test("dòng thời gian trả lời muộn không kéo người dùng khỏi trang họ vừa chọn", async () => {
+  let answer = (_: Response) => {};
+  open("/timeline/", { answer: (p) => (p.startsWith("/cases/") ? new Promise<Response>((r) => { answer = r; }) : undefined) });
+  await screen.findByRole("combobox");
+  const menu = screen.getByRole("navigation", { name: "Các trang" });
+  fireEvent.click([...menu.querySelectorAll("a")].find((a) => a.textContent === "Drift ảnh đầu vào")!);
+  answer(reply(API["/cases/a/timeline"]));
+  expect(await screen.findByRole("heading", { level: 1, name: "Drift ảnh đầu vào" })).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(location.pathname).toBe("/drift/");
+});
+
+test("tìm nhanh: Ctrl+K, gõ tên trang rồi Enter; chỉ có trang được phép", async () => {
+  open("/", { permissions: ["ORG_STATS_VIEW"] });
+  await screen.findByRole("heading", { name: /Xin chào/ });
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.change(await screen.findByRole("combobox", { name: "Tìm nhanh" }), { target: { value: "phat lai" } });          // không cần gõ dấu
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Phát lại trực tiếp"]);
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const opener = screen.getByRole("button", { name: "Tìm trang" });
+  opener.focus();
+  fireEvent.click(opener);
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Tìm nhanh" }), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+  fireEvent.click(opener);
+  const box = await screen.findByRole("combobox", { name: "Tìm nhanh" });
+  expect(screen.queryByRole("option", { name: "Thống kê chung" })).toBeNull();
+  await clean();
+  fireEvent.change(box, { target: { value: "drift" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(await screen.findByRole("heading", { level: 1, name: "Drift ảnh đầu vào" })).toBeTruthy();
+});
+
+test("đổi nền: chọn tối thì cả trang đổi và máy nhớ lựa chọn", async () => {
+  open("/");
+  await screen.findByRole("heading", { name: /Xin chào/ });
+  const pressed = await screen.findByRole("button", { name: "Đổi nền sáng hoặc tối" });
+  fireEvent.keyDown(pressed, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Nền tối" }));
+  expect([document.documentElement.classList.contains("dark"), localStorage.getItem("rop.theme")]).toEqual([true, "dark"]);
+  await new Promise((r) => setTimeout(r, 30));          // menu đóng hẳn rồi mới mở lại, như khi người dùng bấm
+  fireEvent.keyDown(pressed, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Nền sáng" }));
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
+});
+
+test("đăng xuất từ menu tài khoản thì về màn chọn tài khoản", async () => {
+  open("/live/");
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Tài khoản u1" }), { key: "Enter" });
+  await clean(await screen.findByRole("menu"));          // menu gắn thẳng vào body, ngoài các vùng của trang
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Đăng xuất" }));
+  expect(await screen.findByRole("link", { name: "Tới trang đăng nhập" })).toBeTruthy();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  expect(sessionStorage.length).toBe(0);
 });
 
 test("một phần trống: mỗi trang nói vì sao", async () => {
-  open(<LivePage />, "/live/", { answer: (p) => (p.startsWith("/orgs/o/live") ? reply({ ...(API["/orgs/o/live"] as object), total: { ...row, queued: 0, done: 0, failed: 0, rop: 0 } }) : undefined) });
+  open("/live/", { answer: (p) => (p.startsWith("/orgs/o/live") ? reply({ ...(API["/orgs/o/live"] as object), total: { ...row, queued: 0, done: 0, failed: 0, rop: 0 } }) : undefined) });
   expect(await screen.findByText(/Chưa có ảnh nào trong 15 phút qua/)).toBeTruthy();
   cleanup();
-  open(<TimelinePage />, "/timeline/", { answer: (p) => (p.startsWith("/orgs/o/patients") ? reply([]) : undefined) });
+  open("/timeline/", { answer: (p) => (p.startsWith("/orgs/o/patients") ? reply([]) : undefined) });
   expect(await screen.findByText(/không có bệnh nhân nào khám từ hai lượt/)).toBeTruthy();
   cleanup();
-  open(<ImagePage />, "/image/", { answer: (p) => (p.includes("/similar") ? reply({ backbone_version: "b", simulated: false, results: [] }) : undefined) });
+  open("/image/", { answer: (p) => (p.includes("/similar") ? reply({ backbone_version: "b", simulated: false, results: [] }) : undefined) });
   expect(await screen.findByText("Không có ảnh nào khác để so.")).toBeTruthy();
 });
 
 test("một phần lỗi: phần còn lại vẫn dùng được", async () => {
-  open(<ImagePage />, "/image/", { answer: (p) => (p.includes("/similar") ? reply({}, 500) : undefined) });
+  open("/image/", { answer: (p) => (p.includes("/similar") ? reply({}, 500) : undefined) });
   await screen.findByText(/Chuỗi truy vết còn thiếu/);
   expect(screen.getAllByRole("alert")).toHaveLength(1);
   expect(screen.getByText("Có ROP")).toBeTruthy();
   cleanup();
-  open(<TimelinePage />, "/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({}, 500) : undefined) });
+  open("/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({}, 500) : undefined) });
   await screen.findByRole("alert");
   expect(screen.getByRole("combobox")).toBeTruthy();
   cleanup();
-  open(<SharedPage />, "/shared/", { answer: (p) => (p.startsWith("/stats/shared/") ? reply({}, 500) : undefined) });
+  open("/shared/", { answer: (p) => (p.startsWith("/stats/shared/") ? reply({}, 500) : undefined) });
   fireEvent.click(await screen.findByRole("button", { name: /Xem bảng/ }));
   await screen.findByRole("alert");
   expect(screen.getByRole("button", { name: /Xem bảng/ })).toBeTruthy();
   cleanup();
   let n = 0;
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
   try {
-    open(<LivePage />, "/live/", { answer: (p) => (p.startsWith("/orgs/o/live") && ++n > 1 ? reply({}, 500) : undefined) });
+    open("/live/", { answer: (p) => (p.startsWith("/orgs/o/live") && ++n > 1 ? reply({}, 500) : undefined) });
     expect(await screen.findByText(/đọc lại mỗi 3 giây/)).toBeTruthy();
     await vi.advanceTimersByTimeAsync(3100);
     expect(await screen.findByText(/lần đọc được gần nhất/)).toBeTruthy();
@@ -189,7 +281,7 @@ test("một phần lỗi: phần còn lại vẫn dùng được", async () => {
 
 test("lượt có ảnh không ROP lẫn ảnh chưa rõ được vẽ viền đứt, không vẽ như không ROP", async () => {
   const mixed = visit("a", { ...label, rop: false, max_stage: null, plus_status: null }, [{ ...one, rop_binary: 0, rop_stage: null }, { ...one, image_id: "i2", rop_binary: null, rop_stage: null }]);
-  open(<TimelinePage />, "/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({ ...(API["/cases/a/timeline"] as object), visits: [mixed], events: [], warnings: [] }) : undefined) });
+  open("/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({ ...(API["/cases/a/timeline"] as object), visits: [mixed], events: [], warnings: [] }) : undefined) });
   await screen.findByRole("heading", { name: /Lượt 1/ });
   expect([...document.querySelectorAll(".visit circle")].map((c) => c.getAttribute("class"))).toEqual(["mark unknown"]);
   expect(document.querySelector("dl [data-slot=badge]")!.getAttribute("data-variant")).toBe("unknown");

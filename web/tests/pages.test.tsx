@@ -1,19 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import DriftPage from "@/app/drift/page";
-import ImagePage from "@/app/image/page";
-import LivePage from "@/app/live/page";
-import SharedPage from "@/app/shared/page";
-import TimelinePage from "@/app/timeline/page";
+import DriftPage from "@/features/drift";
+import ImagePage from "@/features/image";
+import LivePage from "@/features/live";
+import SharedPage from "@/features/shared";
+import TimelinePage from "@/features/timeline";
 import { Num } from "@/components/Glass";
-import { Wave } from "@/components/LiveCards";
+import { Wave } from "@/features/live/LiveCards";
 import { saveSession } from "@/lib/api";
 import { beside, share } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
-import { SessionProvider } from "@/lib/session";
-
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => location.pathname }));
+import { newClient } from "@/lib/query";
+import { renderPage } from "./app";
 
 const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE"];
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -28,7 +28,7 @@ function open(page: React.ReactElement, routes: Routes, permissions = ALL) {
     return Promise.resolve(hit ? routes[hit](init) : reply({ detail: "not_found" }, 404));
   });
   vi.stubGlobal("fetch", f);
-  render(<SessionProvider>{page}</SessionProvider>);
+  renderPage(page);
   return f;
 }
 
@@ -328,8 +328,9 @@ test("đọc định kỳ: lỗi thì giữ số cũ rồi tự hết lỗi, th�
   let status = 200;
   const f = vi.fn(async (url: string) => reply(status === 200 ? url : { detail: "x" }, status));
   vi.stubGlobal("fetch", f);
-  const go = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  const { result, rerender } = renderHook(({ path }) => usePoll<string>(path, 3), { initialProps: { path: "/a" } });
+  const go = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); await vi.advanceTimersByTimeAsync(1); });          // thêm 1 ms để kết quả tới được component
+  const client = newClient();
+  const { result, rerender } = renderHook(({ path }) => usePoll<string>(path, 3), { initialProps: { path: "/a" }, wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
   await go(0);
   expect([result.current.data, f.mock.calls.length]).toEqual(["/api/a", 1]);
   status = 500;
@@ -340,10 +341,14 @@ test("đọc định kỳ: lỗi thì giữ số cũ rồi tự hết lỗi, th�
   expect(f).toHaveBeenCalledTimes(2);
   await go(1000);
   expect([f.mock.calls.length, result.current.error]).toEqual([3, null]);
-  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  window.dispatchEvent(new Event("visibilitychange"));
   await go(9000);
   expect(f).toHaveBeenCalledTimes(3);
   hidden.mockRestore();
+  window.dispatchEvent(new Event("visibilitychange"));
+  await go(0);
+  expect(f).toHaveBeenCalledTimes(4);
   rerender({ path: "/b" });
   await go(0);
   expect(result.current.data).toBe("/api/b");

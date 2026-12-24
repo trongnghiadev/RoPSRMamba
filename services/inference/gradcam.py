@@ -9,7 +9,7 @@ import numpy as np
 
 STEP = 0.05
 QUALITY = 85
-# Từ ít tới nhiều. Thang trên trang web (--color-cam-* trong web/app/tokens.css) phải giống hệt, web/tests/tokens.test.ts kiểm.
+# Từ ít tới nhiều. Thang trên trang web (--color-cam-* trong web/src/styles/tokens.css) phải giống hệt, web/tests/tokens.test.ts kiểm.
 COLORS = ("#172554", "#1d4ed8", "#0ea5e9", "#67e8f9")
 ALPHA = 0.6                    # độ đậm của màu ở chỗ nhiều nhất
 

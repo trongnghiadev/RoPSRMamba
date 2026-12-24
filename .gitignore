@@ -47,5 +47,4 @@ Thumbs.db
 
 # Web
 web/out/
-web/next-env.d.ts
 *.tsbuildinfo

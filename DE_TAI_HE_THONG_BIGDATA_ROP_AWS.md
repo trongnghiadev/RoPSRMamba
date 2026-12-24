@@ -54,7 +54,7 @@ Kiến trúc được chọn từ các yêu cầu sau, không từ một sơ đ�
 | Định dạng dữ liệu huấn luyện | **WebDataset shard `.tar`** sinh từ bảng gold | JPEG lẻ; TFRecord; Parquet chứa bytes | Đọc tuần tự, ít request S3, hợp với PyTorch; đo so sánh ở E4 |
 | Huấn luyện | **Colab Pro T4** | SageMaker Training GPU | Không có GPU miễn phí trên AWS |
 | Phục vụ mô hình | **Lambda container (ECR) + ONNX Runtime CPU**, bất đồng bộ qua SQS | SageMaker real-time/async endpoint GPU; ECS Fargate | Không có chi phí nền, tự co giãn, nằm trong hạn mức miễn phí; đo độ trễ so với GPU ở E7 |
-| Web | Next.js static trên **S3 + CloudFront**, **API Gateway HTTP API + Lambda**, **Cognito** | EC2/Amplify SSR | Không máy chủ; CloudFront luôn miễn phí trong hạn mức |
+| Web | React (Vite) xuất tệp tĩnh trên **S3 + CloudFront**, **API Gateway HTTP API + Lambda**, **Cognito** | EC2/Amplify SSR | Không máy chủ; CloudFront luôn miễn phí trong hạn mức |
 | Hạ tầng dạng mã | **AWS CDK (Python)** | Click tay trên console | Tạo/xóa toàn bộ bằng một lệnh, tránh tài nguyên quên tắt |
 
 > **Nguyên tắc lưu ảnh:** **ảnh nằm ở S3, MongoDB chỉ giữ metadata, nhãn và đường dẫn ảnh** — không nhúng BinData, không GridFS. Đây cũng là điều kiện để vừa giới hạn 512 MB của M0.
@@ -143,7 +143,7 @@ flowchart LR
     end
 
     subgraph SERVE[Phục vụ · serverless]
-        CF[CloudFront + S3<br/>Next.js]
+        CF[CloudFront + S3<br/>React]
         API[API Gateway + Lambda<br/>FastAPI · Cognito]
         RC[(Upstash Redis<br/>cache · perm_version · rate limit · khóa)]
         Q1[[SQS inference + DLQ]]
@@ -392,7 +392,7 @@ sequenceDiagram
 
 ### 6.9. Web, API, dashboard
 
-- Next.js static trên S3 + CloudFront (OAC, chặn truy cập bucket trực tiếp); API Gateway HTTP API + Lambda FastAPI (Mangum); Cognito nhóm `admin`/`viewer`.
+- React (Vite) xuất tệp tĩnh trên S3 + CloudFront (OAC, chặn truy cập bucket trực tiếp); API Gateway HTTP API + Lambda FastAPI (Mangum); Cognito nhóm `admin`/`viewer`.
 - Trang: upload, kết quả + Grad-CAM, **Data Explorer** (lọc theo nguồn/nhãn/QC/split, xem cặp trùng lặp), **Lineage** (từ dự đoán → dữ liệu), **Pipeline runs** (thời gian, chi phí mỗi job), **Drift**.
 - Số liệu dashboard: truy vấn Athena đã lưu, chạy theo lịch, kết quả nhỏ cache ở S3; không quét lakehouse mỗi lần mở trang.
 
@@ -841,7 +841,7 @@ NAT Gateway · ElastiCache · Elastic IP để không · VPC interface endpoint 
 
 ## 12. Sản phẩm
 
-1. Mã nguồn: CDK, Lambda (ingest/API/inference), job Spark + Step Functions, notebook Colab, frontend Next.js; notebook PySpark truy vấn MongoDB (Q1–Q10); quy tắc sửa dữ liệu kèm test; báo cáo Quarto bằng R.
+1. Mã nguồn: CDK, Lambda (ingest/API/inference), job Spark + Step Functions, notebook Colab, frontend React; notebook PySpark truy vấn MongoDB (Q1–Q10); quy tắc sửa dữ liệu kèm test; báo cáo Quarto bằng R.
 2. Cơ sở dữ liệu MongoDB `rop_ops`: validator, index, phân quyền nhị phân, dump mẫu từ dữ liệu thật kèm script nạp và script kiểm tra (**đã có** trong `seed/`).
 3. Prototype cục bộ (docker compose) chạy toàn bộ luồng MongoDB → PySpark → R không cần AWS.
 4. Lakehouse ROP đa nguồn (Iceberg) với `data_version` tái lập được và báo cáo chất lượng dữ liệu.
