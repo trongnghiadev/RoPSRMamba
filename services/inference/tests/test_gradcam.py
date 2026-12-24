@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from services.inference import handler, models as models_mod
-from services.inference.gradcam import GradCam, overlay
+from services.inference.gradcam import RAMP, GradCam, overlay
 from services.inference.models import DirStore, Models, open_session
 from services.inference.tests.fixtures import add_image, add_model, fundus, pooled_onnx
 
@@ -60,8 +60,21 @@ def test_overlay():
     show = lambda c, s: cv2.imdecode(np.frombuffer(overlay(png, c, s), np.uint8), 1).astype(int)      # noqa: E731
     strong, weak = show(cam, 1.0), show(cam, 0.1)
     assert overlay(png, cam, 1.0)[8:12] == b"WEBP" and strong.shape == (512, 512, 3)
-    assert strong[80, 80, 2] - strong[80, 80, 0] > 50 and abs(strong[400, 400] - 90).max() <= 3      # đỏ đúng chỗ, chỗ khác giữ nguyên
+    assert strong[80, 80, 0] - strong[80, 80, 2] > 50 and abs(strong[400, 400] - 90).max() <= 3      # xanh đúng chỗ, chỗ khác giữ nguyên
     assert abs(weak - 90).max() < 15 and abs(show(cam * 0, 0.0) - 90).max() <= 3
+
+
+def test_color_gets_lighter_with_heat():
+    light = (RAMP / 255) ** 2.2 @ [0.0722, 0.7152, 0.2126]
+    assert RAMP.shape == (256, 3) and (np.diff(light) > 0).all()
+    assert RAMP[[0, 85, 170, 255]].tolist() == [[0x54, 0x25, 0x17], [0xD8, 0x4E, 0x1D], [0xE9, 0xA5, 0x0E], [0xF9, 0xE8, 0x67]]      # BGR
+
+
+def test_overlay_blends_by_heat_and_share():
+    img = np.full((512, 512, 3), 90, np.uint8)
+    out = cv2.imdecode(np.frombuffer(overlay(cv2.imencode(".png", img)[1].tobytes(), np.ones((16, 16)), 2 / 3), np.uint8), 1)
+    # nhiệt 2/3 ở mọi điểm: màu thứ ba, phủ 0,6 · 2/3 = 40 %
+    assert abs(out[256, 256] - (0.6 * 90 + 0.4 * np.array([0xE9, 0xA5, 0x0E]))).max() <= 3
 
 
 def test_explain_uses_the_registered_file(tmp_path):

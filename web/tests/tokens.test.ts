@@ -49,6 +49,14 @@ test("màu biểu đồ liền kề phân biệt được, kể cả khi mù mà
   }
 });
 
+test("thang màu Grad-CAM trên trang giống thang tô lên ảnh, và sáng dần", () => {
+  const painted = read("../services/inference/gradcam.py").match(/^COLORS = \((.*)\)$/m)![1].match(/#[0-9a-f]{6}/g)!;
+  const names = painted.map((_, i) => `cam-${i + 1}`);
+  expect(names.map((n) => token[n])).toEqual(painted);
+  expect(read("app/globals.css")).toContain(`.cam-scale { background: linear-gradient(to right, ${names.map((n) => `var(--color-${n})`).join(", ")}); }`);
+  expect(painted.map(light)).toEqual(painted.map(light).sort((a, b) => a - b));
+});
+
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)]));
 
 test("mã màu chỉ nằm trong tokens.css, và mọi tên màu được dùng đều có thật", () => {

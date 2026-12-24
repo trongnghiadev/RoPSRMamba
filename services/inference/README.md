@@ -42,7 +42,8 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 
 - Tính từ đúng tệp ONNX đã tạo ra dự đoán, không xuất lại: lấy bản đồ đặc trưng ngay trước bước gộp cuối, trọng số kênh là đạo hàm của phần đầu ra tính bằng sai phân (`gradcam.py`).
 - Bản đồ luôn là vùng đẩy điểm về phía **có ROP**, kể cả khi dự đoán là không.
-- **Khác Grad-CAM thường dùng:** độ đậm nhân với `share`, phần đẩy lên trong tổng các đóng góp lên và xuống. Cách thường dùng chia mỗi bản đồ cho giá trị lớn nhất của chính nó, nên ảnh chắc chắn không ROP vẫn hiện vùng đỏ đậm.
+- **Khác Grad-CAM thường dùng:** độ đậm nhân với `share`, phần đẩy lên trong tổng các đóng góp lên và xuống. Cách thường dùng chia mỗi bản đồ cho giá trị lớn nhất của chính nó, nên ảnh chắc chắn không ROP vẫn hiện vùng màu đậm.
+- Màu đi một chiều từ xanh đậm tới lục lam sáng, thay cho thang cầu vồng. Không dùng Inferno hay Viridis: đáy mắt vốn cam vàng nên vùng nóng lẫn vào nền, nhất là với người mù màu đỏ hoặc xanh lá (bảng dưới).
 - Xác suất và ảnh tiền xử lý phải khớp dự đoán đã lưu, nếu không job báo `prediction_mismatch`.
 - Độ phân giải gốc chỉ 16×16 ô, vùng màu là gần đúng. Có lúc bản đồ lan ra ngoài đáy mắt. Chỉ để tham khảo, **không phải vị trí tổn thương**.
 
@@ -56,6 +57,19 @@ So với autograd của PyTorch trên 16 ảnh val (`compare_gradcam`, cần tor
 | MobileNetV3-Large | 3,8e-3 | 0,17 (0,10–0,28) | 0,80 (0,56–0,87) | 6 % (22 %) |
 
 MobileNetV3 lệch nhiều hơn vì đầu ra không tuyến tính, sai phân chỉ là xấp xỉ. Bản đồ gần rỗng thì lệch tương đối lớn hơn: thử rộng ra 60 ảnh val, Xception lệch tới 6,1e-3 ở một ảnh có `share` gần 0, không nhìn thấy trên ảnh phủ màu.
+
+Vùng nóng khác màu ảnh gốc bao nhiêu, đo trên bản đồ của DenseNet-121 ở 10 ảnh từ bốn nguồn có `share` từ 0,7. "Khác biệt" là khoảng cách OKLab nhân 100, trung vị ở 5 % điểm nóng nhất. "Tương quan" là tương quan hạng giữa độ nóng và khoảng cách đó trong từng ảnh, chỉ tính điểm trong đáy mắt có nhiệt trên 0,1; ghi trung vị (thấp nhất). Mù màu là mô phỏng của Machado và cộng sự (2009). Mẫu nhỏ, chỉ đủ để chọn màu:
+
+| Thang màu, phủ 60 % | Khác biệt: thường / mù đỏ / mù xanh lá | Tương quan: thường / mù đỏ / mù xanh lá |
+|---|---|---|
+| Cầu vồng (JET) | 12,0 / 11,0 / 9,2 | 0,90 (0,75) / 0,77 (0,37) / 0,74 (0,25) |
+| Inferno | 7,6 / 7,0 / 6,4 | 0,89 (0,70) / 0,60 (0,25) / 0,48 (0,18) |
+| Viridis | 8,6 / 5,9 / 4,2 | 0,89 (0,82) / 0,64 (0,30) / 0,68 (0,27) |
+| **Đang dùng** | 9,6 / 7,3 / 8,4 | 0,96 (0,83) / 0,95 (0,77) / 0,94 (0,70) |
+
+Thang cầu vồng nổi hơn, nhưng khi mù màu thì độ nổi đi theo độ nóng kém hơn, có ảnh chỉ 0,25. Chưa thử với người đọc.
+
+Bản đồ đã lưu không tự tô lại. Đổi thang màu thì phải bỏ `gradcam_key` của các dự đoán đã có bản đồ để tính lại.
 
 ## Gọi trực tiếp
 

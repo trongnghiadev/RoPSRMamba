@@ -43,7 +43,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Tới nội dung</a>
       {me && (
-        <aside className={cn("sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-card lg:flex", small ? "w-[72px]" : "w-64")}>
+        <aside className={cn("sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-card lg:flex", small ? "w-18" : "w-64")}>
           <Link href="/" className="flex h-16 items-center border-b px-6 text-xl font-bold">ROP</Link>
           <Nav permissions={me.permissions} small={small} />
           <Button variant="ghost" className="mx-3 mt-auto mb-3 justify-start px-3" aria-expanded={!small} aria-label={small ? "Mở rộng menu" : "Thu gọn menu"} onClick={() => setChosen(!small)}>
