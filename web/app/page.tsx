@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Loading, Notice, PageHead } from "@/components/Common";
 import { Problem } from "@/components/Gate";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, devUsers, type DevUser } from "@/lib/api";
 import { allowed, PAGES } from "@/lib/pages";
 import { useSession } from "@/lib/session";
@@ -10,15 +13,15 @@ const ROLES: Record<string, string> = { doctor: "bác sĩ", technician: "kỹ th
 
 export default function Home() {
   const { me, ready, error } = useSession();
-  if (!ready) return <p className="muted">Đang tải…</p>;
+  if (!ready) return <Loading />;
   if (!me) return <SignIn before={error} />;
   const open = PAGES.filter((p) => allowed(p.needs, me.permissions));
   return (
     <>
-      <h1>Xin chào {me.id}</h1>
-      {open.length === 0 && <p>Tài khoản này chưa có trang nào dùng được. Đăng xuất rồi chọn tài khoản khác.</p>}
-      <ul className="pages">
-        {open.map((p) => <li key={p.href}><Link href={p.href}>{p.name}</Link><p>{p.about}</p></li>)}
+      <PageHead title={`Xin chào ${me.id}`} />
+      {open.length === 0 && <Notice>Tài khoản này chưa có trang nào dùng được. Đăng xuất rồi chọn tài khoản khác.</Notice>}
+      <ul className="max-w-3xl divide-y">
+        {open.map((p) => <li key={p.href} className="py-4"><Link href={p.href} className="link font-semibold">{p.name}</Link><p className="mt-1">{p.about}</p></li>)}
       </ul>
     </>
   );
@@ -41,26 +44,27 @@ function SignIn({ before }: { before: unknown }) {
   };
   return (
     <>
-      <h1>Chọn người dùng mô phỏng</h1>
-      <p>Bản chạy trên máy không có mật khẩu. Mỗi tài khoản thấy những trang khác nhau theo quyền của mình.</p>
-      {closed ? <p role="alert" className="problem">API chưa mở đăng nhập giả lập. Chạy API với biến môi trường <code>DEV_LOGIN=1</code>.</p> : error ? <Problem error={error} /> : null}
-      {users && (
-        <div className="scroll">
-          <table>
-            <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Trang dùng được</th><th><span className="sr">Đăng nhập</span></th></tr></thead>
-            <tbody>
+      <PageHead title="Chọn người dùng mô phỏng" about="Bản chạy trên máy không có mật khẩu. Mỗi tài khoản thấy những trang khác nhau theo quyền của mình." />
+      <div className="space-y-4">
+        {closed ? <Notice kind="error">API chưa mở đăng nhập giả lập. Chạy API với biến môi trường <code>DEV_LOGIN=1</code>.</Notice> : error ? <Problem error={error} /> : null}
+        {!users && !error && <Loading className="h-72" />}
+        {users?.length === 0 && <Notice>Database chưa có người dùng nào. Nạp dữ liệu mẫu rồi tải lại trang.</Notice>}
+        {users && users.length > 0 && (
+          <Table label="Tài khoản mô phỏng">
+            <TableHeader><tr><TableHead>Tài khoản</TableHead><TableHead>Vai trò</TableHead><TableHead>Trang dùng được</TableHead><TableHead><span className="sr-only">Đăng nhập</span></TableHead></tr></TableHeader>
+            <TableBody>
               {users.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.id}</td>
-                  <td>{u.roles.map((r) => ROLES[r] ?? r).join(", ") || "—"}</td>
-                  <td>{PAGES.filter((p) => allowed(p.needs, u.permissions)).map((p) => p.name).join(", ") || "—"}</td>
-                  <td><button type="button" disabled={busy !== ""} onClick={() => enter(u.id)} aria-label={`Đăng nhập bằng ${u.id}`}>{busy === u.id ? "Đang vào…" : "Đăng nhập"}</button></td>
-                </tr>
+                <TableRow key={u.id}>
+                  <TableCell>{u.id}</TableCell>
+                  <TableCell>{u.roles.map((r) => ROLES[r] ?? r).join(", ") || "—"}</TableCell>
+                  <TableCell>{PAGES.filter((p) => allowed(p.needs, u.permissions)).map((p) => p.name).join(", ") || "—"}</TableCell>
+                  <TableCell className="text-right"><Button variant="secondary" size="sm" disabled={busy !== ""} onClick={() => enter(u.id)} aria-label={`Đăng nhập bằng ${u.id}`}>{busy === u.id ? "Đang vào…" : "Đăng nhập"}</Button></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </TableBody>
+          </Table>
+        )}
+      </div>
     </>
   );
 }

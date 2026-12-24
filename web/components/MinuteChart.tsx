@@ -16,15 +16,15 @@ export function MinuteChart({ rows }: { rows: Minute[] }) {
   const drift = rows.some((r) => r.drift > 0);
   const m = on === null ? null : rows[on];
   return (
-    <figure className="chart">
-      <div className="readout" aria-live="off">
+    <figure className="rounded-lg border bg-card p-4">
+      <div className="min-h-6 text-sm" aria-live="off">
         {m ? <><strong>{int(m.done)} ảnh</strong> lúc {clock(m.minute)}, {int(m.rop)} có ROP{m.drift > 0 && `, ${int(m.drift)} bị báo drift`}{m.failed > 0 && `, ${int(m.failed)} lỗi`}</>
-          : <span className="muted">Trỏ vào một cột để xem số của phút đó.{drift && " Dấu ▲ là phút có cảnh báo drift."}</span>}
+          : <span className="text-muted-foreground">Trỏ hoặc chạm vào một cột để xem số của phút đó.{drift && " Dấu ▲ là phút có cảnh báo drift."}</span>}
       </div>
-      <div className="scroll"><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Số ảnh có dự đoán trong ${rows.length} phút gần nhất, cao nhất ${Math.max(...rows.map((r) => r.done))} ảnh một phút`} onPointerLeave={() => setOn(null)}>
+      <div role="region" aria-label="Biểu đồ số ảnh theo phút" tabIndex={0} className="overflow-x-auto"><svg className="plot min-w-[540px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Số ảnh có dự đoán trong ${rows.length} phút gần nhất, cao nhất ${Math.max(...rows.map((r) => r.done))} ảnh một phút`} onPointerLeave={(e) => { if (e.pointerType === "mouse") setOn(null); }}>
         {scale.map((v) => (
           <g key={v}>
-            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid" : "axis"} />
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid-line" : "axis-line"} />
             <text x={L - 8} y={y(v) + 4} textAnchor="end">{int(v)}</text>
           </g>
         ))}
@@ -34,7 +34,7 @@ export function MinuteChart({ rows }: { rows: Minute[] }) {
             <g key={r.minute} onPointerEnter={() => setOn(i)}>
               <rect x={L + i * band} y={0} width={band} height={H - B} fill="transparent" />
               {h > 0 && <path className={on === i ? "bar on" : "bar"} d={`M${x},${H - B}v${-(h - c)}q0,${-c} ${c},${-c}h${bar - 2 * c}q${c},0 ${c},${c}v${h - c}z`} />}
-              {r.drift > 0 && <text className="flag" x={x + bar / 2} y={y(r.done) - 6} textAnchor="middle">▲</text>}
+              {r.drift > 0 && <text className="ink" x={x + bar / 2} y={y(r.done) - 6} textAnchor="middle">▲</text>}
               {i % every === 0 && <text x={x + bar / 2} y={H - 8} textAnchor="middle">{clock(r.minute)}</text>}
             </g>
           );

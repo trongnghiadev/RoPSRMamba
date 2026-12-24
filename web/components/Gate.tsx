@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { message } from "@/lib/api";
+import { Loading, Notice, PageHead } from "@/components/Common";
+import { ApiError, message } from "@/lib/api";
 import { allowed, IMAGE_PAGE, PAGES } from "@/lib/pages";
 import { type Me, useSession } from "@/lib/session";
 
@@ -8,23 +9,30 @@ import { type Me, useSession } from "@/lib/session";
 export function Gate({ href, children }: { href: string; children: (me: Me) => React.ReactNode }) {
   const { me, ready, error } = useSession();
   const page = [...PAGES, IMAGE_PAGE].find((p) => p.href === href)!;
-  if (!ready) return <p className="muted">Đang tải…</p>;
+  if (!ready) return <><PageHead title={page.name} /><Loading /></>;
   if (!me) return (
     <>
-      <h1>{page.name}</h1>
+      <PageHead title={page.name} />
       {error ? <Problem error={error} /> : <p>Bạn cần đăng nhập để xem trang này.</p>}
-      <p><Link href="/">Tới trang đăng nhập</Link></p>
+      <p className="mt-4"><Link href="/" className="link">Tới trang đăng nhập</Link></p>
     </>
   );
   if (!allowed(page.needs, me.permissions)) return (
     <>
-      <h1>{page.name}</h1>
-      <p>Tài khoản {me.id} không có quyền xem trang này. Trang dành cho {page.who}.</p>
+      <PageHead title={page.name} />
+      <Notice>Tài khoản {me.id} không có quyền xem trang này. Trang dành cho {page.who}.</Notice>
     </>
   );
   return <>{children(me)}</>;
 }
 
 export function Problem({ error }: { error: unknown }) {
-  return <p role="alert" className="problem"><span aria-hidden="true">⚠</span> {message(error)}</p>;
+  const { me, signOut } = useSession();
+  const expired = me && error instanceof ApiError && error.status === 401;
+  return (
+    <Notice kind="error">
+      {message(error)}
+      {expired && <> <Link href="/" className="link" onClick={signOut}>Tới trang đăng nhập</Link></>}
+    </Notice>
+  );
 }

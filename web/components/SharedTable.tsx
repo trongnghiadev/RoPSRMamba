@@ -1,3 +1,5 @@
+import { Notice, Origin } from "@/components/Common";
+import { Table as Grid, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { int, pct, ticks } from "@/lib/format";
 import { type Cell, describe, DIMS, eps, grid, shade, type Table } from "@/lib/shared";
 
@@ -6,14 +8,14 @@ const SHAPE: Record<string, [string, string]> = { rop_rate_by_ga_bw: ["ga_weeks"
 export function SharedTable({ table: t, title, note }: { table: Table; title: string; note?: string | null }) {
   const hidden = t.cells.filter((c) => c.hidden).length;
   return (
-    <section className="result">
-      <h2>{title}{t.year ? `, ${t.year}` : ""}</h2>
-      {note && <p className="status warn"><span aria-hidden="true">⚠</span> {note}</p>}
-      <p className="muted" aria-live="polite">
+    <section className="space-y-4">
+      <h2 className="flex flex-wrap items-center gap-3">{title}{t.year ? `, ${t.year}` : ""} <Origin of="noisy" /></h2>
+      {note && <Notice kind="warning">{note}</Notice>}
+      <p className="note" aria-live="polite">
         {t.charged ? `Vừa trừ ${eps(t.epsilon)} ε.` : "Bảng này đã hỏi trong tháng, không trừ thêm ε."} Gồm {t.orgs_included.length} đơn vị: {t.orgs_included.join(", ")}.
       </p>
-      {hidden === t.cells.length ? <p>Mọi ô đều bị ẩn vì số bệnh nhân dưới ngưỡng.</p> : SHAPE[t.template] ? <Heat t={t} /> : <Months t={t} />}
-      <p className="muted">
+      {hidden === t.cells.length ? <Notice>Mọi ô đều bị ẩn vì số đã có nhiễu dưới ngưỡng.</Notice> : SHAPE[t.template] ? <Heat t={t} /> : <Months t={t} />}
+      <p className="note">
         Số bệnh nhân lệch tối đa {int(t.count_margin_95)} so với số thật ở 95% số lần. Ô chỉ hiện khi số đã có nhiễu từ {t.shown_from} trở lên; {hidden} trên {t.cells.length} ô bị ẩn.
         Mỗi bộ dữ liệu chọn ca theo cách riêng nên đây không phải tỉ lệ mắc bệnh.
       </p>
@@ -27,8 +29,8 @@ function Heat({ t }: { t: Table }) {
   const value = (c: Cell) => (c.hidden ? undefined : c.rop_rate ?? c.patients);
   const max = t.template === "rop_rate_by_ga_bw" ? 1 : Math.max(...t.cells.map((c) => value(c) ?? 0));
   return (
-    <div className="scroll">
-      <table className="heat">
+    <div role="region" aria-label="Bảng nhiệt" tabIndex={0} className="overflow-x-auto rounded-lg border bg-card p-4">
+      <table className="w-full border-separate border-spacing-0.5 text-sm [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_thead_tr:last-child_th]:text-right">
         <thead>
           <tr><th rowSpan={2} scope="col">{DIMS[row]}</th><th colSpan={g.cols.length} scope="colgroup">{DIMS[col]}</th></tr>
           <tr>{g.cols.map((c) => <th key={c} scope="col">{c}</th>)}</tr>
@@ -39,8 +41,8 @@ function Heat({ t }: { t: Table }) {
               {g.cols.map((c) => {
                 const x = g.cell(r, c);
                 return (
-                  <td key={c} className={`h${shade(value(x), max)}`} title={describe(x, t.count_margin_95)}>
-                    {x.hidden ? "ẩn" : x.rop_rate === undefined ? int(x.patients!) : <><b>{pct(x.rop_rate)}</b><small>± {int(x.rate_margin_95! * 100)} điểm %, {int(x.patients!)} người</small></>}
+                  <td key={c} className={`num min-w-24 rounded-sm px-3 py-2 text-right heat-${shade(value(x), max)}`} title={describe(x, t.count_margin_95)}>
+                    {x.hidden ? "ẩn" : x.rop_rate === undefined ? int(x.patients!) : <><b className="font-semibold">{pct(x.rop_rate)}</b><small className="block text-[13px] whitespace-nowrap">± {int(x.rate_margin_95! * 100)} điểm %, {int(x.patients!)} người</small></>}
                   </td>
                 );
               })}
@@ -60,9 +62,9 @@ function Months({ t }: { t: Table }) {
   const y = (v: number) => H - B - (v / scale[scale.length - 1]) * (H - T - B);
   const band = (W - L - R) / t.cells.length;
   return (
-    <figure className="chart">
-      <div className="scroll"><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Số bệnh nhân theo tháng, kèm khoảng sai số. Số cụ thể ở bảng bên dưới.">
-        {scale.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid" : "axis"} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{int(v)}</text></g>)}
+    <figure className="rounded-lg border bg-card p-4">
+      <div role="region" aria-label="Biểu đồ theo tháng" tabIndex={0} className="overflow-x-auto"><svg className="plot min-w-[540px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Số bệnh nhân theo tháng, kèm khoảng sai số. Số cụ thể ở bảng bên dưới.">
+        {scale.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid-line" : "axis-line"} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{int(v)}</text></g>)}
         {t.cells.map((c, i) => {
           const x = L + (i + 0.5) * band;
           return (
@@ -79,9 +81,9 @@ function Months({ t }: { t: Table }) {
         })}
         <text x={L + (W - L - R) / 2} y={H - 4} textAnchor="middle">Tháng</text>
       </svg></div>
-      <details><summary>Xem dạng bảng</summary>
-        <div className="scroll"><table className="num"><thead><tr><th>Tháng</th><th>Bệnh nhân</th></tr></thead>
-          <tbody>{t.cells.map((c) => <tr key={String(c.month)}><td>{String(c.month)}</td><td>{c.hidden ? "ẩn" : `${int(c.patients!)} ± ${int(e)}`}</td></tr>)}</tbody></table></div>
+      <details className="mt-3"><summary className="link text-sm">Xem dạng bảng</summary>
+        <div className="mt-3"><Grid label="Số bệnh nhân theo tháng"><TableHeader><tr><TableHead>Tháng</TableHead><TableHead num>Bệnh nhân</TableHead></tr></TableHeader>
+          <TableBody>{t.cells.map((c) => <TableRow key={String(c.month)}><TableCell className="num">{String(c.month)}</TableCell><TableCell num>{c.hidden ? "ẩn" : `${int(c.patients!)} ± ${int(e)}`}</TableCell></TableRow>)}</TableBody></Grid></div>
       </details>
     </figure>
   );

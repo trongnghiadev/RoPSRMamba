@@ -3,7 +3,7 @@ import { ApiError, loadSession, message, request, saveSession } from "@/lib/api"
 import { day, ticks } from "@/lib/format";
 import { delay } from "@/lib/live";
 import { type Cell, describe as text, grid, shade } from "@/lib/shared";
-import { labelText, positions, rowOf, type Label, type Timeline, type Visit } from "@/lib/timeline";
+import { labelText, positions, ropScore, rowOf, type Label, type Timeline, type Visit } from "@/lib/timeline";
 
 const L = (o: Partial<Label> = {}): Label => ({ rop: false, max_stage: null, aggressive_rop: null, plus_status: null, treated: null, ...o });
 const V = (o: Partial<Label> = {}, images: (number | null)[] = [0]) => ({ label: L(o), images: images.map((rop_binary) => ({ rop_binary })) }) as unknown as Visit;
@@ -97,4 +97,10 @@ test("nhiều yêu cầu cùng hết hạn chỉ xin token một lần; tài kho
 test("thông báo lỗi", () => {
   expect(message(new ApiError(429, "privacy_budget_exhausted"))).toMatch(/Ngân sách/);
   expect(message(new ApiError(500, "http_500"))).toMatch(/API không trả lời được/);
+});
+
+test("điểm có ROP của ảnh dự đoán không ROP là phần bù", () => {
+  expect(ropScore({ pred: "rop", confidence: 0.9 })).toBe(0.9);
+  expect(ropScore({ pred: "no_rop", confidence: 0.9 })).toBeCloseTo(0.1);
+  expect(ropScore({ pred: null, confidence: null })).toBeNull();
 });
