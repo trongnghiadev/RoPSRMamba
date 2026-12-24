@@ -140,8 +140,11 @@ Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (kh
 | `dv-20261222-1` | chạy J1→J8 từng job | 7073578578787080381 | 2d39167 | – | `cf09ad7f…1011` |
 | `dv-20261222-2` | `build_data_version` (`bdv-20261222133540-4592`), 10 bước | 7577676435287179729 | 5186813 | 1.681 s | `cf09ad7f…1011` |
 | `dv-20261222-3` | `build_data_version` (`bdv-20261222150450-f31b`), 11 bước, có thêm `j1_colab` | 8246263652255271777 | 75b6ef6 | 2.350 s | `cf09ad7f…1011` |
+| `dv-20261224-1` | ánh xạ nhãn `lm-0.2`; chỉ chạy lại J1, J2, J6, J7, J8 (`bdv-20261224070633-lm02`) | 7427031203267297776 | 6f54191 | – | `cf09ad7f…1011` |
 
-Ba lần dựng cho cùng checksum và cùng số ảnh mỗi split: train 5.082, val 1.090, test 1.088, test_external 743. Lần 3 chạy chung máy với các truy vấn RQ1 nên J5 chậm hơn (1.160 s so với 742 s). Ba lần cùng ảnh nguồn, cùng `split_version` sp-0.1 và `preprocess_version` pv-0.1. Mỗi lần đọc lại toàn bộ từ `landing/` và MongoDB, tạo snapshot manifest mới. Đây là tái lập trên cùng một máy; chưa kiểm tra trên EC2 hay với phiên bản thư viện khác.
+`lm-0.2` bỏ `treated` của 379 ảnh Ostrava "status post ROP". Các ảnh này không có `rop_binary` nên vốn không nằm trong tập nào: manifest giống hệt `dv-20261222-3` và checksum không đổi, kết quả mô hình đo trên `dv-20261222-3` vẫn dùng được.
+
+Ba lần dựng đầu cho cùng checksum và cùng số ảnh mỗi split: train 5.082, val 1.090, test 1.088, test_external 743. Lần 3 chạy chung máy với các truy vấn RQ1 nên J5 chậm hơn (1.160 s so với 742 s). Ba lần cùng ảnh nguồn, cùng `split_version` sp-0.1 và `preprocess_version` pv-0.1. Mỗi lần đọc lại toàn bộ từ `landing/` và MongoDB, tạo snapshot manifest mới. Đây là tái lập trên cùng một máy; chưa kiểm tra trên EC2 hay với phiên bản thư viện khác.
 
 
 ## E4: định dạng dữ liệu huấn luyện (Colab T4, 23/12/2026)

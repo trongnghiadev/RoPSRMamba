@@ -24,7 +24,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 - **Dòng thời gian bệnh nhân** (`app/timeline.py`): từ một ca, trả mọi lượt khám của bệnh nhân đó trong đơn vị, kèm nhãn gộp từ ảnh và dự đoán của mô hình đang dùng.
   - Giá trị `null` là không biết, khác với `false`. Thể hung hãn nằm ở `aggressive_rop`, thường không có giai đoạn.
   - Mốc là lần đầu *thấy* trong dữ liệu, không phải thời điểm xảy ra: `first_rop`, `first_treated` (nguồn ghi đã điều trị laser; Ostrava không có mốc này vì nhãn "st.p. ROP" không nói đã điều trị hay tự thoái triển), `first_no_rop_after_rop` (mọi mắt từng có ROP đều đã được gán không ROP).
-  - Cảnh báo khi dự đoán trên cùng mắt chuyển từ có ROP sang không ROP mà chưa lượt nào ghi điều trị. Chỉ để xem lại, vì ROP nhẹ có thể tự thoái triển.
+  - Cảnh báo khi dự đoán trên cùng mắt chuyển từ có ROP sang không ROP mà chưa lượt nào ghi điều trị (lượt chỉ có nhãn "st.p. ROP" của Ostrava không tính là đã điều trị). Chỉ để xem lại, vì ROP nhẹ có thể tự thoái triển.
   - Ostrava, FARFUM và HVDROPDB không ghi mắt (`eye_known` là `false`), nên mốc và cảnh báo khi đó so cả lượt khám.
   - `axis` là `pma` (Ostrava) hoặc `exam_date` (ROP-VL) tùy trường nào là số thật ở mọi lượt; `null` khi không trường nào đạt.
   - Không trả `patient_key`, cân nặng, giới tính. `case_code` của dữ liệu công khai có chứa mã bệnh nhân giả danh của bộ gốc. HVDROPDB không có mã bệnh nhân nên chỉ trả đúng ca được hỏi.

@@ -131,3 +131,11 @@ def test_label_map_table_written_once(spark):
     finally:
         spark.sql("DROP TABLE IF EXISTS local.test_j2.label_map")
         spark.sql("DROP NAMESPACE IF EXISTS local.test_j2")
+
+
+def test_past_rop_comes_from_the_raw_label(spark):
+    from spark.jobs.export_stats import visit_labels
+    t = "case_id string, status string, labels struct<raw:string,unified:struct<rop_binary:int>>"
+    img = spark.createDataFrame([("a", "ingested", ('{"DG": 9, "PF": 0}', (None,))), ("a", "ingested", ('{"DG": 0}', (0,))),
+                                 ("b", "ingested", ('{"DG": 3}', (1,))), ("c", "excluded", ('{"DG": 9}', (None,)))], t)
+    assert {r._id: (r.rop, r.past_rop) for r in visit_labels(img).collect()} == {"a": (0, True), "b": (1, False)}

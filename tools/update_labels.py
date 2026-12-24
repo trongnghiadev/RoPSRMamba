@@ -2,7 +2,8 @@
 
 Nạp lại cả seed (`load_seed --drop`) sẽ xóa `split`, `dup_group`, mô hình đã ghi vào MongoDB; nạp upsert thì ghi đè cả
 document. Script này chỉ đổi `labels.unified` và `updated_at` (để J1 nhận ra). Lọc theo nhãn cũ đọc được: document đổi
-trong lúc chạy thì bỏ qua và báo số lượng. Chạy lại lần hai không ghi gì.
+trong lúc chạy thì bỏ qua và báo số lượng. Chạy lại lần hai không ghi gì. Không chạy J1 xen giữa: J1 có thể dời watermark
+qua `updated_at` của lô chưa ghi xong và bỏ sót ảnh đó.
 Thứ tự: sửa label_map.yaml và build_seed.py → build_seed.py → update_labels.py → build_data_version (từ J1).
     python tools/update_labels.py [--dry-run]
 """
@@ -38,10 +39,11 @@ def changed_fields(changes):
     return c
 
 
-def apply(images, changes, now, batch=500):
+def apply(images, changes, clock, batch=500):
     from pymongo import UpdateOne
     done = 0
     for k in range(0, len(changes), batch):
+        now = clock()                       # giờ của từng lô, để J1 chạy sau không bỏ sót lô ghi muộn
         ops = [UpdateOne({"_id": i, "labels.unified": o}, {"$set": {"labels.unified": n, "updated_at": now}})
                for i, o, n in changes[k:k + batch]]
         done += images.bulk_write(ops, ordered=False).modified_count
@@ -59,7 +61,7 @@ def main():
         if "--dry-run" in sys.argv:
             print(f"chạy thử: {len(changes)} ảnh sẽ đổi")
             return
-        done = apply(images, changes, datetime.now(timezone.utc)) if changes else 0
+        done = apply(images, changes, lambda: datetime.now(timezone.utc)) if changes else 0
     print(f"labels.unified: đã ghi {done} ảnh, bỏ qua vì đổi trong lúc chạy {len(changes) - done}")
 
 

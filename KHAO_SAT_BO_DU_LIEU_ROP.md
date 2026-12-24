@@ -35,7 +35,7 @@ Tải bằng trình duyệt (nút Download trên Kaggle, không cần API token)
 - 6.004 ảnh JPEG, 188 bệnh nhân, 484 lượt khám (khớp mô tả). Mỗi bệnh nhân 2–470 ảnh (trung vị 22).
 - Ba máy, mỗi máy một độ phân giải: D1 Clarity RetCam 3 **640×480** (2.578), D2 Phoenix ICON **1240×1240** (2.452), D3 Natus RetCam Envision **1440×1080** (974).
 - Tên tệp `ID_giới_GA_BW_PA_DG_PF_máy_lượt_số.jpg` đúng mẫu 100% và khớp `infant_retinal_database_info.xlsx` theo (ID, lượt), trừ: **PA** trong xlsx có phần lẻ tuần (ví dụ 33,43) còn tên tệp làm tròn (55 lượt); **giới tính** của bệnh nhân 108 lượt 1 ghi F trong tên tệp nhưng M trong xlsx.
-- Bảng mã chẩn đoán (thẻ cột trên Kaggle): `0=physio, 1=ROP0, 2=ROP1, 3=ROP2, 4=ROP3, 5=ROP4A, 6=ROP4B, 7=ROP5, 8=AP-ROP, 9=st.p.ROP (sau điều trị), 10=hamartoma, 11=hemorrhage, 12=hypoplasia n.II`; plus form `0=normal, 1=pre-plus, 2=plus`. → Ví dụ "DG2 = hemorrhage" trong phần mô tả là sai; mã đúng của xuất huyết là 11.
+- Bảng mã chẩn đoán (thẻ cột trên Kaggle): `0=physio, 1=ROP0, 2=ROP1, 3=ROP2, 4=ROP3, 5=ROP4A, 6=ROP4B, 7=ROP5, 8=AP-ROP, 9=st.p.ROP, 10=hamartoma, 11=hemorrhage, 12=hypoplasia n.II`; plus form `0=normal, 1=pre-plus, 2=plus`. → Ví dụ "DG2 = hemorrhage" trong phần mô tả là sai; mã đúng của xuất huyết là 11.
 
 **Phân bố nhãn theo ảnh (bệnh nhân):**
 
@@ -48,19 +48,19 @@ Tải bằng trình duyệt (nút Download trên Kaggle, không cần API token)
 | 4 | ROP3 | 125 | **2** |
 | 5–7 | ROP4A/4B/5 | **0** | 0 |
 | 8 | AP-ROP | 470 | **1** (một bệnh nhân) |
-| 9 | sau điều trị ROP | 379 | 13 |
+| 9 | status post ROP: từng có ROP; bài gốc (Bảng 10) không nói đã điều trị hay tự thoái triển | 379 | 13 |
 | 10 | hamartoma | 72 | 2 |
 | 11 | xuất huyết | 1.061 | 35 |
 | 12 | thiểu sản thần kinh II | 48 | 2 |
 | 13 | **không có trong bảng mã** | 114 | 1 (bệnh nhân 55) |
 
 - Plus form: 5.375 ảnh PF0, 629 ảnh PF2; **không có PF1 (pre-plus)**. Plus chỉ xuất hiện ở AP-ROP, ROP2, ROP1.
-- **Hệ quả:** tuy 6.004 ảnh, ROP thật (DG 1–4, 8) chỉ có **18 bệnh nhân** (đếm hợp; cộng theo từng mã ở bảng trên ra 30 vì một trẻ có thể đổi mã giữa các lượt khám; thêm nhóm sau điều trị là 20); AP-ROP và ROP3 gần như là một/hai bệnh nhân → khi chia theo bệnh nhân, các lớp này có thể **không có mặt ở tập kiểm tra**; số ảnh lớn không phản ánh độ đa dạng. Một nửa số ảnh là bình thường, 1/6 là xuất huyết (bệnh khác ROP) → cần quyết định gộp vào `rop_binary = 0` hay tách nhãn `other_pathology`.
-- 18 bệnh nhân đổi chẩn đoán giữa các lượt khám (ví dụ ROP1 → ROP2 → sau điều trị) → nhãn gắn theo **lượt khám**, không theo bệnh nhân.
+- **Hệ quả:** tuy 6.004 ảnh, ROP thật (DG 1–4, 8) chỉ có **18 bệnh nhân** (đếm hợp; cộng theo từng mã ở bảng trên ra 30 vì một trẻ có thể đổi mã giữa các lượt khám; thêm nhóm status post ROP là 20); AP-ROP và ROP3 gần như là một/hai bệnh nhân → khi chia theo bệnh nhân, các lớp này có thể **không có mặt ở tập kiểm tra**; số ảnh lớn không phản ánh độ đa dạng. Một nửa số ảnh là bình thường, 1/6 là xuất huyết (bệnh khác ROP) → cần quyết định gộp vào `rop_binary = 0` hay tách nhãn `other_pathology`.
+- 18 bệnh nhân đổi chẩn đoán giữa các lượt khám (ví dụ ROP1 → ROP2 → status post ROP) → nhãn gắn theo **lượt khám**, không theo bệnh nhân.
 
 **Lỗi và rủi ro:**
 - **Bệnh nhân 40 và 41** (cùng giới, GA, BW, cùng các mốc PA — có lẽ sinh đôi) có **19 ảnh giống hệt nhau từng byte**, một bên nhãn DG12 (thiểu sản thần kinh II), bên kia DG0 (bình thường) → ảnh bị gán nhầm cho cả hai trẻ, nhãn mâu thuẫn; phải loại hoặc đối soát.
-- 14 cặp bệnh nhân trùng giới + GA + BW (nhiều khả năng sinh đôi, ví dụ 43/139: một trẻ AP-ROP, trẻ kia ROP0→ROP3→điều trị) → nên chia tập theo cặp.
+- 14 cặp bệnh nhân trùng giới + GA + BW (nhiều khả năng sinh đôi, ví dụ 43/139: một trẻ AP-ROP, trẻ kia ROP0→ROP2→status post ROP) → nên chia tập theo cặp.
 - Mã DG13 không có định nghĩa → loại khỏi tập huấn luyện cho đến khi tra được bài báo.
 - **EXIF:** 974 ảnh máy D3 còn nguyên khối XML RetCam (GUID bệnh nhân, ngày giờ khám, serial máy; không có tên) — giống FARFUM.
 - **Không trùng** với Shenzhen, HVDROPDB, ROP-VL, FARFUM-RoP (tương quan mạch máu tối đa 0,24).
@@ -183,7 +183,7 @@ Tải tay (Figshare chặn tải tự động) vào `data/raw/rop_vl/ROP-VL.zip`
 | `rop_stage` | ✅ ROP0–3 (không có GĐ4–5) | ✅ 1–3 | ❌ (không có trong bản công khai) | ❌ | ✅ 1–5 |
 | `aggressive_rop` | ⚠️ AP-ROP chỉ 1 bệnh nhân | ❌ | ❌ | ❌ | ✅ |
 | `plus_status` | ⚠️ none/plus | ❌ | ✅ normal/pre-plus/plus | ❌ | ❌ (chưa rõ) |
-| `treated` (laser) | ⚠️ "status post ROP" | ✅ | ❌ | ❌ | ✅ |
+| `treated` (laser) | ❌ ("status post ROP" không nói đã điều trị) | ✅ | ❌ | ❌ | ✅ |
 
 → Đề xuất thêm nhãn `treated` vào schema thống nhất thay vì ép sẹo laser vào `rop_binary`.
 

@@ -31,6 +31,12 @@ def stage(c):
             .when(s.startswith("normal"), "normal").otherwise(F.regexp_replace(s, "rop$", "")))
 
 
+def visit_labels(img):
+    """Nhãn gộp theo lượt khám. `past_rop`: có ảnh mang nhãn gốc DG9 của Ostrava."""
+    return (img.where("status = 'ingested'").groupBy(F.col("case_id").alias("_id"))
+            .agg(F.max("labels.unified.rop_binary").alias("rop"), F.max(F.get_json_object("labels.raw", "$.DG") == "9").alias("past_rop")))
+
+
 def with_j3_qc(spark, images, table=None):
     """Thay độ nét, độ sáng bằng số đo J3 nếu có bảng; mọi ảnh phải có số đo J3, thiếu là lỗi."""
     table = table or f"{CATALOG}.silver.image_qc"
@@ -70,8 +76,7 @@ def main():
            .join(rop, "patient_key", "left"))
     pts.toPandas().to_parquet(f"{OUT}/patients.parquet", index=False)
 
-    lab = (img.where("status = 'ingested'").groupBy(F.col("case_id").alias("_id"))
-           .agg(F.max("labels.unified.rop_binary").alias("rop"), F.max(F.get_json_object("labels.raw", "$.DG") == "9").alias("past_rop")))
+    lab = visit_labels(img)
     visits = (cases.where("source = 'ostrava'").select("_id", "patient_key", "ga_weeks", "pma_weeks", "exam_date", "case_code")
               .join(lab, "_id", "left").drop("_id"))
     visits.toPandas().to_parquet(f"{OUT}/visits.parquet", index=False)
