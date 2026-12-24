@@ -12,7 +12,17 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 - **Quét job kẹt:** gọi hàm với `{"task": "sweep"}` (mỗi giờ, lịch ở stack `RopInference`). Job không đổi quá 60 phút thì các ảnh chưa có kết quả được ghi `timed_out` (hoặc lý do cụ thể hơn, như `image_not_available`); ảnh đã có dự đoán vẫn tính là xong. Mỗi lần tối đa 30 job, bỏ qua job giả lập. Tin đến muộn vẫn sửa được job. 60 phút phải dài hơn ba lần visibility timeout của hàng đợi; hàng đợi ùn lâu hơn thế thì job còn sống bị báo `failed` cho tới khi tin được xử lý.
 - **Chỉ mô hình đơn đã đăng ký.** `probs.ensemble` là xác suất đem phục vụ, với mô hình đơn thì bằng xác suất của nó. Ngưỡng 0,5 và `calibrated: false` là tạm, chốt sau khi đo test.
 - **Truy ngược:** mỗi dự đoán giữ `onnx_sha256`, `data_version`, `preprocess_version`, `silver_sha256`.
-- `low_confidence` hiện chỉ dựa trên cờ chất lượng ảnh (`too_dark`, `fov_not_found`), chưa có drift.
+- `low_confidence` bật khi có cờ chất lượng ảnh (`too_dark`, `fov_not_found`) hoặc cờ `drift`.
+
+## Drift trực tuyến
+
+`drift.py` đếm độ sáng, độ nét, độ phân giải của ảnh gốc vào histogram theo đơn vị trong Redis. Đủ 100 ảnh thì tính PSI so với ảnh huấn luyện của chính đơn vị đó; một đặc trưng vượt ngưỡng ở hai cửa sổ liền nhau thì báo. Trong lúc báo, dự đoán mới của đơn vị có cờ `drift`.
+
+- Cả bước đếm, đóng cửa sổ và tính PSI là một script Lua, nên các hàm chạy song song không đếm sót. Mỗi ảnh chỉ đếm một lần trong 7 ngày, kể cả khi tin giao lại hay chạy bằng mô hình khác.
+- Mốc và ngưỡng: `python3 -m experiments.e14_online_drift export` ghi `work/e14/baseline.json`; chép vào bucket dưới `models/` (role của hàm đọc được chỗ này) rồi đặt `DRIFT_BASELINE` là key của tệp. Không đặt thì tắt. Hiện chỉ Ostrava và ROP-VL có mốc; Shenzhen, HVDROPDB và FARFUM không được theo dõi.
+- Redis lỗi, mốc hỏng hoặc đơn vị chưa có mốc thì dự đoán vẫn chạy, không có cờ. Không có cờ vì vậy không có nghĩa là không có drift.
+- Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Chưa gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
+- Chưa theo dõi độ tin cậy dự đoán. Tỉ lệ báo nhầm và độ trễ phát hiện: phần E14 trong `experiments/README.md`.
 
 ## Grad-CAM
 
@@ -52,11 +62,11 @@ Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất
 
 Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`), chưa deploy. Chưa có: SNS, image trên ECR. Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`.
 
-Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
+Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `DRIFT_BASELINE` nếu bật drift; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
 
 ## Chạy thử
 
-Từ gốc repo. Môi trường Python cần các gói trong `requirements.txt` và `services/api/requirements.txt`, thêm `pillow`. Test của `worker.py` cần MongoDB, không có thì tự bỏ qua.
+Từ gốc repo. Môi trường Python cần các gói trong `requirements.txt` và `services/api/requirements.txt`, thêm `pillow`. Test của `worker.py` cần MongoDB, của `drift.py` cần Redis; không có thì tự bỏ qua.
 
 ```powershell
 docker build -f services/inference/Dockerfile -t rop-inference:0.1 .

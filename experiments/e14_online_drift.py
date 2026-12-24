@@ -9,8 +9,10 @@
   (HVDROPDB, khác bệnh viện, lấy có hoàn lại từ 160 ảnh), hoặc ảnh bị làm tối, mờ nhân tạo.
     python3 -m experiments.e14_online_drift prepare       (cần lakehouse cục bộ và data/raw)
     python3 -m experiments.e14_online_drift run
+    python3 -m experiments.e14_online_drift export        (mốc và ngưỡng cho services/inference/drift.py)
 """
 import argparse
+import json
 import os
 from concurrent.futures import ProcessPoolExecutor
 
@@ -19,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from spark.drift.online import FEATURES, NUMERIC, RESOLUTION, bin_of, build_reference, psi_counts, resolution
-from spark.qc.measure import FOV_THRESHOLD
+from spark.qc.measure import FOV_THRESHOLD, QC_VERSION
 from spark.qc.paths import local_path
 
 OUT = "work/e14"
@@ -210,7 +212,19 @@ def run(reps=1000, n=1000):
     late.to_csv(f"{OUT}/delay.csv", index=False)
 
 
+def export(w=100, n=1000):
+    """Tham chiếu riêng và ngưỡng hiệu chỉnh của từng đơn vị có ảnh huấn luyện, như cột "riêng, hiệu chỉnh"."""
+    train = load()[1]
+    out = {"qc_version": QC_VERSION, "window": w, "consecutive": 2, "orgs": {}}
+    for source, name in (("ostrava", "Ostrava cả ba máy"), ("rop_vl", "ROP-VL")):
+        mine = pick(train, *NAMES[name])
+        out["orgs"][f"org_{source}"] = {"reference": build_reference(mine), "thresholds": calibrate(np.random.default_rng(0), mine, w, n, 1000)}
+        print(source, len(mine), "ảnh", out["orgs"][f"org_{source}"]["thresholds"])
+    with open(f"{OUT}/baseline.json", "w", encoding="utf-8") as f:
+        json.dump(out, f)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("step", choices=["prepare", "run"])
-    {"prepare": prepare, "run": run}[p.parse_args().step]()
+    p.add_argument("step", choices=["prepare", "run", "export"])
+    {"prepare": prepare, "run": run, "export": export}[p.parse_args().step]()

@@ -52,6 +52,10 @@ class Cache:
     def bump(self, key):
         self._do(lambda r: r.incr(key))
 
+    def script(self, lua, keys, args):
+        """Chạy một script Lua (trọn vẹn, không xen lệnh khác). None khi Redis lỗi hoặc không có."""
+        return self._do(lambda r: r.register_script(lua)(keys=keys, args=args))
+
     def allow(self, user_id, route, limit):
         """Rate limit INCR + EXPIRE theo người dùng, route, phút. Redis lỗi → cho qua (không chặn người dùng thật)."""
         key = f"rl:{user_id}:{route}:{int(time.time() // 60)}"

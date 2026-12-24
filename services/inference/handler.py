@@ -20,16 +20,17 @@ import time
 import cv2
 import numpy as np
 
-from services.inference import worker
+from services.inference import drift, worker
 from services.inference.gradcam import overlay
 from services.inference.models import DirStore, Models, S3Store
 from spark.preprocess.transform import PREPROCESS_VERSION, preprocess
+from spark.qc.measure import measure
 
 log = logging.getLogger("inference")
 log.setLevel(logging.INFO)
 
 IMAGE_KEY = re.compile(r"objects/bronze/[0-9a-f]{64}\.(jpg|png|tif)")
-_models = _db = _cache = None
+_models = _db = _cache = _drift = None
 _cold = True
 
 
@@ -39,6 +40,18 @@ def runtime():
         store = DirStore(os.environ["LAKE_DIR"]) if "LAKE_DIR" in os.environ else S3Store(os.environ["BUCKET"])
         _models = Models(store, PREPROCESS_VERSION)
     return _models
+
+
+def monitor(cache, read):
+    """Bộ theo dõi drift theo mốc ở DRIFT_BASELINE (key trong bucket); không đặt thì tắt. Mốc hỏng chỉ tắt theo dõi, không chặn dự đoán."""
+    key = os.environ.get("DRIFT_BASELINE")
+    if not key:
+        return None
+    try:
+        return drift.Monitor(cache, json.loads(read(key)))
+    except Exception:
+        log.exception("không nạp được mốc drift %s, tắt theo dõi drift", key)
+        return None
 
 
 def sigmoid(z):
@@ -103,6 +116,9 @@ def infer(event, models):
     out["silver_sha256"] = hashlib.sha256(pre["png"]).hexdigest()
     x = tensor(pre["png"])
     lap("preprocess")
+    q = measure(data)                                             # ảnh gốc, cùng cách đo với J3
+    out["qc"] = {k: q[k] for k in ("width", "height", "brightness", "blur_lapvar")} if not q["flags"] else None
+    lap("qc")
     res = []
     for (model_id, sha), s in zip(wanted, sessions):
         z = float(s.run(["logit"], {"image": x})[0][0])
@@ -114,14 +130,16 @@ def infer(event, models):
 
 
 def lambda_handler(event, context):
-    global _cold, _db, _cache
+    global _cold, _db, _cache, _drift
     if "Records" in event or event.get("task") == "sweep":
         if _db is None:
             _db, _cache = worker.connect(), worker.connect_cache()
         if "Records" not in event:
             return worker.sweep(_db, _cache)
+        if _drift is None:
+            _drift = monitor(_cache, lambda key: runtime().store.read(key)) or False
         return worker.handle(event, _db, _cache, lambda e: infer(e, runtime()), lambda e: explain(e, runtime()),
-                             lambda *a: runtime().store.write(*a))
+                             lambda *a: runtime().store.write(*a), _drift or None)
     cold, _cold = _cold, False
     m = runtime()
     before = m.downloads
