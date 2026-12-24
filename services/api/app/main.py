@@ -23,6 +23,7 @@ from services.api.app import auth, lineage, registry, similar, timeline
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
+from services.inference import live
 
 log = logging.getLogger("api")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -153,6 +154,8 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
                                    {"$set": {"status": "failed", "error": "enqueue_failed", "finished_at": now, "updated_at": now}})
             if r.matched_count:
                 raise HTTPException(503, "queue_unavailable")
+        if not task:
+            live.add(cache, u.org_id, {"queued": len(ids)})
         return job_id
 
     @app.post("/predict", status_code=202)
@@ -292,6 +295,16 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
                     "images_by_status": st, "jobs_by_status": js}
         data, how = cache.get_or_fill(f"dash:org_summary:{org}", DASH_TTL, compute)
         return {"data": data, "cache": how}
+
+    @app.get("/orgs/{org}/live")
+    def live_counters(org: str, minutes: int = Query(15, ge=1, le=live.WINDOW), u: User = Depends(current_user)):
+        """Số đếm theo phút từ Redis. Redis lỗi thì báo lỗi, không trả số 0."""
+        guard(u, "live", "ORG_STATS_VIEW")
+        same_org(u, org)
+        data = live.read(cache, org, minutes)
+        if data is None:
+            raise HTTPException(503, "live_unavailable")
+        return data
 
     @app.post("/orgs/{org}/users/{uid}/permissions")
     def change_permissions(org: str, uid: str, body: PermChange, u: User = Depends(current_user)):

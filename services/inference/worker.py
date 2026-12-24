@@ -10,7 +10,10 @@ cuối job ghi thêm `internal_error` để người dùng không chờ mãi, c�
 import json
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
+
+from services.inference import live
 
 log = logging.getLogger("inference")
 THRESHOLD = 0.5              # tạm: ngưỡng và hiệu chỉnh chốt sau khi đo test
@@ -84,11 +87,13 @@ def bronze_key(img):
 
 
 def predict(db, msg, infer, drift=None):
+    """Trả (kết luận, cờ) của dự đoán, mới tính hoặc đã có."""
     image_id, mv = msg["image_id"], msg["model_version"]
     img, model = load(db, msg)
     key = {"image_id": image_id, "model_version": mv}
-    if db.predictions.find_one({**key, "onnx_sha256": model["onnx_sha256"]}, {"_id": 1}):
-        return
+    old = db.predictions.find_one({**key, "onnx_sha256": model["onnx_sha256"]}, {"pred": 1, "flags": 1})
+    if old:
+        return old["pred"], old.get("flags") or []
     out = infer({"image_key": bronze_key(img), "models": [{"id": mv, "onnx_sha256": model["onnx_sha256"]}]})
     if out.get("error"):
         raise Rejected(out["error"])
@@ -102,13 +107,14 @@ def predict(db, msg, infer, drift=None):
         log.exception("không theo dõi được drift của ảnh %s", image_id)
     if shifted:
         flags.append("drift")
-    at = now()
+    at, pred = now(), "rop" if p >= THRESHOLD else "no_rop"
     db.predictions.update_one(key, {"$set": {
         "job_id": msg["job_id"], "case_id": img.get("case_id"), "org_id": img["org_id"], "data_version": model["data_version"],
         "onnx_sha256": model["onnx_sha256"], "preprocess_version": out["preprocess_version"], "silver_sha256": out["silver_sha256"],
-        "probs": {model["model_name"].split(".")[0]: p, "ensemble": p}, "pred": "rop" if p >= THRESHOLD else "no_rop",
+        "probs": {model["model_name"].split(".")[0]: p, "ensemble": p}, "pred": pred,
         "threshold": THRESHOLD, "calibrated": False, "confidence": max(p, 1 - p), "flags": flags, "low_confidence": bool(flags),
         "drift_score": None, "gradcam_key": None, "gradcam": None, "simulated": False, "updated_at": at}, "$setOnInsert": {"created_at": at}}, upsert=True)
+    return pred, flags
 
 
 def gradcam(db, msg, explain, write):
@@ -137,20 +143,24 @@ def gradcam(db, msg, explain, write):
 
 def process(db, cache, msg, infer, explain, write, drift=None):
     job = db.jobs.find_one({"_id": msg["job_id"], "image_ids": msg["image_id"], "model_version": msg["model_version"],
-                            "task": msg["task"]}, {"status": 1, "error": 1, "org_id": 1})
+                            "task": msg["task"]}, {"status": 1, "error": 1, "org_id": 1, "created_at": 1,
+                                                   "results": {"$elemMatch": {"image_id": msg["image_id"]}}})
     if job is None or job["status"] == "cancelled" or job.get("error") == "enqueue_failed":
         return "dropped"
-    error = None
+    error, pred, flags, start = None, None, [], time.perf_counter()
     try:
         if msg["task"] == "gradcam":
             gradcam(db, msg, explain, write)
         else:
-            predict(db, msg, infer, drift)
+            pred, flags = predict(db, msg, infer, drift)
     except Rejected as e:
         error = str(e)
-    mark(db, msg["job_id"], msg["image_id"], error)
+    fresh = mark(db, msg["job_id"], msg["image_id"], error)
     # ghi MongoDB trước, rồi xóa key
     cache.delete(f"job:{msg['job_id']}:v1", f"pred:{job.get('org_id')}:{msg['image_id']}:{msg['model_version']}")
+    # tin giao lại: ảnh đã xong thì `mark` không ghi, ảnh đã lỗi mà vẫn lỗi thì không đếm thêm
+    if fresh and msg["task"] is None and not (error and job.get("results")):
+        live.done(cache, job["org_id"], error, pred, flags, job.get("created_at"), time.perf_counter() - start)
     return error or "ok"
 
 
@@ -179,8 +189,11 @@ def handle(event, db, cache, infer, explain=None, write=None, drift=None):
             failures.append({"itemIdentifier": r["messageId"]})
             if msg and int(r.get("attributes", {}).get("ApproximateReceiveCount", 1)) >= MAX_RECEIVE:
                 try:
-                    mark(db, msg["job_id"], msg["image_id"], "internal_error")
+                    had = db.jobs.find_one({"_id": msg["job_id"], "results.image_id": msg["image_id"]}, {"_id": 1})
+                    fresh = mark(db, msg["job_id"], msg["image_id"], "internal_error")
                     cache.delete(f"job:{msg['job_id']}:v1")
+                    if fresh and msg["task"] is None and not had:
+                        live.done(cache, db.jobs.find_one({"_id": msg["job_id"]}, {"org_id": 1})["org_id"], "internal_error")
                 except Exception:
                     log.exception("không ghi được lỗi vào job")
         counts[res] = counts.get(res, 0) + 1

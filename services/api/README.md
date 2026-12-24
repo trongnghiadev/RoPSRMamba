@@ -14,6 +14,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `GET /cases/{id}/timeline` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | không cache |
 | `GET /orgs/{org}/cases` | `CASE_READ` | `cases:{org}:p1:v{n}`, 5 phút; tạo/sửa ca tăng `cases_ver:{org}` |
 | `GET /orgs/{org}/dashboard` | `ORG_STATS_VIEW` | `dash:...`, 5 phút, nạp lại kiểu single-flight (`lock:fill:{key}`) |
+| `GET /orgs/{org}/live` | `ORG_STATS_VIEW` | chỉ đọc bộ đếm `live:{org}:{phút}`, không đọc MongoDB; `?minutes=` 1–60 (mặc định 15); Redis lỗi trả 503 `live_unavailable` |
 | `POST /orgs/{org}/users/{uid}/permissions` | `ORG_USER_MANAGE` | ghi MongoDB + audit, rồi xóa `perm:{uid}` |
 | `GET /admin/models` | `MODEL_MANAGE` | không cache; trả `registry_version` và mô hình đang dùng |
 | `POST /admin/models/{id}/activate` | `MODEL_ACTIVATE` | xóa `model:active` sau khi MongoDB commit |

@@ -140,6 +140,12 @@ jobs:
           python -m pytest -q -rs -p no:cacheprovider services/inference/tests | tee inference.log
           ! grep -q skipped inference.log
 
+      - name: Phát lại lượt khám (MongoDB, Redis thật; ảnh tổng hợp)
+        run: |
+          pip install --quiet -r services/api/requirements.txt -r services/ingest/requirements.txt
+          python -m pytest -q -rs -p no:cacheprovider services/ropctl/tests | tee replay.log
+          ! grep -q skipped replay.log
+
       - name: Build image Lambda và gọi thử
         run: |
           docker build -q -f services/inference/Dockerfile -t rop-inference:0.1 .

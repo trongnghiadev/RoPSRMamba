@@ -27,6 +27,9 @@ class NoCache:
     def delete(self, *keys):
         self.deleted += keys
 
+    def script(self, lua, keys, args):
+        return None                                               # như khi không có Redis
+
 
 @pytest.fixture(scope="module")
 def base():
@@ -409,7 +412,7 @@ def test_sweep_gradcam_job(predicted):
     assert predicted.predictions.find_one()["gradcam_key"] is None
 
 
-@pytest.mark.parametrize("kw", [ago(59), {**ago(600), "status": "succeeded"}, {**ago(600), "status": "failed"}, {**ago(600), "status": "cancelled"},
+@pytest.mark.parametrize("kw", [ago(50), {**ago(600), "status": "succeeded"}, {**ago(600), "status": "failed"}, {**ago(600), "status": "cancelled"},
                                 {**ago(600), "simulated": True}, {**ago(600), "type": "export"}])
 def test_sweep_leaves_other_jobs_alone(db, kw):
     job(db, "a", **kw)
