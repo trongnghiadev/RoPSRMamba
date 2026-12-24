@@ -36,6 +36,8 @@
   .plot .bar { fill: var(--color-chart-1); }
   .plot .bar.on { fill: var(--color-foreground); }
   .plot .whisker { stroke: var(--color-foreground); stroke-width: 1.5; fill: none; }
+  .plot .line { stroke: var(--color-chart-1); stroke-width: 2; fill: none; }
+  .plot .dot { fill: var(--color-chart-1); stroke: var(--color-card); stroke-width: 2; }
   .plot .trend { stroke: var(--color-muted-foreground); stroke-width: 2; opacity: 0.5; }
   .plot .event { stroke: var(--color-muted-foreground); stroke-width: 1.5; stroke-dasharray: 6 4; }
   .plot .visit { cursor: pointer; outline: none; }

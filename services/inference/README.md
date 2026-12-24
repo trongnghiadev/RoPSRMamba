@@ -21,8 +21,10 @@ Image Lambda (ONNX Runtime CPU) cho luồng dự đoán (đề tài §6.8). Kế
 - Cả bước đếm, đóng cửa sổ và tính PSI là một script Lua, nên các hàm chạy song song không đếm sót. Mỗi ảnh chỉ đếm một lần trong 7 ngày, kể cả khi tin giao lại hay chạy bằng mô hình khác.
 - Mốc và ngưỡng: `python3 -m experiments.e14_online_drift export` ghi `work/e14/baseline.json`; chép vào bucket dưới `models/` (role của hàm đọc được chỗ này) rồi đặt `DRIFT_BASELINE` là key của tệp. Không đặt thì tắt. Hiện chỉ Ostrava và ROP-VL có mốc; Shenzhen, HVDROPDB và FARFUM không được theo dõi.
 - **Mốc phải đúng máy đang chụp.** Mốc Ostrava là RetCam 3 (kịch bản E14); ảnh từ hai máy kia của Ostrava sẽ bị báo. Mốc gộp cả ba máy thì ngược lại: luồng chỉ một máy bị báo ở mọi lần phát lại thử. Đơn vị đổi máy có chủ ý thì xuất mốc mới.
+- **Mốc ROP-VL chưa dùng được cho luồng thật.** Ảnh của đơn vị này đổi cỡ theo ngày khám: 558 trên 560 ảnh đầu rộng dưới 1.000 px (phần lớn 616–634), còn 97 % ảnh sau đó rộng từ 1.000 px trở lên; mốc trộn cả hai. Chạy 2.018 ảnh đúng thứ tự ngày khám thì 15 trên 20 cửa sổ bị báo; xáo thứ tự ca (50 lần) thì 0 trên 1.000. Tỉ lệ báo nhầm ở E14 đo trên thứ tự đã xáo nên không cho thấy điều này. Cần mốc lấy từ ảnh của thời kỳ gần nhất.
 - Chạy lại ảnh cũ sau 7 ngày bị tính như ảnh mới đến, và ảnh chạy trong lúc đang báo cũng mang cờ.
 - Redis lỗi, mốc hỏng hoặc đơn vị chưa có mốc thì dự đoán vẫn chạy, không có cờ. Không có cờ vì vậy không có nghĩa là không có drift.
+- Mỗi cửa sổ đóng xong lưu một dòng trong Redis (60 cửa sổ gần nhất, hết hạn sau 30 ngày không có ảnh), đọc qua `GET /orgs/{org}/drift` và trang Drift. Mốc mới thì lịch sử bắt đầu lại; trong lúc hai phiên bản hàm chạy xen nhau, trang có thể nhảy qua lại giữa hai mốc.
 - Đổi trạng thái báo thì ghi log `{"drift": "alert" | "clear", …}`. Chưa gửi SNS. Dự đoán ghi trước lúc báo không được gắn cờ lại. `drift_score` vẫn để trống vì PSI là số của cả cửa sổ, không phải của một ảnh.
 - Chưa theo dõi độ tin cậy dự đoán. Tỉ lệ báo nhầm và độ trễ phát hiện: phần E14 trong `experiments/README.md`.
 

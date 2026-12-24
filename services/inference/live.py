@@ -4,6 +4,7 @@ API cộng `queued` khi gửi yêu cầu, hàm suy luận cộng phần còn l�
 tức một lượt gọi Redis. Chỉ để theo dõi: Redis lỗi thì mất số đếm, dự đoán vẫn chạy; số chính xác nằm ở MongoDB.
 """
 import bisect
+import json
 import logging
 import os
 import time
@@ -22,6 +23,12 @@ redis.call('EXPIRE', KEYS[1], ARGV[1])
 return 1
 """
 READ = "local out = {} for i, k in ipairs(KEYS) do out[i] = redis.call('HGETALL', k) end return out"
+# Hai key sau suy ra từ giá trị của KEYS[1], cùng hash tag {đơn vị}. Trả danh sách rỗng khi chưa có gì, để khác với Redis lỗi.
+DRIFT = """
+local k = redis.call('GET', KEYS[1])
+if not k or redis.call('EXISTS', k) == 0 then return {} end
+return {redis.call('HGETALL', k), redis.call('LRANGE', k .. ':windows', 0, -1)}
+"""
 
 
 def key(org, minute):
@@ -88,4 +95,29 @@ def read(cache, org, minutes, now=None):
         "drift_now": bool(seen and seen[-1].get("drift")),       # phút gần nhất có dự đoán
         "drift_watched": bool(seen and seen[-1].get("watched")),  # sai thì "không có cảnh báo" không có nghĩa là không lệch
         "cost_usd_estimate": round(sum(r.get("gb_ms", 0) for r in shown) / 1000 * USD_PER_GB_S, 6),
+    }
+
+
+def drift_key(org):
+    """Key trỏ tới trạng thái drift đang dùng của đơn vị (mỗi mốc so sánh có trạng thái riêng, xem drift.py)."""
+    return f"drift:{{{org}}}:current"
+
+
+def drift(cache, org):
+    """Trạng thái và các cửa sổ drift đã đóng, cũ trước. None khi Redis không đọc được; `watched` sai khi chưa có số liệu
+    so sánh: đơn vị chưa có mốc, 30 ngày qua không có ảnh nào được so, hoặc Redis vừa mất dữ liệu."""
+    raw = cache.script(DRIFT, [drift_key(org)], [])
+    if raw is None:
+        return None
+    if not raw:
+        return {"watched": False}
+    state = dict(zip(raw[0][::2], raw[0][1::2]))
+    cfg = json.loads(state["cfg"])
+    n = int(state["n"])
+    return {
+        "watched": True, "window": cfg["window"], "consecutive": cfg["consecutive"],
+        "images": n, "since": int(state["from"]) if n else None, "last": int(state["last"]),       # cửa sổ đang gom
+        "closed": int(state.get("windows", 0)), "alert": sorted(json.loads(state.get("alert", "{}"))),
+        "features": {f: {k: x[k] for k in ("counts", "threshold", "edges", "names") if k in x} for f, x in cfg["features"].items()},
+        "windows": [{**w, "psi": {f: w["psi"].get(f) for f in cfg["features"]}, "alert": sorted(w["alert"])} for w in map(json.loads, reversed(raw[1]))],
     }

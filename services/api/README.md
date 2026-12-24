@@ -19,6 +19,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `GET /orgs/{org}/patients` | `CASE_READ` | không cache; `?min_visits=` (mặc định 2), `?limit=`; không trả mã bệnh nhân |
 | `GET /orgs/{org}/dashboard` | `ORG_STATS_VIEW` | `dash:...`, 5 phút, nạp lại kiểu single-flight (`lock:fill:{key}`) |
 | `GET /orgs/{org}/live` | `ORG_STATS_VIEW` | chỉ đọc bộ đếm `live:{org}:{phút}`, không đọc MongoDB; `?minutes=` 1–60 (mặc định 15); Redis lỗi trả 503 `live_unavailable`; `drift_watched` sai nghĩa là đơn vị không được theo dõi drift |
+| `GET /orgs/{org}/drift` | `ORG_STATS_VIEW` | chỉ đọc Redis: cửa sổ đang gom, tối đa 60 cửa sổ đã đóng (PSI, đặc trưng đang báo, số ảnh từng khoảng) và mốc so sánh; `watched` sai nghĩa là chưa có số liệu so sánh (chưa có mốc, 30 ngày qua không có ảnh nào được so, hoặc Redis vừa mất dữ liệu); Redis lỗi trả 503 `live_unavailable` |
 | `GET /stats/shared` | `CROSS_ORG_AGGREGATE` | không cache; các bảng có thể hỏi, giá ε và ngân sách còn lại |
 | `POST /stats/shared/{template}` | `CROSS_ORG_AGGREGATE` | không cache; `?year=` chỉ cho `cases_by_month`; `lock:eps:{user}` 60 s |
 | `POST /orgs/{org}/users/{uid}/permissions` | `ORG_USER_MANAGE` | ghi MongoDB + audit, rồi xóa `perm:{uid}` |

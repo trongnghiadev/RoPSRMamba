@@ -1,15 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { cn } from "cn";
-import { Loading, Notice, PageHead } from "@/components/Common";
+import { Loading, Metric, Notice, PageHead } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
 import { MinuteChart } from "@/components/MinuteChart";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ApiError, request } from "@/lib/api";
 import { clock, dec, int, pct } from "@/lib/format";
 import type { LiveData } from "@/lib/live";
 import { delay } from "@/lib/live";
+import { usePoll } from "@/lib/poll";
 
 export default function Page() {
   return <Gate href="/live/">{(me) => me.org_id ? <Live org={me.org_id} /> : <Notice>Tài khoản này không thuộc đơn vị nào.</Notice>}</Gate>;
@@ -17,33 +18,7 @@ export default function Page() {
 
 function Live({ org }: { org: string }) {
   const [minutes, setMinutes] = useState(15);
-  const [data, setData] = useState<LiveData | null>(null);
-  const [at, setAt] = useState<number | null>(null);
-  const [error, setError] = useState<unknown>(null);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const stop = new AbortController();
-    async function tick() {
-      let wait = 3000;
-      if (!document.hidden) {
-        try {
-          const d = await request<LiveData>(`/orgs/${encodeURIComponent(org)}/live?minutes=${minutes}`, { signal: stop.signal });
-          if (stop.signal.aborted) return;
-          setData(d);
-          setAt(Date.now() / 1000);
-          setError(null);
-        } catch (e) {
-          if (stop.signal.aborted) return;
-          setError(e);
-          wait = e instanceof ApiError && (e.status === 403 || e.status === 401) ? 0 : 10000;
-        }
-      }
-      if (wait) timer = setTimeout(tick, wait);
-    }
-    tick();
-    return () => { stop.abort(); clearTimeout(timer); };
-  }, [org, minutes]);
+  const { data, at, error } = usePoll<LiveData>(`/orgs/${encodeURIComponent(org)}/live?minutes=${minutes}`, 3);
 
   const t = data?.total;
   const idle = t && t.queued + t.done + t.failed === 0;
@@ -63,7 +38,7 @@ function Live({ org }: { org: string }) {
       {data && t && (
         <div className={cn("space-y-6", error ? "opacity-85" : null)}>
           {t.done > 0 && (data.drift_now
-            ? <Notice kind="warning">Đang có cảnh báo drift: ảnh gần đây khác ảnh dùng để huấn luyện.</Notice>
+            ? <Notice kind="warning">Đang có cảnh báo drift: ảnh gần đây khác ảnh dùng để huấn luyện. <Link href="/drift/" className="link">Xem khác ở đâu</Link></Notice>
             : data.drift_watched ? <Notice kind="success">Không có cảnh báo drift ở phút gần nhất có dự đoán.</Notice>
               : <Notice>Đơn vị này chưa được theo dõi drift, nên ảnh lệch sẽ không được báo.</Notice>)}
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3">
@@ -93,14 +68,5 @@ function Live({ org }: { org: string }) {
         </div>
       )}
     </>
-  );
-}
-
-function Metric({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="note">{name}</dt>
-      <dd className="num mt-1 text-2xl leading-[1.3] font-semibold [&_small]:text-sm [&_small]:font-normal [&_small]:text-muted-foreground">{children}</dd>
-    </div>
   );
 }

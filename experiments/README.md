@@ -488,6 +488,9 @@ Giới hạn:
 - Mô phỏng trên số đo có sẵn, chưa qua S3, Lambda, Redis; chưa dùng độ tin cậy của mô hình. So với KS, MMD và kiểm theo ngày ở mục dưới.
 - Lượt khám lấy có hoàn lại từ 21–393 bệnh nhân. Khoảng theo seed chỉ gồm sai số của hiệu chỉnh và phát lại, không gồm việc bệnh viện có
   bệnh nhân khác, nên báo nhầm thực tế có thể cao hơn. Độ trễ dùng ngưỡng của một seed, đo cho một nguồn.
+- **Thứ tự lượt khám là ngẫu nhiên, nên số của ROP-VL không áp dụng cho luồng theo thời gian.** Cỡ ảnh của ROP-VL đổi theo ngày khám. Chạy
+  một lần 2.018 ảnh (gồm cả train) đúng thứ tự ngày khám, cửa sổ 100, mốc riêng: 15 trên 20 cửa sổ bị báo; xáo thứ tự ca 50 lần thì 0 trên
+  1.000. Ngày khám của Ostrava là giả lập nên chưa kiểm được điều tương tự ở đó.
 - Forus Neo chỉ có 160 ảnh, lấy lại nhiều lần, và khác cả bệnh viện chứ không chỉ khác máy. Tối và mờ là làm hỏng nhân tạo trên chính
   ảnh val, test.
 

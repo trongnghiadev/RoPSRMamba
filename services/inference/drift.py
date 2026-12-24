@@ -6,20 +6,25 @@ Cùng cách tính với spark/drift/online.py (`Detector`), nhưng nhiều hàm 
 - Mỗi ảnh đếm một lần trong SEEN_TTL dù giao lại hay chạy lại bằng mô hình khác; QC không phụ thuộc mô hình.
 - Trạng thái báo giữ tới khi cửa sổ kế tiếp đóng. Mỗi mốc có key riêng: đổi mốc thì đếm lại từ đầu, và hai phiên bản hàm chạy
   xen nhau lúc deploy không xóa số đếm của nhau.
+- Mỗi cửa sổ đóng xong ghi thêm một dòng lịch sử cho trang Drift (live.drift đọc), giữ HISTORY dòng gần nhất.
 - Redis lỗi hoặc đơn vị chưa có mốc: trả None. Lỗi khác thì ném ra, worker.py ghi log và dự đoán vẫn chạy.
 """
 import hashlib
 import json
 import logging
+import time
 
+from services.inference import live
 from spark.drift.online import RESOLUTION, bin_of, resolution
 from spark.qc.measure import QC_VERSION
 
 log = logging.getLogger("inference")
 SEEN_TTL = 7 * 86400
-STATE_TTL = 30 * 86400           # đơn vị ngừng gửi ảnh lâu thì bỏ cửa sổ dở
+STATE_TTL = 30 * 86400           # đơn vị ngừng gửi ảnh lâu thì bỏ cửa sổ dở và lịch sử
+HISTORY = 60
 
-# KEYS: trạng thái, đánh dấu ảnh. ARGV: mốc (JSON), ô của ảnh {đặc trưng: ô} (JSON), SEEN_TTL, STATE_TTL
+# KEYS: trạng thái, đánh dấu ảnh, lịch sử cửa sổ, key trạng thái đang dùng của đơn vị.
+# ARGV: mốc (JSON), ô của ảnh {đặc trưng: ô} (JSON), SEEN_TTL, STATE_TTL, giờ (giây), HISTORY
 LUA = """
 local cfg, bins = cjson.decode(ARGV[1]), cjson.decode(ARGV[2])
 local function alert() return cjson.decode(redis.call('HGET', KEYS[1], 'alert') or '{}') end
@@ -28,11 +33,15 @@ if not redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[3]) then
 end
 for f, b in pairs(bins) do redis.call('HINCRBY', KEYS[1], 'c:' .. f .. ':' .. b, 1) end
 local n = redis.call('HINCRBY', KEYS[1], 'n', 1)
+if n == 1 then redis.call('HSET', KEYS[1], 'from', ARGV[5], 'cfg', ARGV[1]) end
+redis.call('HSET', KEYS[1], 'last', ARGV[5])
 redis.call('EXPIRE', KEYS[1], ARGV[4])
+redis.call('EXPIRE', KEYS[3], ARGV[4])
+redis.call('SET', KEYS[4], KEYS[1], 'EX', ARGV[4])
 if n < cfg.window then
   return cjson.encode({counted = true, closed = false, alert = alert()})
 end
-local psi, on = {}, {}
+local psi, on, counts = {}, {}, {}
 for f, x in pairs(cfg.features) do
   local k, cur, total, ref = #x.counts, {}, 0, 0
   for i = 1, k do
@@ -41,6 +50,7 @@ for f, x in pairs(cfg.features) do
     redis.call('HDEL', KEYS[1], key)
     total, ref = total + cur[i], ref + x.counts[i]
   end
+  counts[f] = cur
   local streak = 0
   if 2 * total >= cfg.window then
     local s = 0
@@ -57,6 +67,9 @@ end
 local before = alert()
 redis.call('HSET', KEYS[1], 'n', 0, 'alert', cjson.encode(on), 'psi', cjson.encode(psi))
 redis.call('HINCRBY', KEYS[1], 'windows', 1)
+redis.call('LPUSH', KEYS[3], cjson.encode({from = tonumber(redis.call('HGET', KEYS[1], 'from')), to = tonumber(ARGV[5]), psi = psi, alert = on, counts = counts}))
+redis.call('LTRIM', KEYS[3], 0, ARGV[6] - 1)
+redis.call('EXPIRE', KEYS[3], ARGV[4])
 return cjson.encode({counted = true, closed = true, alert = on, before = before, psi = psi})
 """
 
@@ -71,12 +84,12 @@ class Monitor:
         self.cache, self.orgs = cache, {}
         for org, o in baseline["orgs"].items():
             cfg = {"window": baseline["window"], "consecutive": baseline["consecutive"],
-                   "features": {f: {"counts": o["reference"][f]["counts"], "threshold": t} for f, t in o["thresholds"].items()}}
+                   "features": {f: {**o["reference"][f], "threshold": t} for f, t in o["thresholds"].items()}}
             for f in o["thresholds"]:
                 r = o["reference"][f]
                 if len(r["counts"]) != (len(r["names"]) if "names" in r else len(r["edges"]) + 1):
                     raise ValueError(f"mốc drift {org}/{f}: số ô không khớp")
-            key = hashlib.sha256(json.dumps([cfg, o["reference"]], sort_keys=True).encode()).hexdigest()[:12]
+            key = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:12]
             self.orgs[org] = o["reference"], list(o["thresholds"]), json.dumps(cfg), f"drift:{{{org}}}:{key}"
 
     def observe(self, org, image_id, qc):
@@ -86,7 +99,8 @@ class Monitor:
         ref, features, cfg, key = self.orgs[org]
         row = {**qc, RESOLUTION: resolution(qc["width"], qc["height"])}
         bins = {f: bin_of(ref, f, row[f]) for f in features}
-        out = self.cache.script(LUA, [key, f"{key}:seen:{image_id}"], [cfg, json.dumps(bins), SEEN_TTL, STATE_TTL])
+        out = self.cache.script(LUA, [key, f"{key}:seen:{image_id}", f"{key}:windows", live.drift_key(org)],
+                                [cfg, json.dumps(bins), SEEN_TTL, STATE_TTL, int(time.time()), HISTORY])
         if out is None:
             return None
         out = json.loads(out)
