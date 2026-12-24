@@ -1,7 +1,9 @@
 # Ánh xạ nhãn gốc sang nhãn thống nhất (đề tài §6.3, J2). Khóa là label_raw trong bronze.raw_files.
 # Trường không nêu = null (nguồn không có thông tin đó, không đoán). plus_from: plus_status lấy theo plus_raw.
 # Nhãn gốc không có trong bảng → mọi trường null, cờ unmapped_label; chỉ những mã trong allow_unmapped được phép.
-mapping_version: lm-0.1
+# lm-0.2: Ostrava DG9 không còn treated = true. Nguồn chỉ ghi "Status post Retinopathy of Prematurity": từng có ROP,
+# không nói đã điều trị hay tự thoái triển.
+mapping_version: lm-0.2
 fields: [rop_binary, rop_stage, aggressive_rop, plus_status, treated, other_pathology]
 
 sources:
@@ -18,7 +20,7 @@ sources:
       DG6:  {rop_binary: 1, rop_stage: 4, aggressive_rop: false, treated: false}                      # 4B
       DG7:  {rop_binary: 1, rop_stage: 5, aggressive_rop: false, treated: false}
       DG8:  {rop_binary: 1, aggressive_rop: true, treated: false}                                     # AP-ROP
-      DG9:  {treated: true}                                                                           # st.p. ROP
+      DG9:  {}                                                                                        # st.p. ROP: đã ánh xạ, chỉ còn plus_status
       DG10: {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: hamartoma}
       DG11: {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: hemorrhage}
       DG12: {rop_binary: 0, aggressive_rop: false, treated: false, other_pathology: hypoplasia n.II}
