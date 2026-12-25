@@ -287,7 +287,7 @@ Nền biển và thẻ trong chỉ có ở trang trực tiếp.
 
 ## 6. Bố cục
 
-- Đã đăng nhập: thanh bên bên trái; bên phải là tấm nội dung, có thanh đầu trang dính trên cùng, rồi tới tên trang, nội dung và dòng cuối. Chưa đăng nhập: không có thanh bên, danh sách tài khoản nằm giữa trang.
+- Đã đăng nhập: thanh bên bên trái; bên phải là tấm nội dung, có thanh đầu trang dính trên cùng, rồi tới tên trang, nội dung và dòng cuối. Chưa đăng nhập: không có thanh bên, chỉ có trang đăng nhập với một thẻ ở giữa.
 - Thanh đầu trang, từ trái sang: nút thu gọn thanh bên, ô tìm nhanh; bên phải là nút đổi nền và tài khoản. Thanh bên: tên hệ thống và đơn vị ở trên, rồi các trang theo nhóm.
 - Dòng cuối luôn là "Dữ liệu công khai đã khử định danh, người dùng mô phỏng. Không dùng để chẩn đoán."
 - Nội dung rộng tối đa 1344px, căn giữa tấm.
@@ -359,7 +359,7 @@ Biểu tượng lấy từ Lucide, 16px ở mọi chỗ, 20px ở chuỗi truy v
 | `Fact` | một điều đã biết và tên của nó | tên màu phụ ở trên, giá trị ở dưới, không khung; nằm trong `dl` |
 | `Loading` | đang tải | đặt chiều cao gần với khối đầu tiên sẽ hiện; người dùng trình đọc màn hình nghe "Đang tải…" |
 | `Confirm` | nút của việc có hậu quả | nằm ở `Confirm.tsx`. Hỏi lại, giữ nguyên câu hỏi dù số trên trang đổi, nói rõ điều gì sẽ đổi rồi mới làm; lỗi thì hộp vẫn mở và nói lý do; xong thì tiêu điểm về đầu nội dung |
-| `Gate` | bọc mọi trang trừ trang đầu | lo việc chưa đăng nhập, không có quyền và đang kiểm tra phiên |
+| `Gate` | bọc mọi trang trừ trang chính và trang đăng nhập | lo việc chưa đăng nhập, không có quyền và đang kiểm tra phiên |
 
 ### Bảng và liên kết
 
@@ -368,6 +368,7 @@ Biểu tượng lấy từ Lucide, 16px ở mọi chỗ, 20px ở chuỗi truy v
 | `DataTable` | bảng nhiều dòng | bấm tiêu đề cột để sắp xếp, giá trị thiếu luôn xếp cuối; sắp xếp thì về trang đầu; quá 20 dòng thì chia trang và giữ nguyên trang khi số được đọc lại |
 | `Pager` | chân của bảng nhiều trang | `label` là tên của bảng; số trang đầu, cuối, đang xem và hai trang cạnh nó; nút đầu và cuối dùng `aria-disabled` để không mất tiêu điểm |
 | `Link` | liên kết trong trang web | viết như địa chỉ thường, `/image/?id=…`; chuyển trang không tải lại |
+| `Go` | chuyển trang tự động | sang địa chỉ khác ngay khi được vẽ, thay địa chỉ cũ trong lịch sử nên nút Quay lại không bị kẹt |
 
 ### Điều khiển (`src/components/ui/`)
 
@@ -462,7 +463,7 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 - Grad-CAM chỉ hiện khi người dùng bấm, kèm thang "ít" tới "nhiều" và câu: "Đây là cách mô hình nhìn ảnh, không phải vị trí tổn thương."
 - Bản đồ nhiệt của mô hình khác với mô hình đã dự đoán thì không được hiện.
 - Ảnh tương tự luôn kèm câu: "Giống về hình ảnh không có nghĩa là cùng chẩn đoán."
-- Con mắt ở trang trực tiếp do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân. Điểm sáng nói về cảnh báo drift, không chỉ vị trí tổn thương.
+- Con mắt nhìn thẳng ở trang trực tiếp, trang đăng nhập và biểu tượng của tab do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân. Điểm sáng nói về cảnh báo drift, không chỉ vị trí tổn thương.
 
 ## 10. Trạng thái của trang
 
@@ -472,7 +473,8 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 | Trống | `Notice` nói vì sao trống, và làm gì tiếp nếu có việc để làm |
 | Một phần lỗi | `Problem` ở đúng phần đó; phần còn lại vẫn dùng được |
 | Đọc lại bị lỗi | giữ số cũ, làm mờ còn 85%, thêm câu "Số bên dưới là lần đọc được gần nhất." (trang tải ảnh: "Bảng bên dưới…"); số vẫn ghi đúng khoảng xem của nó |
-| Hết phiên | `Problem` kèm đường tới trang đăng nhập |
+| Hết phiên | `Problem` kèm đường tới trang đăng nhập; ở đó vẫn ghi lý do, và đăng nhập xong thì về lại trang cũ. Tự đăng xuất thì lần sau vào trang chính |
+| Chưa đăng nhập | tự chuyển tới `/sign-in/?redirect=…`; chỉ nhận trang có trong `src/lib/pages.ts` |
 | Không có quyền | nói trang dành cho ai; không gọi API của trang |
 | Đang gửi | nút đổi chữ, ví dụ "Đang gửi…", và không bấm được lần nữa |
 
@@ -523,7 +525,8 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 
 | Trang | Bố cục khi đủ rộng |
 |---|---|
-| Trang chính `/` | mỗi trang một thẻ: tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi trạng thái; cả thẻ bấm được. Hàng dưới, tùy quyền: job mỗi ngày hoặc drift của đơn vị, cạnh bốn việc vừa ghi trong nhật ký. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. Khi chưa đăng nhập là danh sách tài khoản mô phỏng ở giữa |
+| Trang chính `/` | mỗi trang một thẻ: tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi trạng thái; cả thẻ bấm được. Hàng dưới, tùy quyền: job mỗi ngày hoặc drift của đơn vị, cạnh bốn việc vừa ghi trong nhật ký. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. |
+| Đăng nhập `/sign-in/` | một thẻ ở giữa, chia đôi: trái là ô chọn tài khoản, nút đăng nhập, rồi mỗi vai trò một nút vào ngay; phải là mặt xanh đêm liệt kê những trang tài khoản đang chọn mở được. Màn hẹp thì hai nửa xếp dọc. Không có ô mật khẩu, vì API trên máy không kiểm mật khẩu |
 | Tải ảnh `/upload/` | thẻ chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi); dưới là ba con số theo tình trạng, rồi bảng ảnh đã tải có nhóm nút lọc |
 | Phát lại trực tiếp `/live/` | khối nền biển có ba cột: nhịp và tỉ lệ; con mắt, số chính và ba ô; vận hành. Bên dưới là biểu đồ theo phút chiếm cả hàng, đổi được sang bảng |
 | Drift `/drift/` | hàng đầu: trạng thái viết to bên trái; bên phải là PSI so với ngưỡng của mọi đặc trưng. Hàng dưới: ba thẻ số về cửa sổ. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |

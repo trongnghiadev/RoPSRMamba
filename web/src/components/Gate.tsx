@@ -1,22 +1,17 @@
-import { Link } from "@/components/Link";
+import { useLocation } from "@tanstack/react-router";
+import { Go, Link } from "@/components/Link";
 import { Loading, Notice, PageHead } from "@/components/Common";
-import { Button } from "@/components/ui/button";
 import { ApiError, message } from "@/lib/api";
-import { allowed, IMAGE_PAGE, PAGES } from "@/lib/pages";
+import { allowed, IMAGE_PAGE, PAGES, SIGN_IN, signInFrom } from "@/lib/pages";
 import { type Me, useSession } from "@/lib/session";
 
 /** Chỉ để giao diện nói rõ lý do; API mới là nơi chặn quyền. */
 export function Gate({ href, children }: { href: string; children: (me: Me) => React.ReactNode }) {
-  const { me, ready, error } = useSession();
+  const { me, ready, left } = useSession();
+  const here = useLocation({ select: (l) => l.pathname + l.searchStr });
   const page = [...PAGES, IMAGE_PAGE].find((p) => p.href === href)!;
   if (!ready) return <><PageHead title={page.name} /><Loading /></>;
-  if (!me) return (
-    <>
-      <PageHead title={page.name} />
-      {error ? <Problem error={error} /> : <Notice>Bạn cần đăng nhập để xem trang này.</Notice>}
-      <Button asChild className="mt-4"><Link href="/">Tới trang đăng nhập</Link></Button>
-    </>
-  );
+  if (!me) return <Go href={left ? SIGN_IN.href : signInFrom(here)} />;
   if (!allowed(page.needs, me.permissions)) return (
     <>
       <PageHead title={page.name} />
@@ -27,12 +22,13 @@ export function Gate({ href, children }: { href: string; children: (me: Me) => R
 }
 
 export function Problem({ error }: { error: unknown }) {
-  const { me, signOut } = useSession();
+  const { me, expire } = useSession();
+  const here = useLocation({ select: (l) => l.pathname + l.searchStr });
   const expired = me && error instanceof ApiError && error.status === 401;
   return (
     <Notice kind="error">
       {message(error)}
-      {expired && <> <Link href="/" className="link" onClick={signOut}>Tới trang đăng nhập</Link></>}
+      {expired && <> <Link href={signInFrom(here)} replace className="link" onClick={() => expire(error)}>Tới trang đăng nhập</Link></>}
     </Notice>
   );
 }

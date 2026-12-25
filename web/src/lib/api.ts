@@ -46,16 +46,10 @@ export type DevUser = { id: string; org_id: string | null; roles: string[]; perm
 
 export const devUsers = (): Promise<DevUser[]> => call("/dev/users");
 
-const mint = async (userId: string): Promise<Session> => {
+export const mint = async (userId: string): Promise<Session> => {
   const { token } = await call("/dev/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId }) });
   return { userId, token };
 };
-
-export async function login(userId: string): Promise<Session> {
-  const s = await mint(userId);
-  saveSession(s);
-  return s;
-}
 
 export const RENEWED = "rop:renewed";
 let renewing: { old: string; next: Promise<Session> } | null = null;

@@ -1,5 +1,5 @@
 import axe from "axe-core";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "@/features/admin/Audit";
 import "@/features/admin/Data";
@@ -11,12 +11,14 @@ import "@/features/admin/System";
 import "@/features/admin/Users";
 import "@/features/drift";
 import "@/features/home";
+import "@/features/sign-in";
 import "@/features/image";
 import "@/features/live";
 import "@/features/shared";
 import "@/features/timeline";
 import "@/features/upload";
 import { saveSession } from "@/lib/api";
+import { SessionProvider, useSession } from "@/lib/session";
 import { IMAGE_PAGE, PAGES } from "@/lib/pages";
 import { ADMIN_API, ADMIN_PERMISSIONS } from "./admin-data";
 import { renderApp } from "./app";
@@ -72,8 +74,99 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test("đăng nhập", async () => {
   open("/", { signedIn: false });
-  await screen.findByRole("button", { name: "Đăng nhập bằng u1" });
+  await screen.findByRole("heading", { name: "Đăng nhập" });
+  await screen.findByRole("combobox", { name: "Tài khoản" });
   await clean();
+  expect([location.pathname, location.search]).toEqual(["/sign-in/", ""]);
+  fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));          // chưa chọn ai
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Chọn một tài khoản/);
+  expect(screen.getByRole("combobox").getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  expect(sessionStorage.length).toBe(0);
+  await clean();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "u1" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("region", { name: "Tài khoản này mở được" }).querySelectorAll("li")).toHaveLength(PAGES.length);
+  await clean();
+});
+
+const token = (p: string) => (p === "/dev/login" ? reply({ token: "t" }) : undefined);
+
+test("chưa đăng nhập mà mở thẳng một trang: đăng nhập xong thì về đúng trang đó, còn nguyên tham số", async () => {
+  open("/image/", { signedIn: false, answer: token });
+  expect(await screen.findByText("Đăng nhập xong sẽ mở trang Chi tiết ảnh.")).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "u1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
+  await screen.findByRole("heading", { name: "Chi tiết ảnh", level: 1 });
+  expect([location.pathname, location.search]).toEqual(["/image/", "?id=i1"]);
+});
+
+test("vào ngay với vai trò", async () => {
+  open("/sign-in/", { signedIn: false, answer: token });
+  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
+  await screen.findByRole("heading", { name: "Xin chào u1" });
+  expect(location.pathname).toBe("/");
+});
+
+test("đăng nhập bị từ chối thì ở lại trang và nói lý do", async () => {
+  open("/sign-in/", { signedIn: false, answer: (p) => (p === "/dev/login" ? reply({ detail: "not_found" }, 404) : undefined) });
+  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Tài khoản này đã bị khóa/);
+  expect(location.pathname).toBe("/sign-in/");
+});
+
+test("đăng nhập được mà không đọc được quyền thì không để lại token", async () => {
+  open("/sign-in/", { signedIn: false, answer: token });
+  const base = fetch;
+  vi.stubGlobal("fetch", vi.fn((u: string, o?: RequestInit) => (u.endsWith("/me") ? Promise.resolve(reply({}, 500)) : base(u, o))));
+  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/API không trả lời được/);
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("chọn người khác trong lúc chờ: phản hồi đến muộn của người trước bị bỏ", async () => {
+  const give: Record<string, () => void> = {};
+  vi.stubGlobal("fetch", vi.fn((u: string, o?: RequestInit) => {
+    if (u.endsWith("/dev/login")) { const { user_id } = JSON.parse(String(o!.body)); return new Promise<Response>((r) => { give[user_id] = () => r(reply({ token: user_id })); }); }
+    return Promise.resolve(reply({ id: new Headers(o!.headers).get("Authorization")!.slice(7), org_id: "o", permissions: [] }));
+  }));
+  let session!: ReturnType<typeof useSession>;
+  const Peek = () => { session = useSession(); return <p>{session.me?.id ?? "chưa ai"}</p>; };
+  render(<SessionProvider><Peek /></SessionProvider>);
+  await act(async () => { session.signIn("u1"); session.signIn("u2"); });
+  await act(async () => give.u2());
+  await screen.findByText("u2");
+  await act(async () => { give.u1(); await new Promise((r) => setTimeout(r, 20)); });
+  expect([screen.getByText("u2").textContent, JSON.parse(sessionStorage.getItem("rop.session")!).userId]).toEqual(["u2", "u2"]);
+});
+
+test("danh sách tài khoản: đang tải, API chưa mở, lỗi rồi thử lại, và trống", async () => {
+  let list: () => Response | Promise<Response> = () => new Promise<Response>(() => {});
+  const start = () => open("/sign-in/", { signedIn: false, answer: (p) => (p === "/dev/users" ? (list() as Response) : undefined) });
+  start();
+  await screen.findByRole("heading", { name: "Đăng nhập" });
+  expect([screen.queryByRole("alert"), screen.queryByRole("button", { name: "Thử lại" })]).toEqual([null, null]);
+  cleanup();
+  list = () => reply({ detail: "Not Found" }, 404);
+  start();
+  expect((await screen.findByRole("alert")).textContent).toMatch(/DEV_LOGIN=1/);
+  list = () => reply([]);
+  fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+  expect(await screen.findByText(/chưa có người dùng nào/)).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  await clean();
+});
+
+test("tài khoản không mở được trang đang định tới thì báo trước", async () => {
+  open("/sign-in/", { search: "?redirect=%2Flive%2F", signedIn: false, answer: (p) => (p === "/dev/users" ? reply([{ id: "u1", org_id: null, roles: [], permissions: [] }]) : undefined) });
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "u1" } });
+  expect(screen.getByText(/không mở được trang Phát lại trực tiếp, nên sẽ vào trang chính/)).toBeTruthy();
+  expect(screen.getByText("Chưa có trang nào.")).toBeTruthy();
+});
+
+test("đã đăng nhập mà mở trang đăng nhập thì vào thẳng", async () => {
+  open("/sign-in/", { search: "?redirect=%2F" });
+  await screen.findByRole("heading", { name: "Xin chào u1" });
 });
 
 test("phát lại trực tiếp", async () => {
@@ -173,8 +266,11 @@ test.each(EACH)("%s: có trạng thái đang tải, lỗi và không có quyền
 });
 
 test.each(EACH)("%s: hết phiên thì dẫn tới trang đăng nhập", async (_, path) => {
-  open(path, { answer: (p) => (p.startsWith("/dev/login") ? reply({}, 404) : reply({ detail: "invalid_token" }, 401)) });
-  expect((await screen.findAllByRole("link", { name: "Tới trang đăng nhập" })).length).toBeGreaterThan(0);
+  open(path, { answer: (p) => (p === "/dev/users" ? undefined : p.startsWith("/dev/login") ? reply({}, 404) : reply({ detail: "invalid_token" }, 401)) });
+  fireEvent.click((await screen.findAllByRole("link", { name: "Tới trang đăng nhập" }))[0]);
+  await screen.findByRole("heading", { name: "Đăng nhập", level: 1 });
+  expect(screen.getAllByRole("alert").map((a) => a.textContent).join()).toMatch(/đã bị khóa/);          // lý do không mất khi chuyển trang
+  expect([sessionStorage.length, new URLSearchParams(location.search).get("redirect")]).toEqual([0, path === "/" ? null : path + (path === "/image/" ? "?id=i1" : "")]);
 });
 
 test("menu trên màn hình nhỏ mở được và đóng lại sau khi chọn trang", async () => {
@@ -272,12 +368,13 @@ test("đổi nền: chọn tối thì cả trang đổi và máy nhớ lựa ch�
   expect(document.documentElement.classList.contains("dark")).toBe(false);
 });
 
-test("đăng xuất từ menu tài khoản thì về màn chọn tài khoản", async () => {
+test("tự đăng xuất thì về trang đăng nhập, không hẹn quay lại trang cũ", async () => {
   open("/live/");
   fireEvent.keyDown(await screen.findByRole("button", { name: "Tài khoản u1" }), { key: "Enter" });
   await clean(await screen.findByRole("menu"));          // menu gắn thẳng vào body, ngoài các vùng của trang
   fireEvent.click(await screen.findByRole("menuitem", { name: "Đăng xuất" }));
-  expect(await screen.findByRole("link", { name: "Tới trang đăng nhập" })).toBeTruthy();
+  await screen.findByRole("heading", { name: "Đăng nhập", level: 1 });
+  expect([location.pathname, location.search]).toEqual(["/sign-in/", ""]);
   expect(screen.queryByRole("navigation")).toBeNull();
   expect(sessionStorage.length).toBe(0);
 });

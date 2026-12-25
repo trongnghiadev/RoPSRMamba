@@ -85,6 +85,7 @@ npm --prefix web run dev
 ## Ghi chú
 
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
+- Trang đăng nhập (`/sign-in/`) chỉ chọn tài khoản mô phỏng, không có mật khẩu. Mở thẳng một trang khi chưa đăng nhập thì được đưa tới đây rồi quay lại đúng trang đó; `redirect` chỉ nhận các trang có trong `src/lib/pages.ts`.
 - Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi; bản build đã có sẵn tệp ở từng thư mục, và `404.html` cho địa chỉ lạ. Phần này chưa có trong `infra/`.
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
 - Trang tải ảnh kiểm định dạng, cỡ, ảnh trùng và tính SHA-256 ngay trên máy, rồi gửi thẳng lên kho tệp. Tên tệp không rời khỏi trình duyệt. Trang không tự nhận ra chữ in trên ảnh, nên bắt người dùng xem từng ảnh và xác nhận. Tính SHA-256 cần trang mở bằng https hoặc localhost.

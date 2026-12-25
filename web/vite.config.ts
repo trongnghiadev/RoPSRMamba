@@ -2,14 +2,14 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { IMAGE_PAGE, PAGES } from "./src/lib/pages";
+import { IMAGE_PAGE, PAGES, SIGN_IN } from "./src/lib/pages";
 
 /** Mỗi trang có thư mục riêng (`/live/index.html`), nên mở thẳng hay tải lại một trang con trên S3 vẫn được. Đường dẫn lạ nhận 404.html. */
 const folders = (): Plugin => ({
   name: "rop-folders",
   apply: "build",
   closeBundle() {
-    for (const p of [...PAGES, IMAGE_PAGE]) { mkdirSync(`out${p.href}`, { recursive: true }); copyFileSync("out/index.html", `out${p.href}index.html`); }
+    for (const p of [...PAGES, IMAGE_PAGE, SIGN_IN]) { mkdirSync(`out${p.href}`, { recursive: true }); copyFileSync("out/index.html", `out${p.href}index.html`); }
     copyFileSync("out/index.html", "out/404.html");
   },
 });

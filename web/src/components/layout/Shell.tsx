@@ -6,7 +6,7 @@ import { AppSidebar } from "@/components/layout/AppSidebar";
 import { Account, QuickSearch, ThemeSwitch } from "@/components/layout/Header";
 import { Link } from "@/components/Link";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { IMAGE_PAGE, isAt, PAGES } from "@/lib/pages";
+import { isAt, pageOf, SIGN_IN } from "@/lib/pages";
 import { useSession } from "@/lib/session";
 
 /** Chuyển trang không tải lại, nên tự đặt tên cửa sổ và đưa tiêu điểm về đầu nội dung như khi mở một trang mới. */
@@ -14,11 +14,12 @@ function useArrival() {
   const path = useLocation({ select: (l) => l.pathname });
   const last = useRef(path);
   useEffect(() => {
-    const page = [...PAGES, IMAGE_PAGE].find((p) => isAt(p.href, path));
+    const page = isAt(SIGN_IN.href, path) ? SIGN_IN : pageOf(path);
     document.title = page ? `${page.name} · ROP` : "ROP";
     if (last.current !== path) document.getElementById("main")?.focus({ preventScroll: true });
     last.current = path;
   }, [path]);
+  return path;
 }
 
 const TopBar = ({ children }: { children: React.ReactNode }) => (
@@ -38,12 +39,12 @@ function Content({ children }: { children: React.ReactNode }) {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me, signOut } = useSession();
-  useArrival();
+  const path = useArrival();
   const skip = <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-card-foreground">Tới nội dung</a>;
   if (!me) return (
     <div className="flex min-h-svh flex-col bg-background">
       {skip}
-      <TopBar><Link href="/" className="inline-flex min-h-11 items-center gap-2.5 font-semibold"><span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><Eye className="size-4" /></span>ROP</Link><div className="ml-auto"><ThemeSwitch /></div></TopBar>
+      <TopBar>{!isAt(SIGN_IN.href, path) && <Link href="/" className="inline-flex min-h-11 items-center gap-2.5 font-semibold"><span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><Eye className="size-4" /></span>ROP</Link>}<div className="ml-auto"><ThemeSwitch /></div></TopBar>
       <Content>{children}</Content>
     </div>
   );
