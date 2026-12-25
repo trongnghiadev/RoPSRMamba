@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, House, LogOut, Monitor, Moon, SearchIcon, Sun } from "lucide-react";
+import { House, LogOut, Monitor, Moon, SearchIcon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,7 +17,7 @@ export function ThemeSwitch() {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="shell" size="icon" aria-label="Đổi nền sáng hoặc tối">
+        <Button variant="ghost" size="icon" aria-label="Đổi nền sáng hoặc tối">
           <Sun aria-hidden="true" className="scale-100 rotate-0 transition-transform dark:scale-0 dark:-rotate-90" />
           <Moon aria-hidden="true" className="absolute scale-0 rotate-90 transition-transform dark:scale-100 dark:rotate-0" />
         </Button>
@@ -36,10 +36,8 @@ export function Account({ me, signOut }: { me: Me; signOut: () => void }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" aria-label={`Tài khoản ${me.id}`} className="h-11 gap-2.5 px-1 text-left hover:bg-shell-foreground/12 hover:text-shell-foreground data-[state=open]:bg-shell-foreground/12 lg:pr-3">
-          <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-nav-edge text-xs font-semibold text-ink uppercase">{initials(me.id)}</span>
-          <span className="grid max-w-40 leading-tight max-lg:hidden"><span className="truncate">{me.id}</span><span className="text-xs font-normal text-shell-muted">Tài khoản mô phỏng</span></span>
-          <ChevronDown aria-hidden="true" className="max-lg:hidden" />
+        <Button variant="ghost" size="icon" aria-label={`Tài khoản ${me.id}`} className="rounded-full">
+          <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground uppercase">{initials(me.id)}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
@@ -65,9 +63,9 @@ export function QuickSearch({ me, signOut }: { me: Me; signOut: () => void }) {
   const run = (f: () => unknown) => () => { setOpen(false); f(); };
   return (
     <>
-      <Button variant="shell" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K Meta+K" className="min-w-0 flex-1 justify-start px-4 font-normal text-shell-muted sm:max-w-md">
+      <Button variant="outline" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K Meta+K" className="min-w-0 flex-1 justify-start font-normal text-muted-foreground sm:max-w-64">
         <SearchIcon aria-hidden="true" />Tìm trang
-        <kbd aria-hidden="true" className="ml-auto hidden rounded-full border border-shell-foreground/30 px-2 font-sans text-xs lg:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
+        <kbd aria-hidden="true" className="ml-auto hidden rounded-sm border bg-muted px-1.5 font-sans text-xs sm:block">{mac ? "⌘K" : "Ctrl K"}</kbd>
       </Button>
       <CommandDialog title="Tìm nhanh" open={open} onOpenChange={setOpen}>
         <CommandInput placeholder="Gõ tên trang hoặc thao tác" />

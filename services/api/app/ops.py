@@ -182,6 +182,7 @@ def data(db):
     return {
         "sources": [{"source": s, "title": known.get(s, {}).get("title"), "license": known.get(s, {}).get("license"), "declared": known.get(s, {}).get("num_images"),
                      "images": sum(images.get(s, {"by_status": {}})["by_status"].values()), **images.get(s, {"by_status": {}, "last": None})} for s in sorted({*images, *known})],
+        "version_count": db.data_versions.count_documents({}),
         "versions": [{"id": v["_id"], "created": ts(v["created_at"]), "counts": v["counts"], "commit": v.get("code_commit"), "preprocess": v.get("preprocess_version"),
                       "split": v.get("split_version"), "external": v.get("external_source"), "checksum": v.get("checksum")}
                      for v in db.data_versions.find().sort("created_at", -1).limit(20)],

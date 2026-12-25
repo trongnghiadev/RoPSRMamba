@@ -223,7 +223,9 @@ def test_org_admin_sees_and_changes_only_own_org(adm):
     call("sys", "PATCH", "/admin/users/boss2", perm_version=1, deny=["CASE_READ"])
     assert call("boss", "GET", "/admin/audit").json()["total"] == 0 and call("boss2", "GET", "/admin/audit").json()["total"] == 1
     assert call("boss", "GET", "/admin/audit?org=o2").json()["total"] == 0
-    assert call("sys", "GET", "/admin/audit").json()["orgs"] == ["o2"]
+    r = call("sys", "GET", "/admin/audit").json()
+    assert r["orgs"] == ["o2"] and r["filtered"] is False and r["simulated"] == 0
+    assert call("sys", "GET", "/admin/audit?org=o2").json()["filtered"] is True
 
 
 @pytest.mark.parametrize("who,uid,change,code,why", [

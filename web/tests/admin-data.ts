@@ -12,7 +12,7 @@ export const ADMIN = {
   jobs: { days: 30, total: 4, images: 8, simulated: 1, p50_s: 5, p95_s: 60, by_status: { succeeded: 1, failed: 2, queued: 1 }, places: ["o", "p"], per_day: [day("2026-04-01", { succeeded: 1, failed: 2 }), day("2026-04-02", { queued: 1 })],
     orgs: [{ org: "o", jobs: 4, images: 8, failed: 2, p50_s: 5, p95_s: null }], errors: [{ error: "enqueue_failed", jobs: 1 }],
     recent: [job("j1"), job("j2", { status: "failed", error: "1 ảnh lỗi", reasons: ["timed_out"], can: "retry" }), job("j3", { status: "queued", took_s: null, can: "cancel" }), job("j4", { status: "failed", simulated: true })] },
-  data: { sources: [{ source: "s1", title: "Bộ một", license: null, declared: null, images: 3, by_status: { ingested: 2, excluded: 1 }, last: null }],
+  data: { version_count: 2, sources: [{ source: "s1", title: "Bộ một", license: null, declared: null, images: 3, by_status: { ingested: 2, excluded: 1 }, last: null }],
     versions: [{ id: "dv-2", created: 1.7e9, counts: { train: 5 }, commit: null, preprocess: "p", split: "s", external: null, checksum: "a" }, { id: "dv-1", created: 1.6e9, counts: {}, commit: "abc", preprocess: "p", split: "s", external: null, checksum: "a" }],
     sync: [{ collection: "images", watermark: null, run: null, read: null, updated: null }],
     bench: [{ experiment: "E19", scale: "1x", config: "A_khong_pipeline", runs: 5, median_s: 0.6, rss_mb: 300, wrong: 11, last: 1.7e9 }, { experiment: "E19", scale: "1x", config: "B_pipeline", runs: 5, median_s: 3, rss_mb: null, wrong: 0, last: 1.7e9 }] },
@@ -25,11 +25,11 @@ export const ADMIN = {
     roles: [{ id: "technician", permissions: ["CASE_READ", "IMAGE_UPLOAD"], assignable: true }, { id: "doctor", permissions: ["CASE_READ", "REPORT_GENERATE"], assignable: true }, { id: "org_admin", permissions: ["ORG_USER_MANAGE"], assignable: true }, { id: "sys_admin", permissions: ["JOB_ADMIN"], assignable: false }],
     permissions: PERMISSIONS, grantable: ["REPORT_GENERATE"], removable: ["CASE_READ", "IMAGE_UPLOAD", "REPORT_GENERATE"] },
   orgs: { orgs: [{ id: "o", name: "Đơn vị O", status: "active", features: ["CASE_READ", "IMAGE_UPLOAD"], version: 5.5, share_aggregate: true, retention_days: null, simulated: true, users: 4, active_users: 3 }], permissions: PERMISSIONS.filter((p) => p.name !== "JOB_ADMIN") },
-  security: { checks: [{ id: "no_totp", state: "warn", who: ["bs"] }, { id: "mask_mismatch", state: "ok", who: [] }, { id: "unapproved_system_grant", state: "bad", who: ["bs"] }, { id: "org_without_admin", state: "warn", who: ["o"] }], accounts: { total: 4, active: 3, system: 1 },
+  security: { checks: [{ id: "no_totp", state: "warn", who: ["bs"] }, { id: "mask_mismatch", state: "ok", who: [] }, { id: "unapproved_system_grant", state: "bad", who: ["bs"] }, { id: "org_without_admin", state: "warn", who: ["o"] }], accounts: { total: 4, active: 3, system: 1, simulated: 1 },
     support: [{ org: "o", user: "hotro", permissions: ["CASE_READ"], reason: "Xem lỗi", by: "bs", until: 1.8e9 }] },
   audit: { rows: [
     { id: "1", at: 1.7e9, org: "o", actor: "u1", action: "user.permission_change", target: "ktv", approved_by: null, reason: null, simulated: false, changes: [{ field: "deny_mask", added: ["CASE_READ"], removed: [] }, { field: "effective_mask", added: [], removed: ["CASE_READ"] }] },
-    { id: "2", at: 1.7e9, org: "o", actor: "u1", action: "org.status_change", target: "o", approved_by: "b", reason: "Thử", simulated: true, changes: [{ field: "status", from: "active", to: "locked" }] }], total: 60, page: 0, page_size: 50, actions: ["org.status_change", "user.permission_change"], orgs: ["o", "p"] },
+    { id: "2", at: 1.7e9, org: "o", actor: "u1", action: "org.status_change", target: "o", approved_by: "b", reason: "Thử", simulated: true, changes: [{ field: "status", from: "active", to: "locked" }] }], total: 60, simulated: 1, filtered: false, page: 0, page_size: 50, actions: ["org.status_change", "user.permission_change"], orgs: ["o", "p"] },
 };
 
 export const ADMIN_API = Object.fromEntries(Object.entries(ADMIN).map(([k, v]) => [`/admin/${k}`, v]));

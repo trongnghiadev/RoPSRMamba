@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ApiError, loadSession, login, RENEWED, request, saveSession } from "./api";
+import { ApiError, loadSession, mint, RENEWED, request, saveSession } from "./api";
 import { newClient } from "./query";
 
 export type Me = { id: string; org_id: string | null; permissions: string[] };
-type State = { me: Me | null; ready: boolean; error: unknown; signIn: (id: string) => Promise<void>; signOut: () => void };
+type State = { me: Me | null; ready: boolean; error: unknown; signIn: (id: string) => Promise<void>; signOut: () => void; expire: (why: unknown) => void; left: boolean };
+// left: vừa tự đăng xuất, nên lần đăng nhập sau không quay lại trang cũ. expire: phiên bị API từ chối, giữ lý do để trang đăng nhập nói ra
 
 const Ctx = createContext<State | null>(null);
 
@@ -12,7 +13,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [left, setLeft] = useState(false);
   const [client] = useState(newClient);
+  const turn = useRef(0);          // lần đăng nhập mới nhất: phản hồi đến muộn của lần trước thì bỏ
 
   useEffect(() => {
     if (!loadSession()) return setReady(true);
@@ -32,16 +35,36 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (id: string) => {
-    await login(id);
-    setMe(await request<Me>("/me"));
+    const mine = ++turn.current;
+    const late = () => turn.current !== mine;
+    let next: Me;
+    try {
+      const s = await mint(id);
+      if (late()) return;
+      saveSession(s);
+      next = await request<Me>("/me");
+    } catch (e) {
+      if (late()) return;
+      saveSession(null);          // không để lại token của lần đăng nhập hỏng
+      throw e instanceof ApiError && e.status === 404 ? new ApiError(401, "user_disabled") : e;
+    }
+    if (late()) return;
+    client.clear();
     setError(null);
-  }, []);
-  const signOut = useCallback(() => {
+    setLeft(false);
+    setMe(next);
+  }, [client]);
+  const close = useCallback((why: unknown, byChoice: boolean) => {
+    turn.current++;
     saveSession(null);
     client.clear();
+    setError(why);
+    setLeft(byChoice);
     setMe(null);
   }, [client]);
-  return <Ctx.Provider value={{ me, ready, error, signIn, signOut }}><QueryClientProvider client={client}>{children}</QueryClientProvider></Ctx.Provider>;
+  const signOut = useCallback(() => close(null, true), [close]);
+  const expire = useCallback((why: unknown) => close(why, false), [close]);
+  return <Ctx.Provider value={{ me, ready, error, signIn, signOut, expire, left }}><QueryClientProvider client={client}>{children}</QueryClientProvider></Ctx.Provider>;
 }
 
 export function useSession() {

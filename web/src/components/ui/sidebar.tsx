@@ -51,7 +51,7 @@ function SidebarProvider({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <Context.Provider value={value}>
       <TooltipProvider delayDuration={0}>
-        <div data-slot="sidebar-wrapper" className={cn("deep flex min-h-svh w-full [--sidebar-button:2.25rem] [--sidebar-width:17rem] pointer-coarse:[--sidebar-button:2.75rem]", className)} {...props} />
+        <div data-slot="sidebar-wrapper" className={cn("flex min-h-svh w-full [--sidebar-button:2.25rem] [--sidebar-width:16rem] pointer-coarse:[--sidebar-button:2.75rem]", className)} {...props} />
       </TooltipProvider>
     </Context.Provider>
   )
@@ -63,14 +63,14 @@ function Sidebar({ label, children }: { label: string; children: React.ReactNode
   if (isMobile) {
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile}>
-        <SheetContent data-slot="sidebar" className="float float-side border-0"><SheetTitle className="sr-only">{label}</SheetTitle>{children}</SheetContent>
+        <SheetContent data-slot="sidebar"><SheetTitle className="sr-only">{label}</SheetTitle>{children}</SheetContent>
       </Sheet>
     )
   }
   return (
     <aside data-slot="sidebar" aria-label={label} data-state={open ? "expanded" : "collapsed"} data-collapsible={open ? "" : "icon"} className="group peer hidden md:block">
-      <div className="w-[calc(var(--sidebar-width)+2rem)] transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-[calc(var(--sidebar-button)+3.5rem)]" />
-      <div className="float float-side fixed inset-y-4 left-4 z-30 flex w-(--sidebar-width) flex-col overflow-hidden rounded-xl transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-[calc(var(--sidebar-button)+1.5rem+2px)]">{children}</div>
+      <div className="w-(--sidebar-width) transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-[calc(var(--sidebar-button)+1rem)]" />
+      <div className="fixed inset-y-0 left-0 z-30 flex w-(--sidebar-width) flex-col overflow-hidden transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-[calc(var(--sidebar-button)+1rem)]">{children}</div>
     </aside>
   )
 }
@@ -78,20 +78,16 @@ function Sidebar({ label, children }: { label: string; children: React.ReactNode
 function SidebarTrigger({ className, ...props }: React.ComponentProps<typeof Button>) {
   const { toggle, isMobile, open, openMobile } = useSidebar()
   const name = isMobile ? "Mở menu" : open ? "Thu gọn menu" : "Mở rộng menu"
-  return <Button data-slot="sidebar-trigger" variant="shell" size="icon" aria-label={name} title={`${name} (Ctrl+B)`} aria-haspopup={isMobile ? "dialog" : undefined} aria-expanded={isMobile ? openMobile : open} className={className} onClick={toggle} {...props}><PanelLeftIcon aria-hidden="true" /></Button>
+  return <Button data-slot="sidebar-trigger" variant="outline" size="icon" aria-label={name} title={`${name} (Ctrl+B)`} aria-haspopup={isMobile ? "dialog" : undefined} aria-expanded={isMobile ? openMobile : open} className={className} onClick={toggle} {...props}><PanelLeftIcon aria-hidden="true" /></Button>
 }
 
-/** Cột bên phải: thanh đầu trang rồi tới sân khấu. */
+/** Tấm nội dung bên phải thanh bên: viền mảnh, bo góc, cách mép cửa sổ 8px. */
 function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-inset" className={cn("relative flex w-full min-w-0 flex-1 flex-col px-3 pb-3 md:pr-4 md:pb-4 md:pl-0", className)} {...props} />
+  return <div data-slot="sidebar-inset" className={cn("relative flex w-full min-w-0 flex-1 flex-col bg-background md:my-2 md:mr-2 md:rounded-xl md:border md:shadow-card", className)} {...props} />
 }
 
 function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-header" className={cn("flex flex-col gap-2 p-3", className)} {...props} />
-}
-
-function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-footer" className={cn("flex flex-col gap-2 p-3", className)} {...props} />
+  return <div data-slot="sidebar-header" className={cn("flex flex-col gap-2 p-2 md:pt-4", className)} {...props} />
 }
 
 function SidebarContent({ className, ...props }: React.ComponentProps<"nav">) {
@@ -101,8 +97,8 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"nav">) {
 function SidebarGroup({ label, children }: { label?: string; children: React.ReactNode }) {
   const id = React.useId()
   return (
-    <div data-slot="sidebar-group" className="flex w-full min-w-0 flex-col px-3 py-1.5">
-      {label && <div id={id} className="flex h-8 shrink-0 items-center px-2.5 text-xs font-medium whitespace-nowrap text-shell-muted transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0">{label}</div>}
+    <div data-slot="sidebar-group" className="flex w-full min-w-0 flex-col px-2 py-2">
+      {label && <div id={id} className="flex h-8 shrink-0 items-center px-2 text-xs whitespace-nowrap text-muted-foreground transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0">{label}</div>}
       <ul aria-labelledby={label ? id : undefined} className="flex w-full min-w-0 flex-col gap-1">{children}</ul>
     </div>
   )
@@ -117,11 +113,11 @@ function SidebarMenuButton({ asChild = false, isActive = false, tip, className, 
     <Tooltip open={hint && !open && !isMobile} onOpenChange={setHint}>
       <TooltipTrigger asChild>
         <Comp data-slot="sidebar-menu-button" data-active={isActive}
-          className={cn(isActive && "nav-on","flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm font-medium transition-[width,height,padding,background-color] duration-200 data-[active=false]:hover:bg-shell-foreground/12 pointer-coarse:min-h-11 group-data-[collapsible=icon]:size-(--sidebar-button)! group-data-[collapsible=icon]:min-h-0! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>:not(:first-child)]:hidden [&>span]:truncate [&>svg]:size-4 [&>svg]:shrink-0 h-9", className)} {...props} />
+          className={cn("flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm transition-[width,height,padding,background-color] duration-200 hover:bg-accent data-[active=true]:bg-accent data-[active=true]:font-medium pointer-coarse:min-h-11 group-data-[collapsible=icon]:size-(--sidebar-button)! group-data-[collapsible=icon]:min-h-0! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>:not(:first-child)]:hidden [&>span]:truncate [&>svg]:size-4 [&>svg]:shrink-0 h-8", className)} {...props} />
       </TooltipTrigger>
       <TooltipContent side="right" align="center">{tip}</TooltipContent>
     </Tooltip>
   )
 }
 
-export { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar }
+export { Sidebar, SidebarContent, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar }

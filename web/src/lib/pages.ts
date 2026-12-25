@@ -20,10 +20,23 @@ export const PAGES = [
 /** Mở từ một ảnh cụ thể nên không có trong menu. */
 export const IMAGE_PAGE = { href: "/image/", name: "Chi tiết ảnh", needs: ["IMAGE_VIEW", "RESULT_VIEW"], who: "người được xem ảnh và kết quả của đơn vị" } as const;
 
+export const SIGN_IN = { href: "/sign-in/", name: "Đăng nhập" } as const;
+
 /** Địa chỉ `path` có đúng là trang `href` không; `/live` và `/live/` là một. */
 export const isAt = (href: string, path: string) => path.replace(/\/?$/, "/") === href;
 
 export const allowed = (needs: readonly string[], permissions: string[]) => needs.every((n) => n.split("|").some((one) => permissions.includes(one)));
+
+export const pageOf = (path: string) => [...PAGES, IMAGE_PAGE].find((p) => isAt(p.href, path));
+
+/** Đường tới trang đăng nhập, nhớ trang đang định mở. Đang trên đường tới đó rồi thì giữ nguyên, không lồng hai lần. */
+export const signInFrom = (here: string) => (here === "/" ? SIGN_IN.href : isAt(SIGN_IN.href, here.split("?")[0]) ? here : `${SIGN_IN.href}?redirect=${encodeURIComponent(here)}`);
+
+/** Nơi tới sau khi đăng nhập: chỉ nhận trang có trong danh sách mà tài khoản mở được, còn lại về trang chính. Nhờ vậy địa chỉ lạ trong `redirect` không dẫn ra ngoài. */
+export function landing(wanted: string | undefined, permissions: string[]) {
+  const [path, query] = (wanted ?? "").split("?"), page = pageOf(path);
+  return page && allowed(page.needs, permissions) ? page.href + (query ? `?${query}` : "") : "/";
+}
 
 /** Các nhóm còn ít nhất một trang tài khoản này mở được, theo thứ tự khai báo. */
 export function groups(permissions: string[]) {

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { Building2, Lock, LockOpen } from "lucide-react";
+import { Building2, Lock, LockOpen, UsersRound } from "lucide-react";
 import { Fact, Notice, Origin, Status } from "@/components/Common";
 import { Confirm } from "@/components/Confirm";
-import { Card, Chip, Mini } from "@/components/Glass";
+import { Card, CardHead, Chip, Grid, Stat } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { between, GROUPS, type Org, type OrgsData, type Permission } from "@/lib/admin";
@@ -14,7 +14,7 @@ import { Diff } from "./Rights";
 
 const HREF = "/admin/orgs/";
 export const orgHref = (id: string) => `${HREF}?id=${encodeURIComponent(id)}`;
-const State = ({ o }: { o: Org }) => (o.status === "active" ? <Status kind="success">Đang mở</Status> : <Status kind="error">Đã khóa</Status>);
+const State = ({ o }: { o: Org }) => (o.status === "active" ? <Status kind="success">Đang mở</Status> : <Status>Đã khóa</Status>);
 
 export default function Orgs() {
   const { id } = useSearch({ strict: false }) as { id?: string };
@@ -23,14 +23,21 @@ export default function Orgs() {
       {(d, reload) => {
         const o = d.orgs.find((x) => x.id === id);
         if (id) return o ? <Editor key={id} d={d} o={o} reload={reload} /> : <Notice>Không có đơn vị này.</Notice>;
+        const open = d.orgs.filter((x) => x.status === "active"), shut = d.orgs.filter((x) => x.status === "locked"), fake = (list: Org[]) => list.some((x) => x.simulated) && <Origin of="simulated" />;
         return (
           <>
-            <ul className="grid gap-4 *:min-w-0 @2xl/content:grid-cols-2 @min-[72rem]/content:grid-cols-3">{d.orgs.map((x, i) => (
+            <Grid>
+              <Stat tone="people" name="Đơn vị đang mở" icon={Building2} mark={fake(open)} value={int(open.length)} unit={`trên ${int(d.orgs.length)} đơn vị`} />
+              <Stat tone="people" name="Đơn vị đã khóa" icon={Lock} mark={fake(shut)} value={int(shut.length)} unit="mọi tài khoản của đơn vị không vào được" />
+              <Stat tone="people" name="Tài khoản đang dùng" icon={UsersRound} mark={fake(open)} value={int(open.reduce((n, x) => n + x.active_users, 0))} unit={`trên ${int(d.orgs.reduce((n, x) => n + x.users, 0))} tài khoản của các đơn vị`} />
+            </Grid>
+            <ul className="grid gap-4 *:min-w-0 @2xl/content:grid-cols-2 @min-[60rem]/content:grid-cols-3">{d.orgs.map((x) => (
               <li key={x.id}>
-                <Card turn={i} className="flex h-full flex-col gap-4">
-                  <div className="flex items-start gap-3"><Chip className="shrink-0"><Building2 /></Chip><div className="min-w-0"><h2 className="[overflow-wrap:anywhere]"><Link href={orgHref(x.id)} className="link">{x.id}</Link></h2><p className="note mt-1">{x.name}</p></div></div>
-                  <dl className="grid grid-cols-2 gap-3"><Mini name="Tài khoản đang dùng">{int(x.active_users)}</Mini><Mini name="Tính năng bật">{int(x.features.length)}/{int(d.permissions.length)}</Mini></dl>
-                  <div className="mt-auto flex flex-wrap items-baseline gap-x-4 gap-y-1"><State o={x} />{x.simulated && <Origin of="simulated" />}</div>
+                <Card className="relative flex h-full flex-col transition-colors hover:border-input has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+                  <div className="mb-4 flex items-start justify-between gap-3"><Chip className="size-10"><Building2 /></Chip><State o={x} /></div>
+                  <h2 className="[overflow-wrap:anywhere]"><Link href={orgHref(x.id)} className="outline-none after:absolute after:inset-0 after:rounded-xl">{x.id}</Link></h2>
+                  <p className="note mt-1">{x.name}{x.simulated && <>, <span className="relative z-1"><Origin of="simulated" /></span></>}</p>
+                  <p className="mt-4"><b className="num">{int(x.active_users)}</b> tài khoản đang dùng<br /><b className="num">{int(x.features.length)}</b> trên {int(d.permissions.length)} tính năng bật</p>
                 </Card>
               </li>
             ))}</ul>
@@ -58,10 +65,10 @@ function Editor({ d, o, reload }: { d: OrgsData; o: Org; reload: () => void }) {
     <>
       {moved && dirty && !saved && <Notice kind="warning">Vừa có người khác sửa đơn vị này, nên phần bạn đang sửa không lưu được nữa. <button type="button" className="link" onClick={rebase}>Bỏ phần đang sửa và xem số mới</button></Notice>}
       <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-[2fr_3fr]">
-        <Card flat turn={0} className="space-y-4">
-          <div><h2>{base.name}</h2></div>
+        <Card className="space-y-4">
+          <h2>{base.name}</h2>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><State o={base} />{base.simulated && <Origin of="simulated" />}</div>
-          <dl className="grid gap-3">
+          <dl className="grid gap-4">
             <Fact name="Tài khoản">{int(o.active_users)} đang dùng trên {int(o.users)}</Fact>
             <Fact name="Góp số vào thống kê chung">{base.share_aggregate ? "Có" : "Không"}</Fact>
             <Fact name="Giữ dữ liệu">{base.retention_days === null ? "không ghi" : `${int(base.retention_days)} ngày`}</Fact>
@@ -72,8 +79,8 @@ function Editor({ d, o, reload }: { d: OrgsData; o: Org; reload: () => void }) {
           </Confirm>
           {dirty && !waiting && <p className="note">Lưu hoặc bỏ phần đang sửa trước khi khóa hay mở đơn vị.</p>}
         </Card>
-        <Card flat turn={1} className="space-y-5">
-          <div><h2>Tính năng</h2><p className="note mt-1">Tắt một tính năng thì mọi người trong đơn vị mất quyền đó, dù vai trò của họ có. Bật chỉ mở đường cho vai trò, không tự cấp quyền cho ai.</p></div>
+        <Card className="space-y-6">
+          <CardHead title="Tính năng" about="Tắt một tính năng thì mọi người trong đơn vị mất quyền đó, dù vai trò của họ có. Bật chỉ mở đường cho vai trò, không tự cấp quyền cho ai." />
           {(["clinical", "org_admin", "system"] as const).map((g) => {
             const list = d.permissions.filter((p: Permission) => p.group === g);
             return list.length > 0 && (
@@ -81,7 +88,7 @@ function Editor({ d, o, reload }: { d: OrgsData; o: Org; reload: () => void }) {
                 <legend className="mb-2 font-semibold">{g === "system" ? "Liên đơn vị" : GROUPS[g]}</legend>
                 <div className="grid gap-x-6 gap-y-1 @4xl/content:grid-cols-2">{list.map((p) => (
                   <label key={p.name} className="flex min-h-11 items-start gap-3 py-1.5">
-                    <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary" checked={on.includes(p.name)} onChange={(e) => setOn((x) => (e.target.checked ? [...x, p.name] : x.filter((y) => y !== p.name)))} />
+                    <input type="checkbox" className="mt-0.5 size-4.5 shrink-0 accent-primary" checked={on.includes(p.name)} onChange={(e) => setOn((x) => (e.target.checked ? [...x, p.name] : x.filter((y) => y !== p.name)))} />
                     <span>{p.description}<span className="note block">{p.name}</span></span>
                   </label>
                 ))}</div>

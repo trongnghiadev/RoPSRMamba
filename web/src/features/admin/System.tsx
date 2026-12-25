@@ -1,14 +1,17 @@
 import { Boxes, Database, HardDrive, Inbox, Zap } from "lucide-react";
 import { Fact, Notice, Status } from "@/components/Common";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card, Chip } from "@/components/Glass";
+import { Card, CardHead, Grid, Rows, Stat, type Tone } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { modelParts, type Part, PART_STATES, type SystemData } from "@/lib/admin";
 import { dec, int, moment, size } from "@/lib/format";
-import { Board, Stat } from "./Board";
+import { Board } from "./Board";
 
 const ICONS: Record<string, typeof Database> = { mongo: Database, redis: Zap, queue: Inbox, storage: HardDrive, model: Boxes };
 const NAMES: Record<string, string> = { mongo: "MongoDB", redis: "Redis", queue: "Hàng đợi", storage: "Kho tệp", model: "Mô hình đang dùng" };
+
+/** Phần hỏng hoặc chạy không đủ thì báo động. Hàng đợi, phần chưa bật và phần chưa thử thì chưa có gì để nói là ổn. */
+const tone = (p: Part): Tone => p.state === "down" || p.state === "limited" ? "alert" : p.state === "ok" && p.id !== "queue" ? "good" : "flow";
 
 /** [câu trả lời, giải thích] của một phần. */
 function look(p: Part): [string, string] {
@@ -35,31 +38,28 @@ export default function System() {
   return (
     <Board<SystemData> href="/admin/system/" path="/admin/system" every={30}>{(d) => (
       <>
-        <ul className="flex flex-wrap gap-4 *:min-w-0 *:flex-[1_1_17rem]">
-          {d.parts.map((p, i) => {
-            const Icon = ICONS[p.id] ?? Database, [value, unit] = look(p), state = PART_STATES[p.state];
-            return <li key={p.id} className="flex"><Stat turn={i} name={NAMES[p.id] ?? p.id} icon={<Chip><Icon /></Chip>} value={value} unit={unit}><Status kind={state.kind}>{state.text}</Status></Stat></li>;
-          })}
-        </ul>
+        <Grid className="@min-[54rem]/content:grid-cols-6 @min-[54rem]/content:*:col-span-2 @min-[54rem]/content:*:nth-[n+4]:col-span-3">{d.parts.map((p) => {
+          const [value, unit] = look(p), state = PART_STATES[p.state];
+          return <Stat key={p.id} tone={tone(p)} name={NAMES[p.id] ?? p.id} icon={ICONS[p.id] ?? Database} value={value} unit={unit}><Status kind={state.kind}>{state.text}</Status></Stat>;
+        })}</Grid>
         <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-[3fr_2fr]">
-          <Card flat turn={5} className="space-y-4">
-            <h2>Dung lượng MongoDB theo bảng</h2>
+          <Card>
+            <CardHead title="Dung lượng MongoDB theo bảng" about="Dữ liệu và chỉ mục trên đĩa của từng bảng." />
             <DataTable label="Dung lượng từng bảng của MongoDB" data={d.collections} rowId={(c) => c.name} columns={COLUMNS} page={10} />
           </Card>
           <div className="space-y-4">
-            <Card flat turn={6} className="space-y-4">
-              <h2>API</h2>
-              <dl className="grid gap-3 @xl/content:grid-cols-2 @min-[54rem]/content:grid-cols-1">
+            <Card>
+              <CardHead title="API" />
+              <dl className="grid gap-4 @xl/content:grid-cols-2 @min-[54rem]/content:grid-cols-1">
                 <Fact name="Chạy từ lúc">{moment(d.started)}</Fact>
                 <Fact name="Giới hạn số lần gọi">{int(d.rate_limit)} lần mỗi phút cho từng loại yêu cầu</Fact>
                 <Fact name="Lỗi khi gọi Redis từ lúc chạy">{int(d.cache_errors)}</Fact>
               </dl>
             </Card>
-            <Card flat turn={7} className="space-y-3">
-              <h2>Khóa đang giữ</h2>
+            <Card>
+              <CardHead title="Khóa đang giữ" about="Khóa ngăn hai tiến trình cùng làm một việc, ví dụ cùng kích hoạt mô hình." />
               {d.locks === null ? <p>Không đọc được vì Redis không trả lời.</p> : d.locks.length === 0 ? <p>Không việc nào đang giữ khóa.</p>
-                : <ul className="space-y-2">{d.locks.map((l) => <li key={l.name} className="inset rounded-lg px-4 py-2.5"><span className="font-medium [overflow-wrap:anywhere]">{l.name}</span><span className="note block">tự nhả sau {int(l.ttl_s)} giây</span></li>)}</ul>}
-              <p className="note">Khóa ngăn hai tiến trình cùng làm một việc, ví dụ cùng kích hoạt mô hình.</p>
+                : <Rows>{d.locks.map((l) => <li key={l.name}><span className="font-medium [overflow-wrap:anywhere]">{l.name}</span><span className="note block">tự nhả sau {int(l.ttl_s)} giây</span></li>)}</Rows>}
             </Card>
           </div>
         </div>

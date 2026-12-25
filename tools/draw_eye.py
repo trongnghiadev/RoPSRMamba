@@ -1,21 +1,24 @@
-"""Vẽ con mắt thủy tinh cho trang trực tiếp. Hình minh họa tính bằng công thức, không lấy từ ảnh nào."""
+"""Vẽ con mắt thủy tinh nhìn thẳng, dùng ở trang trực tiếp, trang đăng nhập và biểu tượng của tab. Hình minh họa tính bằng công thức, không lấy từ ảnh nào."""
 import sys
 import cv2
 import numpy as np
 
 N = 1400
 yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
-X, Y = (xx - N * .47) / (N * .40), (yy - N * .5) / (N * .40)          # bán kính vỏ ngoài = 1
+K = N * .47
+X, Y = (xx - N * .5) / K, (yy - N * .5) / K          # bán kính vỏ ngoài = 1
 unit = lambda v: np.asarray(v, np.float32) / np.linalg.norm(v)
-LIGHT, FILL, GAZE = unit((-.45, -.75, .62)), unit((.8, .35, .35)), unit((-.60, .02, .80))
-rng = np.random.default_rng(11)
+LIGHT, FILL, GAZE = unit((-.45, -.75, .62)), unit((.8, .35, .35)), unit((0, 0, 1))
+rng = np.random.default_rng(2)
+IRIS = .56                                             # góc từ tâm đồng tử tới viền mống mắt
+LIMIT = np.cos(IRIS + .10)                             # mạch máu dừng trước viền này
 
 
 def ball(cx, cy, r):
     x, y = (X - cx) / r, (Y - cy) / r
     q = x * x + y * y
     z = np.sqrt(np.clip(1 - q, 0, 1))
-    edge = np.clip((1 - np.sqrt(q)) * r * N * .40 / 1.5, 0, 1)
+    edge = np.clip((1 - np.sqrt(q)) * r * K / 1.5, 0, 1)
     return np.dstack([x, y, z]), edge
 
 
@@ -40,34 +43,24 @@ def vessels(r):
     def walk(p, d, w, steps, depth):
         for _ in range(steps):
             side = np.cross(p, d)
-            d = unit(d + side * rng.normal(0, .10) + .010 * (GAZE - p))
-            q = unit(p + d * .026)
-            if p[2] > .02 and q[2] > .02 and q @ GAZE < .86:
-                a, b = [(int((N * .47 + v[0] * r * N * .40) * 8), int((N * .5 + v[1] * r * N * .40) * 8)) for v in (p, q)]
+            d = unit(d + side * rng.normal(0, .085) + .045 * unit(GAZE - p))
+            q = unit(p + d * .022)
+            if q @ GAZE > LIMIT:
+                return
+            if p[2] > .02 and q[2] > .02:
+                a, b = [(int((N * .5 + v[0] * r * K) * 8), int((N * .5 + v[1] * r * K) * 8)) for v in (p, q)]
                 cv2.line(img, a, b, 1., max(1, int(round(w * (.35 + .65 * q[2])))), cv2.LINE_AA, 3)
-            p, w = q, w * .985
-            if depth < 4 and w > 2 and rng.random() < .05:
-                walk(p, unit(d + side * rng.choice((-1, 1)) * rng.uniform(.5, 1.)), w * .66, int(steps * .62), depth + 1)
+            p, w = q, w * .972
+            if depth < 4 and w > 2 and rng.random() < .042:
+                walk(p, unit(d + side * rng.choice((-1, 1)) * rng.uniform(.35, .7)), w * .62, int(steps * .5), depth + 1)
 
-    start = unit((.93, .12, .34))
-    for ang in np.linspace(0, 2 * np.pi, 10, endpoint=False):
-        u = unit(np.cross(start, (0, 1, 0)))
-        v = np.cross(start, u)
-        walk(start, unit(u * np.cos(ang) + v * np.sin(ang)), rng.uniform(13, 21), 74, 0)
+    for ang in np.linspace(0, 2 * np.pi, 18, endpoint=False) + rng.uniform(-.10, .10, 18):          # từ rìa cầu mắt đi vào quanh mống mắt
+        p = unit((np.cos(ang), np.sin(ang), .06))
+        walk(p, unit(GAZE - p * (GAZE @ p) + np.cross(GAZE, p) * rng.normal(0, .22)), rng.uniform(9, 19), 60, 0)
     return img
 
 
 rgb, a = np.zeros((N, N, 3), np.float32), np.zeros((N, N, 1), np.float32)
-
-# dây thần kinh thị giác màu bạc
-t = np.clip((X - .72) / .85, 0, 1)
-mid, half = .10 + .20 * t ** 1.6, .155 + .06 * (1 - t) ** 3
-q = (Y - mid) / half
-n = np.dstack([.15 * np.ones_like(q), q, np.sqrt(np.clip(1 - q * q, 0, 1))])
-k = np.clip(n @ LIGHT, 0, 1)
-silver = mix((.50, .57, .64), (.97, .985, 1), k ** .8) + .5 * spec(n, LIGHT, 40)[..., None]
-silver *= (1 - .10 * np.sin(q * 16 + X * 5) ** 2)[..., None]
-rgb, a = over(rgb, a, silver, np.clip((1 - abs(q)) * half * N * .4 / 1.5, 0, 1) * (X > .72) * np.clip((1.30 - X) / .28, 0, 1))
 
 # vỏ sau của lớp thủy tinh
 n, e = ball(0, 0, 1)
@@ -95,7 +88,7 @@ ang = np.arccos(np.clip(n @ GAZE, -1, 1))
 u = unit(np.cross((0, 1, 0), GAZE))
 w = np.cross(GAZE, u)
 phi = np.arctan2(n @ w, n @ u)
-I, Pp = .50, .185
+I, Pp = IRIS, .20
 s = np.clip((ang - Pp) / (I - Pp), 0, 1)
 fib = sum(np.sin(phi * f + p + s * b) * m for f, p, b, m in ((47, 0, 3, .5), (83, 1.3, -4, .35), (139, 2.1, 6, .25), (23, .4, 1, .3)))
 iris = mix((.55, .97, .93), (.02, .30, .55), s ** .8) * (1 + .22 * fib * np.sin(np.pi * np.clip(s, .02, .98)))[..., None]
@@ -116,7 +109,7 @@ def glass(cx, cy, r, power, strength, hot):
     rgb, a = over(rgb, a, np.ones(3, np.float32), np.clip(spec(n, LIGHT, 70) * hot + spec(n, FILL, 26) * .18, 0, 1) * e)
 
 
-glass(GAZE[0] * .50, GAZE[1] * .5, .585, 3.2, .75, .85)
+glass(0, 0, .60, 3.2, .60, .85)
 glass(0, 0, 1, 2.0, 1.15, .8)
 n, e = ball(0, 0, 1)
 win = np.exp(-(((X + .30) / .34) ** 2 + ((Y + .74) / .10) ** 2) ** 1.5)          # vệt cửa sổ phản chiếu

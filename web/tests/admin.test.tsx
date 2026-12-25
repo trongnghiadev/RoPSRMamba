@@ -9,7 +9,9 @@ import "@/features/admin/Orgs";
 import "@/features/admin/Security";
 import "@/features/admin/System";
 import "@/features/admin/Users";
+import { alarm, verdict } from "@/components/Card";
 import { RopShape } from "@/components/Common";
+import { Daily } from "@/features/admin/Jobs";
 import { CHECKS, rightsOf } from "@/lib/admin";
 import { saveSession } from "@/lib/api";
 import { allowed, PAGES } from "@/lib/pages";
@@ -64,7 +66,7 @@ test("trang quản trị nào cũng chặn người không có quyền và khôn
 
 test("trang quản trị nào cũng đọc được bằng trình đọc màn hình", async () => {
   for (const [path, text] of [["/admin/system/", "MongoDB"], ["/admin/jobs/", "Job gần đây"], ["/admin/data/", "Ảnh theo nguồn"], ["/admin/models/", "Các mô hình đã đăng ký"], ["/admin/users/", "4 tài khoản"], ["/admin/users/?id=ktv", "Vai trò"],
-    ["/admin/orgs/", "o"], ["/admin/orgs/?id=o", "Tính năng"], ["/admin/security/", "Các điều đã kiểm"], ["/admin/audit/", "60 việc đã ghi"]]) {
+    ["/admin/orgs/", "o"], ["/admin/orgs/?id=o", "Tính năng"], ["/admin/security/", "Các điều đã kiểm"], ["/admin/audit/", "Việc đã ghi"]]) {
     open(path);
     await screen.findAllByText(text);
     await clean();
@@ -192,7 +194,8 @@ test("số từ dữ liệu giả lập luôn có nhãn cạnh số; chưa đo t
 test("kết quả ROP phân biệt bằng hình: tròn là nhãn, vuông là dự đoán; đặc, rỗng, viền đứt", () => {
   const look = (of: "label" | "prediction", value: boolean | null) => { const { container, unmount } = render(<RopShape of={of} value={value} />); const c = container.innerHTML; unmount(); return c; };
   for (const v of [true, false, null]) { expect(look("label", v)).toMatch(/<circle/); expect(look("prediction", v)).toMatch(/<rect/); }
-  expect([true, false, null].map((v) => look("prediction", v).match(/class="(mark[^"]*)"/)![1])).toEqual(["mark", "mark clear", "mark unknown"]);
+  expect([true, false, null].map((v) => look("prediction", v).match(/class="(mark[^"]*)"/)![1])).toEqual(["mark machine", "mark machine clear", "mark machine unknown"]);
+  expect([true, false, null].map((v) => look("label", v).match(/class="(mark[^"]*)"/)![1])).toEqual(["mark", "mark clear", "mark unknown"]);          // màu nói ai đưa ra, hình nói có hay không
 });
 
 test("job: bộ lọc đi vào địa chỉ gọi API", async () => {
@@ -273,10 +276,70 @@ test("đơn vị: tắt tính năng và khóa đều gửi kèm phiên bản đa
   await waitFor(() => expect(changes()).toEqual([{ method: "PATCH", path: "/admin/orgs/o", body: { version: 5.5, status: "locked" } }]));
 });
 
+test("0 lỗi chỉ là ổn khi đã có gì để kiểm", () => {
+  expect([alarm(2), alarm(2, false), alarm(0), alarm(0, false)]).toEqual(["alert", "alert", "good", "flow"]);
+  expect((["warning", "success", "neutral"] as const).map(verdict)).toEqual(["alert", "good", "flow"]);
+});
+
+test("biểu đồ job: mỗi kết quả một màu, chú giải chỉ kể những phần đang có", () => {
+  const day = (at: string, n: object) => ({ day: at, succeeded: 0, failed: 0, cancelled: 0, queued: 0, running: 0, ...n });
+  const { container } = render(<Daily rows={[day("2026-12-01", { succeeded: 400, failed: 1, cancelled: 2 }), day("2026-12-02", { succeeded: 2, running: 3 })]} />);
+  expect([...container.querySelectorAll("svg .bar")].map((b) => b.getAttribute("class"))).toEqual(["bar", "bar off", "bar bad", "bar", "bar open"]);
+  expect(container.querySelector("figcaption")!.textContent).toBe("xongđã hủychưa xonglỗi");
+  const at = [...container.querySelectorAll("svg .bar")].slice(0, 3).map((b) => [Number(b.getAttribute("y")), Number(b.getAttribute("height"))]);
+  for (const [i, [top, tall]] of at.entries()) { expect(tall).toBeGreaterThanOrEqual(2); if (i) expect(top + tall).toBeLessThanOrEqual(at[i - 1][0]); }          // một job lỗi giữa 400 vẫn thấy, và chồng lên chứ không đè
+  expect(container.querySelector("svg.plot")!.getAttribute("aria-label")).toMatch(/402 xong, 2 đã hủy, 3 chưa xong, 1 lỗi/);
+});
+
+test("hạ tầng: chỉ phần đã trả lời mới xanh lục; hỏng hoặc giả lập thì đỏ, chưa bật hay chưa thử thì vàng", async () => {
+  open("/admin/system/");
+  const look = (name: string) => screen.getByRole("heading", { name, level: 2 }).closest("section")!.className.match(/tile-\w+/)![0];
+  await screen.findByRole("heading", { name: "Redis" });
+  expect(["MongoDB", "Redis", "Hàng đợi", "Kho tệp", "Mô hình đang dùng"].map(look)).toEqual(["tile-kelp", "tile-coral", "tile-sand", "tile-sand", "tile-coral"]);
+});
+
+test("đo tốc độ: chỉ so trong cùng một câu truy vấn, và cách sai không bao giờ là nhanh nhất", async () => {
+  const run = (experiment: string, config: string, median_s: number, wrong: number | null = null) => ({ experiment, config, scale: "1x", median_s, runs: 5, rss_mb: null, wrong });
+  open("/admin/data/", (c) => (c.path === "/admin/data" ? { ...(ADMIN_API["/admin/data"] as object), bench: [run("E10", "a:pushdown", 1), run("E10", "a:parquet", 2), run("E10", "b:parquet", 5), run("E10", "b:pushdown", 9), run("E19", "A_khong_pipeline", 1, 11), run("E19", "B_pipeline", 3, 0)] } : undefined));
+  await screen.findByText("Các lần đo tốc độ");
+  const rows = [...document.querySelectorAll("section[aria-label*='dữ liệu 1x'] li")];
+  expect(rows.map((r) => /nhanh nhất/.test(r.textContent!))).toEqual([true, false, true, false, false, false]);
+  expect(rows.map((r) => r.querySelector(".grow-x")!.className.match(/bg-\S+/)![0])).toEqual(["bg-chart-1", "bg-input", "bg-chart-1", "bg-input", "bg-warning", "bg-success"]);
+});
+
+test("nhật ký: thẻ ghi đúng tổng, và chỉ đổi tên khi số của bộ lọc đã về", async () => {
+  let go = () => {};
+  open("/admin/audit/", (c) => (c.path.includes("action=") ? new Promise((ok) => { go = () => ok({ ...(ADMIN_API["/admin/audit"] as object), total: 7, filtered: true }); }) : undefined));
+  const card = (name: string) => screen.getByRole("heading", { name }).closest("section")!;
+  await screen.findByRole("heading", { name: "Việc đã ghi" });
+  expect(card("Việc đã ghi").querySelector(".value")!.textContent).toBe("60");
+  expect(within(card("Việc đã ghi")).getByText("Giả lập")).toBeTruthy();
+  const pick = screen.getByRole("combobox", { name: "Loại việc" }) as HTMLSelectElement;
+  fireEvent.change(pick, { target: { value: pick.options[1].value } });
+  await waitFor(() => expect(calls.some((c) => c.path.includes("action="))).toBe(true));
+  expect(card("Việc đã ghi").querySelector(".value")!.textContent).toBe("60");
+  go();
+  await screen.findByRole("heading", { name: "Việc khớp bộ lọc" });
+  expect(card("Việc khớp bộ lọc").querySelector(".value")!.textContent).toBe("7");
+});
+
+test("thẻ số: tài khoản của đơn vị đã khóa không tính là đang dùng; chưa có thông tin đồng bộ thì không ghi 0", async () => {
+  const value = (name: string) => screen.getByRole("heading", { name, level: 2 }).closest("section")!.querySelector(".value")!.textContent;
+  const o = (ADMIN_API["/admin/orgs"] as { orgs: object[] }).orgs[0];
+  open("/admin/orgs/", (c) => (c.path === "/admin/orgs" ? { ...(ADMIN_API["/admin/orgs"] as object), orgs: [{ ...o, id: "a", status: "active", active_users: 3 }, { ...o, id: "b", status: "locked", active_users: 5 }] } : undefined));
+  await screen.findByRole("heading", { name: "Đơn vị đã khóa" });
+  expect([value("Đơn vị đang mở"), value("Đơn vị đã khóa"), value("Tài khoản đang dùng")]).toEqual(["1", "1", "3"]);
+  cleanup();
+  open("/admin/data/", (c) => (c.path === "/admin/data" ? { ...(ADMIN_API["/admin/data"] as object), sync: [], version_count: 31 } : undefined));
+  await screen.findByRole("heading", { name: "Bảng chờ đồng bộ" });
+  expect([value("Bảng chờ đồng bộ"), value("Phiên bản dữ liệu")]).toEqual(["—", "31"]);
+});
+
 test("mô hình: không tự kích hoạt mô hình mình tải lên; số giả lập có nhãn", async () => {
   open("/admin/models/", (c) => (c.method === "POST" ? {} : undefined));
   await screen.findByText("Bạn đã tải lên, cần người khác kích hoạt");
-  expect(screen.getAllByText("Giả lập")).toHaveLength(1);
+  expect(within(screen.getByRole("region", { name: "Các mô hình đã đăng ký" })).getAllByText("Giả lập")).toHaveLength(1);
+  expect(within(screen.getByText("Đang dùng", { selector: "h2" }).closest("section")!).getByText("Giả lập")).toBeTruthy();
   expect(screen.getByText("chưa đo")).toBeTruthy();
   fireEvent.click(button("Kích hoạt net 2"));
   fireEvent.click(within(await dialog()).getByRole("button", { name: "Kích hoạt" }));

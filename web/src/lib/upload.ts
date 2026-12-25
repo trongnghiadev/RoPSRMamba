@@ -47,7 +47,7 @@ export async function sendAll<T>(rows: T[], links: (part: T[]) => Promise<Link[]
   }
 }
 
-type Look = { kind: "neutral" | "success" | "warning" | "error"; text: string; busy?: boolean };
+type Look = { kind: "neutral" | "waiting" | "success" | "warning" | "error"; text: string; busy?: boolean };
 
 const REASONS: Record<string, string> = {
   not_image: "Tệp không phải ảnh JPG, PNG hay TIFF.",
@@ -58,7 +58,7 @@ const REASONS: Record<string, string> = {
 
 export function stateLook(u: Upload): Look {
   switch (u.state) {
-    case "waiting": return { kind: "neutral", text: "Đang xử lý", busy: true };
+    case "waiting": return { kind: "waiting", text: "Đang xử lý", busy: true };
     case "ready": return { kind: "success", text: u.existed ? "Ảnh này đã có từ trước, giữ nguyên ca và mắt cũ" : "Đã nhận" };
     case "excluded": return { kind: "warning", text: "Đã nhận nhưng đang bị loại khỏi danh sách dùng được" };
     case "rejected": return { kind: "error", text: `Không nhận. ${REASONS[u.reason ?? ""] ?? REASONS.damaged}` };
@@ -70,9 +70,9 @@ export function stateLook(u: Upload): Look {
 export function predictionLook(u: Upload): Look | null {
   switch (u.prediction) {
     case "done": return { kind: "success", text: "Đã có" };
-    case "running": return { kind: "neutral", text: "Đang chạy", busy: true };
+    case "running": return { kind: "waiting", text: "Đang chạy", busy: true };
     case "failed": return { kind: "error", text: "Bị lỗi" };
-    case "none": return { kind: "neutral", text: "Chưa chạy" };
+    case "none": return { kind: "waiting", text: "Chưa chạy" };
     case "unavailable": return { kind: "neutral", text: "Chưa có mô hình để chạy" };
     default: return null;
   }

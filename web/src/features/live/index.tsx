@@ -5,7 +5,7 @@ import { Tabs } from "radix-ui";
 import { cn } from "cn";
 import { Loading, Notice, PageHead, Segments } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
-import { Card, CardTitle, Dial, Eye, Num } from "@/components/Glass";
+import { Card, Dial, Eye, Num, TONES, alarm } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -15,9 +15,6 @@ import { usePoll } from "@/lib/poll";
 import { Bars, DelayScale, Shares, Tile, Wave } from "./LiveCards";
 
 const RANGES = [15, 30, 60];
-
-/** Màu san hô là báo động nên chỉ hiện khi có lỗi hoặc drift thật; bằng 0 thì là thẻ kính như các số khác. */
-const alarm = (n: number) => (n > 0 ? "tile tile-coral" : "glass");
 
 export default function Page() {
   return <Gate href="/live/">{(me) => me.org_id ? <Live org={me.org_id} /> : <Notice>Tài khoản này không thuộc đơn vị nào.</Notice>}</Gate>;
@@ -39,16 +36,16 @@ function Live({ org }: { org: string }) {
           <Segments aria-label="Khoảng xem">
             {RANGES.map((n) => <Button key={n} variant="segment" size="segment" aria-pressed={n === minutes} onClick={() => setMinutes(n)}>{n} phút</Button>)}
           </Segments>
-          <Button variant="secondary" size="icon" aria-label={freeze} title={freeze} onClick={() => setStill(!still)}>{still ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</Button>
+          <Button variant="outline" size="icon" aria-label={freeze} title={freeze} onClick={() => setStill(!still)}>{still ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</Button>
         </div>} />
       {error ? <div className="mb-4"><Problem error={error} />{data && <p className="mt-2">Số bên dưới là lần đọc được gần nhất.</p>}</div> : null}
       {!data && !error && <Loading className="h-[32rem] w-full" />}
       {data && t && (
         <div className={cn("space-y-4", still && "still", error ? "opacity-85" : null)}>
-          <div className={cn("sea grid gap-4 rounded-2xl border border-edge/70 p-3 shadow-card @xl/content:p-4", busy && "@2xl/content:grid-cols-2 @min-[62rem]/content:grid-cols-[27fr_46fr_27fr]")}>
+          <div className={cn("sea grid gap-4 rounded-xl border p-3 @xl/content:p-4", busy && "@2xl/content:grid-cols-2 @min-[62rem]/content:grid-cols-[27fr_46fr_27fr]")}>
             <div className={cn("flex min-w-0 flex-col items-center", busy && "@2xl/content:col-span-2 @min-[62rem]/content:col-span-1 @min-[62rem]/content:col-start-2 @min-[62rem]/content:row-start-1")}>
-              <Eye className="-my-2 max-w-[340px]"><div className={cn("hotspot absolute top-[47%] left-[60%] size-[15%]", !idle && t.done > 0 && data.drift_now && "alert")} /></Eye>
-              <div className="relative -mt-6 flex flex-col items-center text-center">
+              <Eye className="-my-2 max-w-[340px]"><div className={cn("hotspot absolute top-[26%] left-[67%] size-[13%]", !idle && t.done > 0 && data.drift_now && "alert")} /></Eye>
+              <div className="relative mt-4 flex flex-col items-center text-center">
                 {idle
                   ? <Notice className="max-w-xl text-left">Chưa có ảnh nào trong {span} phút qua.{data.waiting > 0 && ` Còn khoảng ${int(data.waiting)} ảnh gửi trước đó đang chờ.`} Chạy <code>python -m services.ropctl replay</code> để phát lại lượt khám.</Notice>
                   : <>
@@ -61,9 +58,9 @@ function Live({ org }: { org: string }) {
               {busy && (
                 <div className="mt-4 grid w-full gap-3 @xl/content:grid-cols-3 @min-[62rem]/content:mt-auto @min-[62rem]/content:pt-4">
                   <h2 className="sr-only">Kết quả trong {span} phút</h2>
-                  <Tile turn={3} kind="tile tile-cyan" name="Đang chờ" about="ước tính trong một giờ; cột: ảnh gửi vào" chart={<Bars values={busy.data.minutes.map((r) => r.queued)} />}><Num value={busy.data.waiting} still={still} /></Tile>
-                  <Tile turn={4} kind="tile tile-ocean" name="Dự đoán có ROP" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.rop)} />}><Num value={busy.t.rop} still={still} /></Tile>
-                  <Tile turn={5} kind={alarm(busy.t.failed)} name="Lỗi" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.failed)} />}><Num value={busy.t.failed} still={still} /></Tile>
+                  <Tile turn={3} kind={TONES.flow} name="Đang chờ" about="ước tính trong một giờ; cột: ảnh gửi vào" chart={<Bars values={busy.data.minutes.map((r) => r.queued)} />}><Num value={busy.data.waiting} still={still} /></Tile>
+                  <Tile turn={4} kind={TONES.model} name="Dự đoán có ROP" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.rop)} />}><Num value={busy.t.rop} still={still} /></Tile>
+                  <Tile turn={5} kind={TONES[alarm(busy.t.failed, busy.t.done > 0)]} name="Lỗi" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.failed)} />}><Num value={busy.t.failed} still={still} /></Tile>
                 </div>
               )}
             </div>
@@ -71,12 +68,12 @@ function Live({ org }: { org: string }) {
               <div className="flex min-w-0 flex-col gap-4 @min-[62rem]/content:col-start-1 @min-[62rem]/content:row-start-1">
                 <Pace rows={busy.data.minutes} still={still} />
                 <Card turn={1} kind="glass" className="flex flex-1 flex-col">
-                  <CardTitle className="mb-4">Tỉ lệ trong {span} phút</CardTitle>
+                  <h2 className="mb-4">Tỉ lệ trong {span} phút</h2>
                   <Shares still={still} rows={[
-                    { name: "Dự đoán có ROP", part: busy.t.rop, whole: busy.t.done, fill: "part-ocean" },
-                    { name: "Có cờ chất lượng hoặc drift", part: busy.t.low_confidence, whole: busy.t.done, fill: "part-cyan" },
-                    { name: "Bị báo drift", part: busy.t.drift, whole: busy.t.done, fill: "part-coral" },
-                    { name: "Xử lý lỗi", part: busy.t.failed, whole: busy.t.done + busy.t.failed, fill: "part-coral" },
+                    { name: "Dự đoán có ROP", part: busy.t.rop, whole: busy.t.done, fill: "bg-chart-1" },
+                    { name: "Có cờ chất lượng hoặc drift", part: busy.t.low_confidence, whole: busy.t.done, fill: "bg-warning" },
+                    { name: "Bị báo drift", part: busy.t.drift, whole: busy.t.done, fill: "bg-warning" },
+                    { name: "Xử lý lỗi", part: busy.t.failed, whole: busy.t.done + busy.t.failed, fill: "bg-warning" },
                   ]} />
                 </Card>
               </div>
@@ -96,8 +93,8 @@ function Pace({ rows, still }: { rows: LiveData["minutes"]; still: boolean }) {
   const r = rows.at(-2) ?? rows[rows.length - 1];
   const most = Math.max(...rows.map((x) => x.done)), scale = ticks(most), top = scale[scale.length - 1];
   return (
-    <Card kind="glass">
-      <CardTitle>Nhịp dự đoán</CardTitle>
+    <Card turn={0} kind="glass">
+      <h2 className="mb-3">Nhịp dự đoán</h2>
       <Dial value={r.done} top={top} label={`${int(r.done)} ảnh một phút, thang từ 0 tới ${int(top)}`}><Num value={r.done} still={still} /></Dial>
       <p className="mt-2 text-center text-sm">ảnh trong phút {clock(r.minute)}</p>
       <p className="note text-center">Cao nhất {int(most)} ảnh một phút</p>
@@ -115,7 +112,7 @@ function Speed({ data, still }: { data: LiveData; still: boolean }) {
   const { total: t, latency_s: l } = data;
   const ran = t.done + t.failed;          // chi phí gồm cả ảnh lỗi
   const wait = (name: string, about: string, s: number | null, turn: number) => (
-    <Tile turn={turn} kind="glass" name={name} about={<span className="text-muted-foreground">{about}</span>} chart={<DelayScale seconds={s} over={l.over_max > 0} />}><span className="whitespace-nowrap">{delay(s, l.over_max)}</span></Tile>
+    <Tile turn={turn} kind={TONES.model} name={name} about={about} chart={<DelayScale seconds={s} over={l.over_max > 0} />}><span className="whitespace-nowrap">{delay(s, l.over_max)}</span></Tile>
   );
   return (
     <div className="flex min-w-0 flex-col gap-3 @min-[62rem]/content:col-start-3 @min-[62rem]/content:row-start-1">
@@ -123,8 +120,8 @@ function Speed({ data, still }: { data: LiveData; still: boolean }) {
       <div className="grid flex-1 grid-cols-2 gap-3 @2xl/content:grid-cols-1">
         {wait("Độ trễ p50", "một nửa số ảnh", l.p50, 2)}
         {wait("Độ trễ p95", "95% số ảnh", l.p95, 3)}
-        <Tile turn={4} kind="tile tile-sky" name="Chi phí ước tính" about={ran > 0 ? `USD, khoảng ${dec((data.cost_usd_estimate / ran) * 1000, 3)} cho 1.000 ảnh` : "USD"}><Num value={data.cost_usd_estimate} show={(n) => dec(n, 4)} still={still} /></Tile>
-        <Tile turn={5} kind={alarm(t.drift)} name="Bị báo drift" about="ảnh có cờ drift" chart={<Bars values={data.minutes.map((r) => r.drift)} />}><Num value={t.drift} still={still} /></Tile>
+        <Tile turn={4} kind={TONES.model} name="Chi phí ước tính" about={ran > 0 ? `USD, khoảng ${dec((data.cost_usd_estimate / ran) * 1000, 3)} cho 1.000 ảnh` : "USD"}><Num value={data.cost_usd_estimate} show={(n) => dec(n, 4)} still={still} /></Tile>
+        <Tile turn={5} kind={TONES[alarm(t.drift, t.done > 0 && data.drift_watched)]} name="Bị báo drift" about="ảnh có cờ drift" chart={<Bars values={data.minutes.map((r) => r.drift)} />}><Num value={t.drift} still={still} /></Tile>
       </div>
     </div>
   );
@@ -138,11 +135,11 @@ function ByMinute({ rows }: { rows: LiveData["minutes"] }) {
     <Tabs.Root defaultValue="chart">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2>Ảnh theo phút</h2>
-        <Tabs.List aria-label="Cách xem số theo phút" className="solid flex gap-1 rounded-full bg-muted p-1 text-foreground"><Tabs.Trigger value="chart" asChild><Button variant="segment" size="segment">Biểu đồ</Button></Tabs.Trigger><Tabs.Trigger value="table" asChild><Button variant="segment" size="segment">Theo phút</Button></Tabs.Trigger></Tabs.List>
+        <Tabs.List aria-label="Cách xem số theo phút" className="flex gap-1 rounded-lg bg-muted p-1"><Tabs.Trigger value="chart" asChild><Button variant="segment" size="segment">Biểu đồ</Button></Tabs.Trigger><Tabs.Trigger value="table" asChild><Button variant="segment" size="segment">Theo phút</Button></Tabs.Trigger></Tabs.List>
       </div>
       <Tabs.Content value="chart" className="data-[state=inactive]:hidden"><Wave rows={rows} /></Tabs.Content>
       <Tabs.Content value="table" className="data-[state=inactive]:hidden">
-        <Card flat className="!p-3"><Table label="Số ảnh theo phút">
+        <Card><Table tall label="Số ảnh theo phút">
           <TableHeader><tr><TableHead>Phút</TableHead>{COLUMNS.map((h) => <TableHead key={h} num>{h}</TableHead>)}</tr></TableHeader>
           <TableBody>{[...rows].reverse().map((r) => <TableRow key={r.minute}><TableCell className="num">{clock(r.minute)}</TableCell>{[r.queued, r.done, r.rop, r.low_confidence, r.failed, r.drift].map((n, i) => <TableCell key={i} num>{int(n)}</TableCell>)}</TableRow>)}</TableBody>
         </Table></Card>

@@ -10,85 +10,61 @@
 
 @layer base {
   * { border-color: var(--color-border); }
-  html { scroll-padding-top: 7rem; color-scheme: light; scrollbar-color: var(--color-input) transparent; }
+  html { scroll-padding-top: 5rem; scrollbar-gutter: stable; color-scheme: light; scrollbar-color: var(--color-input) transparent; }
   html.dark { color-scheme: dark; }
-  body { background: var(--color-deep-2); color: var(--color-foreground); overflow-wrap: break-word; }
+  body { background: var(--color-sidebar); color: var(--color-foreground); font-size: var(--text-sm); line-height: var(--text-sm--line-height); overflow-wrap: break-word; }
   /* Radix khóa cuộn khi mở menu; bỏ khóa để thanh đầu trang dính không bị nhảy */
   body[data-scroll-locked] { overflow: unset !important; }
-  h1 { font-size: 1.75rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
-  h2 { font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
-  h3 { font-size: 1rem; line-height: 1.5; font-weight: 600; }
+  h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+  h2 { font-size: var(--text-base); line-height: var(--text-base--line-height); font-weight: 600; }
+  h3 { font-size: var(--text-sm); line-height: var(--text-sm--line-height); font-weight: 600; }
   strong, b { font-weight: 600; }
-  p { max-width: 70ch; }
+  p { max-width: 75ch; text-wrap: pretty; }
   code { font-family: var(--font-sans); font-size: 0.95em; overflow-wrap: anywhere; }
   summary { cursor: pointer; width: fit-content; }
   :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
   button:not(:disabled) { cursor: pointer; }
-  @media (width >= 40rem) { h1 { font-size: 2.125rem; } }
 }
 
 @layer components {
-  /* Chữ nằm thẳng trên sân khấu dùng màu chữ chính, vì màu phụ và màu liên kết không đủ tương phản ở đó. Vào trong thẻ thì đổi lại. */
-  .stage { --quiet: var(--color-foreground); --go: var(--color-foreground); }
-  .panel, .sea, .solid { --quiet: var(--color-muted-foreground); --go: var(--color-link); }
-  .link { color: var(--go, var(--color-link)); text-decoration: underline; text-underline-offset: 3px; }
-  .note { font-size: var(--text-sm); line-height: var(--text-sm--line-height); color: var(--quiet, var(--color-muted-foreground)); }
+  .link { color: var(--color-link); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
+  .link:hover { text-decoration-color: currentColor; }
+  .note { font-size: var(--text-sm); line-height: var(--text-sm--line-height); color: var(--color-muted-foreground); }
   .num { font-variant-numeric: tabular-nums; }
   /* Trong một thẻ, tên đứng trên, giá trị đứng dưới, cùng sát lề trái. */
-  .name { font-size: var(--text-sm); line-height: var(--text-sm--line-height); font-weight: 500; color: var(--color-muted-foreground); }
-  .value { font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+  .name { font-size: var(--text-sm); line-height: var(--text-sm--line-height); color: var(--color-muted-foreground); }
+  .value { font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
 
-  /* Bốn lớp từ sau ra trước: biển sâu, khung nổi, sân khấu, thẻ kính.
-     Biển sâu và sân khấu đứng yên theo cửa sổ: vẽ ở `::before` cố định rồi cắt theo khung, để trang dài không kéo giãn dải màu. */
-  .deep, .stage { clip-path: inset(0); }
-  .deep::before, .stage::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-  .deep::before {
-    background:
-      radial-gradient(55% 60% at 12% 0%, color-mix(in srgb, var(--color-deep-4) 90%, transparent), transparent),
-      radial-gradient(45% 70% at 100% 30%, var(--color-deep-3), transparent),
-      radial-gradient(40% 45% at 100% 100%, var(--color-deep-4), transparent),
-      linear-gradient(180deg, var(--color-deep-1), var(--color-deep-2));
+  /* Bóng dưới thanh đầu trang chỉ hiện khi đã cuộn; trình duyệt chưa có dòng thời gian theo cuộn thì không có bóng. */
+  @supports (animation-timeline: scroll()) {
+    .topbar { animation: lift-bar linear both; animation-timeline: scroll(root); animation-range: 0 48px; }
   }
-  .stage { position: relative; isolation: isolate; clip-path: inset(0 round var(--radius-2xl)); border-radius: var(--radius-2xl); border: 1px solid color-mix(in srgb, var(--color-shell-foreground) 28%, transparent); }
-  .stage::before {
-    background:
-      radial-gradient(42% 55% at 14% 4%, var(--color-stage-1), transparent),
-      radial-gradient(40% 60% at 100% 34%, var(--color-stage-3), transparent),
-      radial-gradient(34% 48% at 100% 100%, var(--color-stage-4), transparent),
-      radial-gradient(46% 42% at 46% 100%, var(--color-stage-5), transparent),
-      var(--color-stage-2);
-  }
-  .float { border: 1px solid color-mix(in srgb, var(--color-shell-foreground) 22%, transparent); box-shadow: var(--shadow-float), inset 0 1px 0 color-mix(in srgb, var(--color-shell-foreground) 16%, transparent); color: var(--color-shell-foreground); }
-  .float-side { background: linear-gradient(180deg, var(--color-side-1), var(--color-side-2) 55%, var(--color-side-3)); }
-  .float-bar { background: linear-gradient(90deg, var(--color-bar-1), var(--color-bar-2) 60%, var(--color-bar-3)); }
-  .float :focus-visible, .float:focus-visible { outline-color: var(--color-shell-foreground); }
-  .nav-on { background: linear-gradient(100deg, var(--color-nav-1), var(--color-nav-2)); box-shadow: inset 0 0 0 1px var(--color-nav-edge), 0 4px 18px color-mix(in srgb, var(--color-nav-edge) 35%, transparent); }
 
-  /* Thẻ kính của mọi trang. Sân khấu phía sau đã là dải màu mịn nên không cần làm mờ thêm. */
-  .panel { background: linear-gradient(135deg, color-mix(in srgb, var(--color-card) var(--glass-hi), transparent), color-mix(in srgb, var(--color-card) var(--glass-lo), transparent)); color: var(--color-card-foreground); border: 1px solid color-mix(in srgb, var(--color-edge) var(--glass-edge), transparent); box-shadow: var(--shadow-card); }
-  .panel.lift:hover { border-color: var(--color-edge); box-shadow: var(--shadow-float); }
-  .inset { background: color-mix(in srgb, var(--color-inset) var(--glass-inset), transparent); }
-  .chip { display: grid; flex-shrink: 0; place-items: center; border-radius: 9999px; background: var(--color-secondary); color: var(--color-secondary-foreground); box-shadow: 0 2px 8px color-mix(in srgb, var(--color-ink) 12%, transparent); }
-
-  /* Kính mờ, chỉ ở trang trực tiếp: nằm trên nền biển nên chữ vẫn đủ tương phản. */
+  /* Nền biển và thẻ trong chỉ có ở trang trực tiếp. */
   .sea { background: linear-gradient(180deg, var(--color-sea-1), var(--color-sea-2)); }
-  .glass { background: color-mix(in srgb, var(--color-card) 65%, transparent); border: 1px solid color-mix(in srgb, var(--color-card) 60%, var(--color-border)); box-shadow: var(--shadow-glass); backdrop-filter: blur(20px); }
-  /* kính nằm trong kính chỉ là một lớp trắng hơn, không làm mờ và đổ bóng lần nữa */
-  .glass .glass { box-shadow: none; backdrop-filter: none; }
-  .lift { transition: border-color .2s, box-shadow .2s; }
-  .lift:hover { border-color: var(--color-cyan-1); box-shadow: var(--shadow-lift); }
-  .tile { border: 1px solid color-mix(in srgb, var(--color-wave-foreground) 45%, transparent); box-shadow: var(--shadow-glass); color: var(--color-ink); }
-  .tile-cyan { background: linear-gradient(165deg, var(--color-cyan-1), var(--color-cyan-2)); }
+  .glass { background: color-mix(in srgb, var(--color-card) 65%, transparent); border: 1px solid color-mix(in srgb, var(--color-card) 60%, var(--color-border)); box-shadow: var(--shadow-glass); }
+  /* Thẻ số có màu. Nền luôn sáng ở cả hai chế độ, nên mọi chữ, biểu tượng và thanh bên trong đổi sang ink. */
+  .tile {
+    --color-foreground: var(--color-ink); --color-card-foreground: var(--color-ink); --color-muted-foreground: var(--color-ink); --color-link: var(--color-ink); --color-ring: var(--color-ink);
+    --color-waiting: var(--color-ink); --color-success: var(--color-ink); --color-warning: var(--color-ink); --color-error: var(--color-ink); --color-chart-1: var(--color-ink); --color-card: var(--color-deep-foreground);
+    --color-border: color-mix(in srgb, var(--color-ink) 18%, transparent);
+    border: 1px solid transparent; color: var(--color-ink);
+  }
+  .tile-sand { background: linear-gradient(165deg, var(--color-sand-1), var(--color-sand-2)); }
   .tile-coral { background: linear-gradient(165deg, var(--color-coral-1), var(--color-coral-2)); }
   .tile-ocean { background: linear-gradient(165deg, var(--color-ocean-1), var(--color-ocean-2)); }
-  .tile-sky { background: linear-gradient(165deg, var(--color-sky-1), var(--color-sky-2)); }
+  .tile-kelp { background: linear-gradient(165deg, var(--color-kelp-1), var(--color-kelp-2)); }
+  /* Biển đêm là thẻ duy nhất nền đậm, nên chữ và biểu tượng đổi sang trắng. */
+  .tile-deep {
+    --color-foreground: var(--color-deep-foreground); --color-card-foreground: var(--color-deep-foreground); --color-muted-foreground: var(--color-deep-muted); --color-link: var(--color-deep-foreground); --color-ring: var(--color-deep-foreground);
+    --color-waiting: var(--color-deep-foreground); --color-success: var(--color-deep-foreground); --color-warning: var(--color-deep-foreground); --color-error: var(--color-deep-foreground); --color-chart-1: var(--color-deep-foreground); --color-card: var(--color-deep-2);
+    --color-border: color-mix(in srgb, var(--color-deep-foreground) 24%, transparent);
+    background: linear-gradient(165deg, var(--color-deep-1), var(--color-deep-2)); color: var(--color-deep-foreground);
+  }
   .tile-wave { background: linear-gradient(150deg, var(--color-wave-1), var(--color-wave-2)); color: var(--color-wave-foreground); }
-  .part-cyan { background: linear-gradient(90deg, var(--color-cyan-1), var(--color-cyan-2)); }
-  .part-coral { background: linear-gradient(90deg, var(--color-coral-1), var(--color-coral-2)); }
-  .part-ocean { background: linear-gradient(90deg, var(--color-ocean-1), var(--color-ocean-2)); }
 
-  /* phần sắp mất đi của thanh: sọc đậm trên nền trắng, không chỉ khác màu */
-  .stripes { border: 1px solid var(--color-error); background: repeating-linear-gradient(135deg, var(--color-error) 0 3px, var(--color-card) 3px 6px); }
+  /* `stripes`: phần lỗi của cột, đỏ có sọc; `spend`: phần sắp mất đi của thanh. Có sọc để không chỉ khác màu. */
+  .stripes { background: repeating-linear-gradient(135deg, var(--color-warning) 0 4px, var(--color-card) 4px 5.5px); }
   .spend { background: repeating-linear-gradient(135deg, var(--color-foreground) 0 2px, var(--color-card) 2px 6px); }
 
   /* Chuyển động một lần: đường được vẽ ra, thanh và cung dài ra từ mốc 0, ảnh hiện dần khi đổi cách xem. `--turn`: thứ tự trong dãy. */
@@ -99,7 +75,7 @@
   .swap img { animation: swap .3s ease-out; }
 
   /* Chuyển động lặp chỉ để trang trí. `.still` là nút tạm dừng của người dùng. */
-  .hotspot { --glow: var(--color-cyan-2); background: radial-gradient(circle, var(--color-wave-foreground) 0 12%, var(--glow) 26%, color-mix(in srgb, var(--glow) 45%, transparent) 48%, transparent 70%); animation: breathe 2.4s ease-in-out infinite; }
+  .hotspot { --glow: var(--color-kelp-1); background: radial-gradient(circle, var(--color-wave-foreground) 0 12%, var(--glow) 26%, color-mix(in srgb, var(--glow) 45%, transparent) 48%, transparent 70%); animation: breathe 2.4s ease-in-out infinite; }
   .hotspot.alert { --glow: var(--color-coral-2); }
   .sweep { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-wave-foreground) 7%, transparent), transparent); animation: sweep 5s linear infinite; }
   .still .hotspot, .still .sweep { animation: none; }
@@ -110,18 +86,27 @@
   .plot text.ink { fill: var(--color-foreground); }
   .plot .grid-line { stroke: var(--color-border); }
   .plot .axis-line { stroke: var(--color-input); }
+  /* Màu của cột nói kết quả: xanh biển là đã làm, vàng là chưa xong, lục là trong ngưỡng, đỏ là hỏng hoặc vượt ngưỡng, xanh đêm là số người, xám là đã hủy. */
   .plot .bar { fill: var(--color-chart-1); }
+  .plot .bar.open { fill: var(--color-waiting); }
+  .plot .bar.good { fill: var(--color-success); }
+  .plot .bar.bad { fill: var(--color-warning); }
+  .plot .bar.who { fill: var(--color-people); }
+  .plot .bar.off { fill: var(--color-input); }
+  /* Râu sai số có viền màu thẻ ở dưới, để phần nằm trong cột đậm vẫn thấy được. */
   .plot .whisker { stroke: var(--color-foreground); stroke-width: 1.5; fill: none; }
+  .plot .whisker.under { stroke: var(--color-card); stroke-width: 5; stroke-linecap: square; }
   .plot .halo { stroke: var(--color-card); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
   .plot .trend { stroke: var(--color-muted-foreground); stroke-width: 2; opacity: 0.5; }
   .plot .event { stroke: var(--color-muted-foreground); stroke-width: 1.5; stroke-dasharray: 6 4; }
   .plot .visit { cursor: pointer; outline: none; }
-  .plot .picked { fill: var(--color-accent); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+  .plot .picked { fill: var(--color-muted); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
   .plot .visit:focus-visible > .hit { stroke: var(--color-ring); stroke-width: 2; }
 
-  /* Kết quả ROP phân biệt bằng hình: đặc, rỗng, viền đứt. Dùng chung cho hình và chú giải. */
-  .mark { fill: var(--color-rop); stroke: var(--color-rop); stroke-width: 2; }
-  .mark.clear { fill: var(--color-card); stroke: var(--color-muted-foreground); }
+  /* Kết quả ROP phân biệt bằng hình: đặc, rỗng, viền đứt. Màu chỉ nói ai đưa ra: xanh đêm là nhãn của người, xanh biển (`machine`) là mô hình. */
+  .mark { --who: var(--color-people); fill: var(--who); stroke: var(--who); stroke-width: 2; }
+  .mark.machine { --who: var(--color-chart-1); }
+  .mark.clear { fill: var(--color-card); }
   .mark.unknown { fill: var(--color-card); stroke: var(--color-muted-foreground); stroke-dasharray: 3 2; }
 
   .heat-0 { color: var(--color-muted-foreground); }
@@ -132,27 +117,30 @@
   .cam-scale { background: linear-gradient(to right, var(--color-cam-1), var(--color-cam-2), var(--color-cam-3), var(--color-cam-4)); }
 }
 
+@keyframes lift-bar { to { box-shadow: 0 1px 0 var(--color-border); } }
 @keyframes draw { from { stroke-dasharray: 1 2; stroke-dashoffset: 1; } to { stroke-dasharray: 1 2; stroke-dashoffset: 0; } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes arc-in { from { stroke-dasharray: 0 2; } }
-@keyframes leave { to { opacity: 0; filter: blur(6px); transform: translateY(-8px); } }
+@keyframes leave { to { opacity: 0; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 @keyframes swap { from { opacity: 0; } }
 @keyframes breathe { 50% { opacity: .55; transform: scale(1.18); } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(500%); } }
 
-/* Chuyển trang: nội dung cũ mờ đi trong 0,2 giây, khung và sân khấu đứng yên, thẻ mới tự hiện lần lượt. */
+/* Chuyển trang: nội dung cũ mờ đi rồi nội dung mới hiện lên, khung đứng yên. */
 :root { view-transition-name: none; }
 #main { view-transition-name: page; }
 [data-slot="topbar"] { view-transition-name: topbar; }
 ::view-transition-group(*) { animation: none; }
-::view-transition-old(page) { animation: leave .2s ease-in both; }
-::view-transition-new(page) { animation: none; }
+::view-transition-old(page) { animation: leave .12s ease-in both; }
+::view-transition-new(page) { animation: arrive .22s ease-out .08s both; }
 ::view-transition-old(topbar) { display: none; }
 ::view-transition-new(topbar) { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(page) { display: none; }
+  .topbar { animation: none; }
   .sweep { display: none; }
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

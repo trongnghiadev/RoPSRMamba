@@ -1,11 +1,11 @@
 import { Link } from "@/components/Link";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Boxes, CalendarDays, ChevronLeft, ChevronRight, Images } from "lucide-react";
 import { Fact, Notice, Origin, Rop, RopShape } from "@/components/Common";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card } from "@/components/Glass";
+import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Button } from "@/components/ui/button";
-import { day, dec, share } from "@/lib/format";
+import { day, dec, int, share } from "@/lib/format";
 import { imageLabel, ropOf } from "@/lib/image";
 import { useWidth } from "@/lib/width";
 import { EVENTS, labelText, positions, ropScore, rowOf, ROWS, type Timeline, type Visit } from "@/lib/timeline";
@@ -21,7 +21,7 @@ type Image = Visit["images"][number];
 
 const imageColumns = (v: Visit, canOpen: boolean): Column<Image>[] => [
   { id: "image", header: "Ảnh", meta: { className: "num" }, cell: ({ row: { original: m } }) => canOpen ? <Link className="link" href={`/image/?id=${m.image_id}`} aria-label={`Mở ảnh ${m.image_id.slice(0, 12)}`}>{m.image_id.slice(0, 12)}</Link> : m.image_id.slice(0, 12) },
-  { id: "eye", header: "Mắt", accessorFn: (m) => m.eye ?? undefined, cell: ({ row: { original: m } }) => m.eye === "OD" ? "phải" : m.eye === "OS" ? "trái" : "không ghi" },
+  { id: "eye", header: "Mắt", meta: { className: "whitespace-nowrap" }, accessorFn: (m) => m.eye ?? undefined, cell: ({ row: { original: m } }) => m.eye === "OD" ? "phải" : m.eye === "OS" ? "trái" : "không ghi" },
   { id: "label", header: "Nhãn", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => <Rop of="label" value={ropOf(m)}>{imageLabel(m)}</Rop> },
   { id: "pred", header: "Dự đoán", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => m.pred === null ? "Chưa có" : <Rop of="prediction" value={m.pred === "rop"} /> },
   { id: "score", header: `Điểm có ROP (chưa hiệu chỉnh${v.prediction?.simulated ? ", giả lập" : ""})`, meta: { num: true, className: "min-w-44" }, accessorFn: (m) => ropScore(m) ?? undefined, cell: ({ row: { original: m } }) => score(m) },
@@ -52,7 +52,12 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
       {t.warnings.map((w) => (
         <Notice key={w.from_case_id} kind="warning">Dự đoán chuyển từ có ROP sang không ROP giữa lượt {index(w.from_case_id) + 1} và lượt {index(w.to_case_id) + 1} mà chưa ghi điều trị. Nên xem lại{w.simulated ? " (dự đoán giả lập)" : ""}; ROP nhẹ có thể tự thoái triển.</Notice>
       ))}
-      <Card flat><figure>
+      <Grid>
+        <Stat tone="people" name="Lượt khám" icon={CalendarDays} value={int(t.visits.length)} unit={t.patient_known ? "của bệnh nhân này" : "bộ dữ liệu không có mã bệnh nhân nên chỉ hiện lượt này"} />
+        <Stat tone={t.visits.some((a) => a.images.length) ? "good" : "flow"} name="Ảnh" icon={Images} value={int(t.visits.reduce((n, a) => n + a.images.length, 0))} unit={`đang dùng được, ở ${t.patient_known ? "mọi lượt khám" : "lượt này"}`} />
+        <Stat tone="model" name="Lượt có dự đoán" icon={Boxes} mark={simulated && <Origin of="simulated" />} value={t.model_version ? int(t.visits.filter((a) => a.prediction).length) : "—"} unit={t.model_version ? `trên ${int(t.visits.length)} lượt khám` : "chưa có mô hình đang dùng"} />
+      </Grid>
+      <Card><CardHead className="!mb-2" title="Nhãn và dự đoán theo lượt khám" about="Bấm một lượt để xem chi tiết bên dưới." /><figure>
           <div role="region" aria-label="Hình nhãn và dự đoán theo lượt khám" tabIndex={0} ref={box} className="overflow-x-auto"><svg className="plot min-w-[680px]" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Nhãn và dự đoán của ${t.visits.length} lượt khám`}>
             {ROWS.map((r, i) => <g key={r}><line x1={L} x2={W - R + 16} y1={y(i)} y2={y(i)} className="grid-line" /><text x={L - 12} y={y(i) + 4} textAnchor="end">{i < 5 ? `Giai đoạn ${r}` : r}</text></g>)}
             <text x={L - 12} y={PRED + 4} textAnchor="end">Mô hình dự đoán</text>
@@ -76,7 +81,7 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
                   <title>{`Lượt ${i + 1}: ${labelText(a)}`}</title>
                   <rect className="hit" x={xs[i] - 12} y={T} width={24} height={PRED - T + 16} fill="transparent" />
                   <circle cx={xs[i]} cy={y(rowOf(a))} r={6} className={rowOf(a) === 7 ? "mark unknown" : a.label.rop ? "mark" : "mark clear"} />
-                  {p ? <rect x={xs[i] - 6} y={PRED - 6} width={12} height={12} rx={2} className={p.rop ? "mark" : "mark clear"} /> : <text x={xs[i]} y={PRED + 4} textAnchor="middle">–</text>}
+                  {p ? <rect x={xs[i] - 6} y={PRED - 6} width={12} height={12} rx={2} className={p.rop ? "mark machine" : "mark machine clear"} /> : <text x={xs[i]} y={PRED + 4} textAnchor="middle">–</text>}
                 </g>
               );
             })}
@@ -96,27 +101,27 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
       </figure></Card>
       {v && (
         <div className="grid items-start gap-4 *:min-w-0 @4xl/content:grid-cols-[32fr_68fr]">
-          <Card flat turn={1} aria-labelledby="visit">
+          <Card aria-labelledby="visit">
             <div className="flex items-start justify-between gap-3">
-              <h2 id="visit" className="!text-2xl !leading-tight !font-bold tracking-tight">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
+              <h2 id="visit" className="!text-xl !leading-tight !font-bold tracking-tight">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
               <div className="flex shrink-0 gap-2">
                 <Button variant="outline" size="icon" className="aria-disabled:cursor-default aria-disabled:opacity-60" aria-label="Xem lượt trước" aria-disabled={on === 0} onClick={() => setOn(Math.max(0, on - 1))}><ChevronLeft aria-hidden="true" /></Button>
                 <Button variant="outline" size="icon" className="aria-disabled:cursor-default aria-disabled:opacity-60" aria-label="Xem lượt sau" aria-disabled={on === t.visits.length - 1} onClick={() => setOn(Math.min(t.visits.length - 1, on + 1))}><ChevronRight aria-hidden="true" /></Button>
               </div>
             </div>
             <p className="sr-only" aria-live="polite">Đang xem lượt {on + 1}. Nhãn: {labelText(v)}. Dự đoán: {prediction(v)}.</p>
-            <dl className="mt-4 grid gap-3 @xl/content:@max-4xl/content:grid-cols-3">
+            <dl className="mt-5 grid gap-4 @xl/content:@max-4xl/content:grid-cols-3">
               <Fact name="Nhãn của bộ dữ liệu"><Rop of="label" value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</Rop></Fact>
               <Fact name="Mô hình dự đoán"><div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">{v.prediction ? <Rop of="prediction" value={v.prediction.rop}>{predicted(v)}</Rop> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</div></Fact>
               <Fact name="Máy chụp">{v.device ?? "Không ghi"}</Fact>
             </dl>
           </Card>
-          <Card flat turn={2} className="!p-3"><DataTable key={v.case_id} label={`Ảnh của lượt ${on + 1}`} data={v.images} rowId={(m) => m.image_id} columns={imageColumns(v, canOpen)} /></Card>
+          <Card><CardHead className="!mb-2" title={`Ảnh của lượt ${on + 1}`} /><DataTable key={v.case_id} label={`Ảnh của lượt ${on + 1}`} data={v.images} rowId={(m) => m.image_id} columns={imageColumns(v, canOpen)} /></Card>
         </div>
       )}
       <details>
         <summary className="link text-sm">Mọi lượt khám dạng bảng</summary>
-        <Card flat className="mt-3 !p-3"><DataTable label="Mọi lượt khám" data={t.visits} rowId={(x) => x.case_id} columns={visitColumns} /></Card>
+        <Card className="mt-3"><DataTable label="Mọi lượt khám" data={t.visits} rowId={(x) => x.case_id} columns={visitColumns} /></Card>
       </details>
     </div>
   );

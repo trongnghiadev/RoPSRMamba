@@ -71,8 +71,8 @@ npm --prefix web run dev
 
 **[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) mô tả đầy đủ màu, chữ, khoảng cách, component, biểu đồ, trạng thái và mẫu từng trang.** Đọc trước khi thêm hay sửa giao diện. Vài điều hay cần nhất:
 
-- Màu chủ đạo xanh nước biển, có nền sáng và nền tối. Bốn lớp chồng nhau: biển sâu, khung nổi, sân khấu, thẻ kính (`Card` ở `src/components/Glass.tsx`). Trang trực tiếp giữ nền biển sáng, ô chuyển sắc và hình con mắt. Chữ trên các ô chuyển sắc luôn là màu `ink`, vì chữ trắng không đủ tương phản.
-- Chữ nằm thẳng trên sân khấu chỉ dùng `foreground`; chữ phụ và liên kết màu chỉ dùng trong thẻ.
+- Nền trắng và thang xám của shadcn-admin; xanh nước biển cho nút, liên kết và biểu đồ; có nền sáng và nền tối. Màu xếp thành ba cặp đối nhau và giữ một nghĩa ở mọi trang: vàng là chưa xong, xanh biển là máy đã làm; đỏ là hỏng hoặc vượt ngưỡng, xanh lục là đã kiểm và ổn; xanh biển là máy, xanh đêm là con người. Thẻ một con số (`Stat` ở `src/components/Card.tsx`) chọn màu bằng `tone`, biểu đồ và biểu tượng dùng bậc đậm của cùng năm họ màu đó. Trang trực tiếp có thêm nền biển sáng và hình con mắt. Chữ trên thẻ sáng luôn là màu `ink`, trên thẻ xanh đêm là trắng.
+- Không lồng khung trong khung: bảng và biểu đồ nằm trong thẻ thì không có viền riêng.
 - Thanh bên thu gọn được (Ctrl+B), tìm nhanh bằng Ctrl+K. Xếp cột theo bề rộng phần nội dung (`@4xl/content:`), không theo màn hình.
 - Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
@@ -85,6 +85,7 @@ npm --prefix web run dev
 ## Ghi chú
 
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
+- Trang đăng nhập (`/sign-in/`) chỉ chọn tài khoản mô phỏng, không có mật khẩu. Mở thẳng một trang khi chưa đăng nhập thì được đưa tới đây rồi quay lại đúng trang đó; `redirect` chỉ nhận các trang có trong `src/lib/pages.ts`.
 - Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi; bản build đã có sẵn tệp ở từng thư mục, và `404.html` cho địa chỉ lạ. Phần này chưa có trong `infra/`.
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
 - Trang tải ảnh kiểm định dạng, cỡ, ảnh trùng và tính SHA-256 ngay trên máy, rồi gửi thẳng lên kho tệp. Tên tệp không rời khỏi trình duyệt. Trang không tự nhận ra chữ in trên ảnh, nên bắt người dùng xem từng ảnh và xác nhận. Tính SHA-256 cần trang mở bằng https hoặc localhost.

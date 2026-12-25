@@ -27,6 +27,7 @@ const root = createRootRoute({ component: () => <SessionProvider><Shell><Outlet 
 const page = (path: string, load: () => Promise<{ default: React.ComponentType }>) => createRoute({ getParentRoute: () => root, path, component: lazyRouteComponent(load) });
 const routes = [
   page("/", () => import("@/features/home")),
+  page("/sign-in", () => import("@/features/sign-in")),
   page("/upload", () => import("@/features/upload")),
   page("/timeline", () => import("@/features/timeline")),
   page("/image", () => import("@/features/image")),

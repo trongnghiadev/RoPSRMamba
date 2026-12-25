@@ -217,7 +217,7 @@ def security(db, redis_ok, dev_login, now):
     ]
     return {
         "checks": [{"id": i, "state": level if who or i == "few_system_admins" and not system else "ok", "who": who} for i, level, who in checks],
-        "accounts": {"total": len(people), "active": len(active), "system": len(system)},
+        "accounts": {"total": len(people), "active": len(active), "system": len(system), "simulated": sum(bool(u.get("simulated")) for u in active)},
         "support": [{"org": g["org_id"], "user": g["user_id"], "permissions": names_of(int(g["mask"])), "reason": g["reason"], "by": g["granted_by"], "until": ts(g["expires_at"])}
                     for g in db.support_grants.find({"expires_at": {"$gt": now}}).sort("expires_at", 1)],
     }
@@ -248,6 +248,7 @@ def audit(db, scope, page, action=None, org=None, who=None):
         "rows": [{"id": str(a["_id"]), "at": ts(a["at"]), "org": a.get("org_id"), "actor": a["actor_id"], "action": a["action"], "target": a["target"],
                   "approved_by": a.get("approved_by"), "reason": a.get("reason"), "simulated": a.get("simulated", False),
                   "changes": changes(a.get("before"), a.get("after"))} for a in rows],
-        "total": db.audit_logs.count_documents(q), "page": page, "page_size": AUDIT_PAGE,
+        "total": db.audit_logs.count_documents(q), "simulated": db.audit_logs.count_documents({"$and": [q, {"simulated": True}]}),
+        "filtered": bool(action or org or who), "page": page, "page_size": AUDIT_PAGE,
         "actions": sorted(db.audit_logs.distinct("action", scope)), "orgs": sorted(o for o in db.audit_logs.distinct("org_id", scope) if o),
     }

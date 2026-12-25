@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { Check, Lock, LockOpen, Minus } from "lucide-react";
+import { Check, Hourglass, Lock, LockOpen, Minus, ShieldCheck, UsersRound } from "lucide-react";
 import { Notice, Origin, Status } from "@/components/Common";
 import { Confirm } from "@/components/Confirm";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card } from "@/components/Glass";
+import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,19 +47,27 @@ function List({ d, me }: { d: UsersData; me: Me }) {
   const [text, setText] = useState("");
   const [org, setOrg] = useState("");
   const [status, setStatus] = useState("");
+  const fake = (of: (u: User) => boolean) => d.users.some((u) => of(u) && u.simulated) && <Origin of="simulated" />;
+  const count = (s: User["status"]) => d.users.filter((u) => u.status === s).length;
   const rows = d.users.filter((u) => (!org || (org === "none" ? u.org_id === null : u.org_id === org)) && (!status || u.status === status) && plain(`${u.id} ${u.display_name ?? ""} ${roleNames(u.roles)}`).includes(plain(text.trim())));
   return (
     <>
-      <Card flat turn={0} aria-labelledby="accounts" className="space-y-4">
-        <h2 id="accounts">{int(d.users.length)} tài khoản</h2>
+      <Grid>
+        <Stat tone="people" name="Đang dùng" icon={UsersRound} mark={fake((u) => u.status === "active")} value={int(count("active"))} unit={`trên ${int(d.users.length)} tài khoản`} />
+        <Stat tone="people" name="Đã khóa" icon={Lock} mark={fake((u) => u.status === "disabled")} value={int(count("disabled"))} unit="không đăng nhập được" />
+        <Stat tone="flow" name="Chưa kích hoạt" icon={Hourglass} mark={fake((u) => u.status === "invited")} value={int(count("invited"))} unit="đã mời nhưng chưa dùng được" />
+        <Stat tone="people" name="Đã bật hai lớp" icon={ShieldCheck} mark={fake((u) => !!u.totp_enrolled)} value={int(d.users.filter((u) => u.totp_enrolled).length)} unit={`${int(d.users.filter((u) => u.totp_enrolled === null).length)} tài khoản không ghi`} />
+      </Grid>
+      <section aria-labelledby="accounts" className="space-y-4">
         <div className="flex flex-wrap gap-3">
           <Input type="search" aria-label="Tìm tài khoản" placeholder="Tìm theo tên hoặc vai trò" value={text} onChange={(e) => setText(e.target.value)} className="sm:max-w-72" />
           {d.orgs.length > 1 && <NativeSelect aria-label="Đơn vị" value={org} onChange={(e) => setOrg(e.target.value)}><option value="">Mọi đơn vị</option><option value="none">Toàn hệ thống</option>{d.orgs.map((o) => <option key={o.id}>{o.id}</option>)}</NativeSelect>}
           <NativeSelect aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Mọi trạng thái</option>{Object.entries(USER_STATES).map(([k, s]) => <option key={k} value={k}>{s.text}</option>)}</NativeSelect>
+          <h2 id="accounts" className="ml-auto self-center text-sm font-normal text-muted-foreground">{int(d.users.length)} tài khoản</h2>
         </div>
         {rows.length ? <DataTable label="Tài khoản" data={rows} rowId={(u) => u.id} columns={COLUMNS} /> : <Notice>Không có tài khoản nào khớp với bộ lọc.</Notice>}
         <p className="note">Tạo tài khoản mới chưa làm được ở đây. {me.org_id === null && "Quyền của quản trị hệ thống chỉ đổi ở nơi triển khai."}</p>
-      </Card>
+      </section>
       <Matrix d={d} />
     </>
   );
@@ -69,14 +77,14 @@ function List({ d, me }: { d: UsersData; me: Me }) {
 function Matrix({ d }: { d: UsersData }) {
   const roles = Object.keys(ROLES).flatMap((id) => d.roles.filter((r) => r.id === id));
   return (
-    <Card flat turn={1} className="space-y-4">
-      <div><h2>Quyền theo vai trò</h2><p className="note mt-1">Một người có quyền của mọi vai trò họ giữ, thêm phần được cấp riêng, trừ phần bị chặn và phần đơn vị đã tắt.</p></div>
+    <Card>
+      <CardHead title="Quyền theo vai trò" about="Một người có quyền của mọi vai trò họ giữ, thêm phần được cấp riêng, trừ phần bị chặn và phần đơn vị đã tắt." />
       <Table label="Quyền theo vai trò">
         <TableHeader><tr><TableHead>Quyền</TableHead>{roles.map((r) => <TableHead key={r.id} className="text-center first-letter:uppercase">{ROLES[r.id]}</TableHead>)}</tr></TableHeader>
         <TableBody>{d.permissions.map((p) => (
           <TableRow key={p.name}>
             <TableCell className="min-w-56">{p.description}<span className="note block">{p.name}</span></TableCell>
-            {roles.map((r) => { const has = r.permissions.includes(p.name); return <TableCell key={r.id} className="text-center">{has ? <Check aria-hidden="true" className="mx-auto size-5" /> : <Minus aria-hidden="true" className="mx-auto size-5 text-muted-foreground" />}<span className="sr-only">{has ? "có" : "không"}</span></TableCell>; })}
+            {roles.map((r) => { const has = r.permissions.includes(p.name); return <TableCell key={r.id} className="text-center">{has ? <Check aria-hidden="true" className="mx-auto size-4 text-primary" /> : <Minus aria-hidden="true" className="mx-auto size-4 text-input" />}<span className="sr-only">{has ? "có" : "không"}</span></TableCell>; })}
           </TableRow>
         ))}</TableBody>
       </Table>
@@ -117,7 +125,7 @@ function Editor({ d, u, me, reload }: { d: UsersData; u: User; me: Me; reload: (
       {fixed && <Notice>{fixed}</Notice>}
       {moved && dirty && <Notice kind="warning">Vừa có người khác sửa tài khoản này, nên phần bạn đang sửa không lưu được nữa. <button type="button" className="link" onClick={rebase}>Bỏ phần đang sửa và xem số mới</button></Notice>}
       <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-2">
-        <Card flat turn={0} className="space-y-4">
+        <Card className="space-y-4">
           <div><h2>{base.display_name ?? base.id}</h2><p className="note mt-1">{base.org_id === null ? "Toàn hệ thống" : `${org?.name ?? base.org_id}${org?.status === "locked" ? ", đơn vị đang bị khóa" : ""}`}</p></div>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><Status kind={state.kind}>{state.text}</Status>{base.simulated && <Origin of="simulated" />}</div>
           <p className="note">Xác thực hai lớp {base.totp_enrolled === null ? "không ghi trong hồ sơ" : base.totp_enrolled ? "đã bật" : "chưa bật"}. {base.failed_logins ? `Đăng nhập sai ${int(base.failed_logins)} lần. ` : ""}{base.last_login ? `Đăng nhập gần nhất lúc ${moment(base.last_login)}.` : "Chưa ghi lần đăng nhập nào."}</p>
@@ -131,12 +139,12 @@ function Editor({ d, u, me, reload }: { d: UsersData; u: User; me: Me; reload: (
             </div>
           )}
         </Card>
-        <Card flat turn={1}>
+        <Card>
           <fieldset disabled={!!fixed || waiting} className="space-y-4">
-            <legend className="mb-4 text-lg font-semibold">Vai trò</legend>
+            <legend className="mb-4 text-base font-semibold">Vai trò</legend>
             {d.roles.filter((r) => r.assignable || base.roles.includes(r.id)).map((r) => (
               <label key={r.id} className="flex min-h-9 items-start gap-3 font-medium">
-                <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary" checked={draft.roles.includes(r.id)} disabled={!r.assignable} onChange={(e) => setDraft((x) => ({ ...x, roles: e.target.checked ? [...x.roles, r.id] : x.roles.filter((y) => y !== r.id) }))} />
+                <input type="checkbox" className="mt-0.5 size-4.5 shrink-0 accent-primary" checked={draft.roles.includes(r.id)} disabled={!r.assignable} onChange={(e) => setDraft((x) => ({ ...x, roles: e.target.checked ? [...x.roles, r.id] : x.roles.filter((y) => y !== r.id) }))} />
                 <span className="first-letter:uppercase">{ROLES[r.id] ?? r.id}<span className="note block font-normal">{int(r.permissions.length)} quyền</span></span>
               </label>
             ))}
@@ -144,8 +152,8 @@ function Editor({ d, u, me, reload }: { d: UsersData; u: User; me: Me; reload: (
           </fieldset>
         </Card>
       </div>
-      <Card flat turn={2} className="space-y-4">
-        <div><h2>Quyền</h2><p className="note mt-1">{fixed ? "Các quyền đang có hiệu lực." : d.grantable.length ? "Bạn chỉ cấp thêm được quyền mà chính bạn đang có. Chặn thì thắng mọi vai trò và phần cấp thêm." : "Quản trị hệ thống không giữ quyền xem ca bệnh nên không cấp thêm được; việc đó do quản trị đơn vị làm. Vẫn chặn được."}</p></div>
+      <Card className="space-y-5">
+        <CardHead title="Quyền" about={fixed ? "Các quyền đang có hiệu lực." : d.grantable.length ? "Bạn chỉ cấp thêm được quyền mà chính bạn đang có. Chặn thì thắng mọi vai trò và phần cấp thêm." : "Quản trị hệ thống không giữ quyền xem ca bệnh nên không cấp thêm được; việc đó do quản trị đơn vị làm. Vẫn chặn được."} />
         <Table label={`Quyền của ${base.id}`}>
           <TableHeader><tr><TableHead>Quyền</TableHead><TableHead>Từ vai trò</TableHead><TableHead>Cài riêng</TableHead><TableHead>Kết quả</TableHead></tr></TableHeader>
           <TableBody>{rows.map((p) => {

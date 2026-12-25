@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "cn";
-import { Card, Num } from "@/components/Glass";
+import { Card, Num } from "@/components/Card";
 import { clock, int, share, ticks } from "@/lib/format";
 import type { Minute } from "@/lib/live";
 import { useWidth } from "@/lib/width";
@@ -33,7 +33,7 @@ export function DelayScale({ seconds, over }: { seconds: number | null; over: bo
   const at = seconds === null ? (over ? 1 : null) : Math.min(1, Math.max(0, Math.log(seconds / 0.5) / Math.log(600 / 0.5)));
   return (
     <div aria-hidden="true">
-      <div className="relative h-1 rounded-full bg-border">{at !== null && <><div className="part-cyan h-full rounded-full" style={{ width: `${at * 100}%` }} /><i className="absolute top-1/2 size-3 -translate-1/2 rounded-full border-2 border-card bg-foreground" style={{ left: `${at * 100}%` }} /></>}</div>
+      <div className="relative h-1 rounded-full bg-border">{at !== null && <><div className="h-full rounded-full bg-chart-1" style={{ width: `${at * 100}%` }} /><i className="absolute top-1/2 size-3 -translate-1/2 rounded-full border-2 border-card bg-foreground" style={{ left: `${at * 100}%` }} /></>}</div>
       <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>0,5 giây</span><span>10 phút</span></div>
     </div>
   );
@@ -59,7 +59,7 @@ export function Shares({ rows, still }: { rows: Share[]; still: boolean }) {
 }
 
 const R = 8, BAND = 78, GAP = 26, TOP = 14, H = TOP + 2 * BAND + GAP + 32;
-const LANES = [["Gửi vào", "queued", "text-wave-queued"], ["Có dự đoán", "done", "text-wave-done"]] as const;
+const LANES = [["Gửi vào", "queued", "text-sand-1"], ["Có dự đoán", "done", "text-ocean-1"]] as const;
 
 /** Hai đường cùng thang đo: ảnh gửi vào và ảnh có dự đoán. Đường dưới tụt lại so với đường trên là hàng đợi đang dài ra. Chữ có viền nền để đọc được khi đường chạy qua. */
 export function Wave({ rows }: { rows: Minute[] }) {
@@ -80,7 +80,7 @@ export function Wave({ rows }: { rows: Minute[] }) {
     if (box.width) setPicked(rows[Math.min(last, Math.max(0, Math.round((((e.clientX - box.left) / box.width) * W - L) / step)))].minute);
   };
   return (
-    <figure className="tile-wave relative overflow-hidden rounded-xl p-4 shadow-card">
+    <figure className="tile-wave relative overflow-hidden rounded-xl p-4">
         <div aria-hidden="true" className="sweep pointer-events-none absolute inset-y-0 left-0 w-1/4" />
         <div ref={box}><svg viewBox={`0 0 ${W} ${H}`} role="img" className="relative block w-full touch-pan-y" onPointerMove={pick} onPointerDown={pick} onPointerLeave={(e) => { if (e.pointerType === "mouse") setPicked(null); }}
           aria-label={`Ảnh gửi vào và ảnh có dự đoán trong ${rows.length} phút gần nhất, cao nhất ${Math.max(...rows.map((v) => v.done))} ảnh có dự đoán một phút. Số từng phút ở thẻ Theo phút.`}>
@@ -95,7 +95,7 @@ export function Wave({ rows }: { rows: Minute[] }) {
               <text x={L + 4} y={y(lane, top) + 11} fontSize="13" className="text-wave-foreground" fill="currentColor" stroke="var(--color-wave-1)" strokeWidth="3" paintOrder="stroke">{name}</text>
             </g>
           ))}
-          {rows.map((row, i) => row.drift > 0 && <text key={row.minute} x={x(i)} y={H - 17} textAnchor="middle" fontSize="13" fill="currentColor">▲</text>)}
+          {rows.map((row, i) => row.drift > 0 && <text key={row.minute} x={x(i)} y={H - 17} textAnchor="middle" fontSize="13" className="text-coral-1" fill="currentColor">▲</text>)}
           <text x={L} y={H - 2} fontSize="13" fill="currentColor">{clock(rows[0].minute)}</text>
           {rows.length > 1 && <text x={W - R} y={H - 2} textAnchor="end" fontSize="13" fill="currentColor">{clock(rows[rows.length - 1].minute)}</text>}
         </svg></div>

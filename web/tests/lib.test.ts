@@ -4,6 +4,7 @@ import { ApiError, loadSession, message, request, saveSession } from "@/lib/api"
 import { day, initials, ticks } from "@/lib/format";
 import { delay } from "@/lib/live";
 import { type Cell, describe as text, grid, shade } from "@/lib/shared";
+import { landing, signInFrom } from "@/lib/pages";
 import { labelText, positions, ropScore, rowOf, type Label, type Timeline, type Visit } from "@/lib/timeline";
 
 const L = (o: Partial<Label> = {}): Label => ({ rop: false, max_stage: null, aggressive_rop: null, plus_status: null, treated: null, ...o });
@@ -140,4 +141,10 @@ test("vạch chia nhỏ hơn 1 chỉ khi được phép", () => {
 
 test("hai chữ đại diện của tài khoản", () => {
   expect(["usr_qt_ostrava", "u1", "đỗ an", "x"].map(initials)).toEqual(["qo", "u1", "đa", "x"]);
+});
+
+test("sau khi đăng nhập chỉ tới trang của web này mà tài khoản mở được", () => {
+  const can = ["ORG_STATS_VIEW", "IMAGE_VIEW", "RESULT_VIEW"];
+  for (const [wanted, to] of [["/live/", "/live/"], ["/live", "/live/"], ["/image/?id=a&x=1", "/image/?id=a&x=1"], ["/shared/", "/"], [undefined, "/"], ["/", "/"], ["/sign-in/", "/"], ["https://evil.example/live/", "/"], ["//evil.example", "/"], ["/\\evil.example", "/"], ["javascript:alert(1)", "/"]] as const) expect(landing(wanted, can)).toBe(to);
+  expect([signInFrom("/"), signInFrom("/sign-in/?redirect=%2Flive%2F"), signInFrom("/image/?id=a&x=1")]).toEqual(["/sign-in/", "/sign-in/?redirect=%2Flive%2F", "/sign-in/?redirect=%2Fimage%2F%3Fid%3Da%26x%3D1"]);
 });
