@@ -59,6 +59,12 @@ export function ranked(d: Watched): string[] {
   return Object.keys(d.features).sort((a, b) => rank(a) - rank(b));
 }
 
+/** Số ngày không có ảnh nào được so, khi đã lâu tới mức số trên trang không còn mới; chưa tới thì là 0. */
+export function staleDays(d: Watched, now = Date.now() / 1000): number {
+  const days = Math.floor((now - d.last) / 86400);
+  return days >= STALE_DAYS ? days : 0;
+}
+
 /** PSI gấp mấy lần ngưỡng, bằng lời. */
 export function times(psi: number, threshold: number): string {
   if (psi <= threshold) return "không vượt ngưỡng";
@@ -70,8 +76,8 @@ const STALE_DAYS = 7;
 
 /** Chỉ nói "không có cảnh báo" khi cửa sổ mới nhất đo đủ mọi đặc trưng và ảnh vẫn đang được so. `now`: giây. */
 export function status(d: Watched, now = Date.now() / 1000): Status {
-  const days = Math.floor((now - d.last) / 86400);
-  const stale = days >= STALE_DAYS ? `${int(days)} ngày qua không có ảnh nào được so: đơn vị không gửi ảnh, hoặc việc theo dõi đang tắt.` : "";
+  const days = staleDays(d, now);
+  const stale = days ? `${int(days)} ngày qua không có ảnh nào được so: đơn vị không gửi ảnh, hoặc việc theo dõi đang tắt.` : "";
   const list = (f: string[]) => f.map((x) => nameOf(x).toLowerCase()).join(", ");
   if (d.alert.length) return { kind: "warning", text: `Đang có cảnh báo drift về ${list(d.alert)}: ảnh mới khác ảnh huấn luyện của đơn vị ở ít nhất ${d.consecutive} cửa sổ liền nhau.${stale && ` ${stale}`}` };
   if (stale) return { kind: "neutral", text: `${stale} Số bên dưới là của lần so trước.` };

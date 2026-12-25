@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { Table2 } from "lucide-react";
 import { Loading, PageHead } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
-import { Card, CardTitle, Meter, Num } from "@/components/Glass";
+import { Card, CardTitle, Chip, Meter, Num } from "@/components/Glass";
 import { SharedTable } from "./SharedTable";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/api";
@@ -45,11 +46,12 @@ function Shared() {
       {!menu && !error && <Loading className="h-72" />}
       {menu && (
         <div className="space-y-4">
-          <div className="grid gap-4 @4xl/content:grid-cols-[38fr_62fr]">
+          <div className="grid gap-4 @min-[54rem]/content:grid-cols-[34fr_66fr]">
             <Card flat>
               <CardTitle>Ngân sách ε tháng này</CardTitle>
-              <p className="text-[2.5rem] leading-none font-medium tracking-tight"><Num value={menu.epsilon_remaining} show={eps} /> <span className="text-base font-normal tracking-normal text-muted-foreground">còn trên {eps(menu.epsilon_budget)} ε</span></p>
-              <div className="mt-5"><Meter value={menu.epsilon_remaining} top={menu.epsilon_budget} spend={seen && !open && !short ? seen.epsilon : 0} label={`Còn ${eps(menu.epsilon_remaining)} trên ${eps(menu.epsilon_budget)} ε trong tháng này`} /></div>
+              <p className="value text-[2.75rem]"><Num value={menu.epsilon_remaining} show={eps} /></p>
+              <p className="note mt-1">còn trên {eps(menu.epsilon_budget)} ε</p>
+              <div className="mt-4"><Meter value={menu.epsilon_remaining} top={menu.epsilon_budget} spend={seen && !open && !short ? seen.epsilon : 0} label={`Còn ${eps(menu.epsilon_remaining)} trên ${eps(menu.epsilon_budget)} ε trong tháng này`} /></div>
               <p id="spend" className="mt-3 min-h-12 text-sm">{!seen ? "Mỗi bảng trừ một phần ngân sách, số ε ghi trên nút."
                 : open ? "Bảng này đang mở, xem lại không mất thêm ε."
                 : short ? "Không đủ ε cho bảng này, trừ khi bảng đã được hỏi trong tháng."
@@ -58,15 +60,17 @@ function Shared() {
             </Card>
             <Card flat turn={1} aria-labelledby="tables">
               <h2 id="tables">Chọn bảng</h2>
-              <ul className="mt-2 divide-y">
+              <ul className="mt-4 space-y-3">
                 {menu.templates.map((t) => (
-                  <li key={t.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4 last:pb-0" onPointerEnter={() => setHover(t.id)} onPointerLeave={() => setHover("")} onFocus={() => setFocus(t.id)} onBlur={() => setFocus("")}>
-                    <h3 className="min-w-48 flex-1">{t.title}</h3>
+                  <li key={t.id} className="inset flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg p-3 sm:pr-4" onPointerEnter={() => setHover(t.id)} onPointerLeave={() => setHover("")} onFocus={() => setFocus(t.id)} onBlur={() => setFocus("")}>
+                    <Chip><Table2 /></Chip>
+                    <h3 className="min-w-40 flex-1">{t.title}</h3>
+                    <div className="ml-auto flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
                     {t.needs_year && (
                       <div>
                         <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Năm
                           <input inputMode="numeric" value={year} maxLength={4} aria-invalid={!okYear} aria-describedby={okYear ? undefined : "year-error"} onChange={(e) => setYear(e.target.value)}
-                            className="num h-9 w-20 rounded-md border border-input bg-card px-3 text-sm aria-invalid:border-error pointer-coarse:h-11" />
+                            className="num h-10 w-20 rounded-full border border-input bg-card px-4 text-sm text-card-foreground aria-invalid:border-error pointer-coarse:h-11" />
                         </label>
                         {!okYear && <p id="year-error" className="mt-1 text-sm text-error">Nhập năm từ 2000 đến 2099, ví dụ 2022.</p>}
                       </div>
@@ -74,6 +78,7 @@ function Shared() {
                     <Button variant={table?.template === t.id ? "outline" : "default"} aria-describedby="spend" disabled={busy !== "" || (t.needs_year && !okYear)} onClick={() => ask(t.id, t.needs_year)}>
                       {busy === t.id ? "Đang tính…" : `Xem bảng (trừ ${eps(t.epsilon)} ε)`}
                     </Button>
+                    </div>
                     {error && asked === t.id ? <div className="w-full"><Problem error={error} /></div> : null}
                   </li>
                 ))}

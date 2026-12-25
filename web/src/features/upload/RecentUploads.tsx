@@ -1,25 +1,19 @@
 import { Link } from "@/components/Link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert } from "lucide-react";
-import { Loading, Notice } from "@/components/Common";
+import { Loading, Notice, Pill, Segments } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Card } from "@/components/Glass";
 import { Picture } from "@/components/Photo";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/api";
-import { clock, date } from "@/lib/format";
+import { clock, date, int } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
-import { pending, predictionLook, stateLook, type Upload } from "@/lib/upload";
+import { pending, predictionLook, type Stage, stage, stateLook, type Upload } from "@/lib/upload";
 
-const ICONS = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleX };
-const INK = { neutral: "text-neutral", success: "text-success", warning: "text-warning", error: "text-error" };
+const State = ({ look }: { look: ReturnType<typeof stateLook> | null }) => (look ? <Pill kind={look.kind} busy={look.busy}>{look.text}</Pill> : <>—</>);
 
-function State({ look }: { look: ReturnType<typeof stateLook> | null }) {
-  if (!look) return <>—</>;
-  const Icon = look.busy ? LoaderCircle : ICONS[look.kind];
-  return <span className="flex items-start gap-2"><Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${INK[look.kind]} ${look.busy ? "animate-spin" : ""}`} /><span>{look.text}</span></span>;
-}
+const SHOW: [Stage | "all", string][] = [["all", "Tất cả"], ["wait", "Đang chờ"], ["look", "Cần xem lại"], ["done", "Đã xong"]];
 
 const FRESH = 240_000;          // đường dẫn ảnh sống 5 phút
 
@@ -27,13 +21,14 @@ const FRESH = 240_000;          // đường dẫn ảnh sống 5 phút
 function Thumb({ url }: { url: string | null }) {
   const [kept, keep] = useState({ url, at: Date.now() });
   if (url !== kept.url && (!url || !kept.url || Date.now() - kept.at > FRESH)) keep({ url, at: Date.now() });
-  return <span className="block h-16 w-20 overflow-hidden rounded-md bg-photo"><Picture key={kept.url} url={kept.url} alt="" brief /></span>;
+  return <span className="block h-16 w-20 overflow-hidden rounded-lg bg-photo"><Picture key={kept.url} url={kept.url} alt="" brief /></span>;
 }
 
 /** Ảnh người này tải gần đây. Trang tự xin dự đoán lần đầu cho ảnh đã nhận, mỗi ảnh một lần; lỗi thì chờ người dùng bấm. */
 export function RecentUploads({ sending, names, hidden, open, cases }: { sending: boolean; names: Record<string, string>; hidden: string[]; open: boolean; cases: boolean }) {
   const [busy, setBusy] = useState(false);
   const [turn, setTurn] = useState(0);
+  const [show, setShow] = useState<Stage | "all">("all");
   const { data: all, error } = usePoll<Upload[]>("/uploads", sending || busy ? 3 : 30, turn);
   const data = useMemo(() => all?.filter((u) => u.state !== "waiting" || !hidden.includes(u.upload_id)), [all, hidden]);
   const [failed, setFailed] = useState<{ error: unknown; ids: string[] } | null>(null);
@@ -61,12 +56,13 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
     else setBusy(data.some(pending));
   }, [data, predict]);
 
-  const wait = data?.filter(pending).length ?? 0;
+  const running = data?.filter(pending).length ?? 0, idle = (data?.filter((u) => stage(u) === "wait").length ?? 0) - running;
+  const rows = data?.filter((u) => show === "all" || stage(u) === show) ?? [];
   const columns: Column<Upload>[] = [
     { id: "image", header: "Ảnh", cell: ({ row: { original: u } }) => <><Thumb url={u.thumb} />{names[u.upload_id] && <span className="note mt-1 block max-w-40 [overflow-wrap:anywhere]">{names[u.upload_id]}</span>}</> },
-    { id: "state", header: "Nhận ảnh", meta: { className: "min-w-44" }, accessorFn: (u) => stateLook(u).text, cell: ({ row }) => <State look={stateLook(row.original)} /> },
-    { id: "prediction", header: "Dự đoán", meta: { className: "min-w-32" }, accessorFn: (u) => predictionLook(u)?.text, cell: ({ row }) => <State look={predictionLook(row.original)} /> },
-    { id: "at", header: "Tải lúc", meta: { className: "num whitespace-nowrap" }, accessorFn: (u) => u.at, cell: ({ row: { original: u } }) => `${date(u.at)}, ${clock(u.at)}` },
+    { id: "state", header: "Nhận ảnh", meta: { className: "min-w-36" }, accessorFn: (u) => stateLook(u).text, cell: ({ row }) => <State look={stateLook(row.original)} /> },
+    { id: "prediction", header: "Dự đoán", meta: { className: "min-w-44" }, accessorFn: (u) => predictionLook(u)?.text, cell: ({ row }) => <State look={predictionLook(row.original)} /> },
+    { id: "at", header: "Tải lúc", meta: { className: "num min-w-28" }, accessorFn: (u) => u.at, cell: ({ row: { original: u } }) => `${date(u.at)}, ${clock(u.at)}` },
     ...(cases ? [
       { id: "case", header: "Ca khám", meta: { className: "whitespace-nowrap" }, accessorFn: (u) => u.case_code ?? undefined, cell: ({ row }) => row.original.case_code ?? "Chưa gán" },
       { id: "eye", header: "Mắt", meta: { className: "whitespace-nowrap" }, accessorFn: (u) => u.eye ?? undefined, cell: ({ row: { original: u } }) => u.eye === "OD" ? "Phải" : u.eye === "OS" ? "Trái" : "Không ghi" },
@@ -77,16 +73,21 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
   ];
   return (
     <Card flat turn={1} aria-labelledby="recent" className="mt-4 space-y-4">
-      <h2 id="recent">Ảnh bạn đã tải gần đây</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="recent">Ảnh bạn đã tải gần đây</h2>
+        {data && data.length > 0 && <Segments aria-label="Lọc ảnh theo tình trạng">{SHOW.map(([k, name]) => (
+          <Button key={k} variant="segment" size="segment" aria-pressed={show === k} onClick={() => setShow(k)}>{name} <span className="num rounded-full bg-card px-1.5 text-xs text-card-foreground">{int(k === "all" ? data.length : data.filter((u) => stage(u) === k).length)}</span></Button>
+        ))}</Segments>}
+      </div>
       {error ? <><Problem error={error} />{data && <p>Bảng bên dưới là lần đọc được gần nhất.</p>}</> : null}
       {failed ? <div className="space-y-2"><Problem error={failed.error} /><p>Ảnh đã nhận nhưng chưa có dự đoán. <Button variant="outline" onClick={() => predict(failed.ids)}>Chạy dự đoán lại</Button></p></div> : null}
       {!data && !error && <Loading className="h-40" />}
       {data?.length === 0 && <Notice>Bạn chưa tải ảnh nào trong 30 ngày qua. Ảnh gửi ở phần trên sẽ hiện ở đây.</Notice>}
       {data && data.length > 0 && (
         <div className={error ? "space-y-4 opacity-85" : "space-y-4"}>
-          <p role="status">{wait ? `${wait} ảnh đang được xử lý.` : "Không có ảnh nào đang chờ xử lý."}</p>
+          <p role="status">{[running && `${running} ảnh đang được xử lý.`, idle && `${idle} ảnh đã nhận nhưng chưa chạy dự đoán.`].filter(Boolean).join(" ") || "Không có ảnh nào đang chờ xử lý."}</p>
           <p className="note">Gồm 100 ảnh mới nhất trong 30 ngày qua và các ảnh cũ hơn chưa có dự đoán. Đóng trang sớm thì ảnh chưa có dự đoán sẽ chạy ở lần mở sau.</p>
-          <DataTable label="Ảnh đã tải" data={data} rowId={(u) => u.upload_id} columns={columns} />
+          {rows.length ? <DataTable label="Ảnh đã tải" data={rows} rowId={(u) => u.upload_id} columns={columns} /> : <Notice>Không có ảnh nào trong nhóm này.</Notice>}
         </div>
       )}
     </Card>

@@ -24,8 +24,8 @@ const imageColumns = (v: Visit, canOpen: boolean): Column<Image>[] => [
   { id: "eye", header: "Mắt", accessorFn: (m) => m.eye ?? undefined, cell: ({ row: { original: m } }) => m.eye === "OD" ? "phải" : m.eye === "OS" ? "trái" : "không ghi" },
   { id: "label", header: "Nhãn", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => <RopBadge value={ropOf(m)}>{imageLabel(m)}</RopBadge> },
   { id: "pred", header: "Dự đoán", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => m.pred === null ? "Chưa có" : <RopBadge value={m.pred === "rop"} /> },
-  { id: "score", header: `Điểm có ROP (chưa hiệu chỉnh${v.prediction?.simulated ? ", giả lập" : ""})`, meta: { num: true }, accessorFn: (m) => ropScore(m) ?? undefined, cell: ({ row: { original: m } }) => score(m) },
-  { id: "note", header: "Lưu ý", cell: ({ row: { original: m } }) => m.low_confidence ? "Ảnh có cờ chất lượng hoặc drift" : "" },
+  { id: "score", header: `Điểm có ROP (chưa hiệu chỉnh${v.prediction?.simulated ? ", giả lập" : ""})`, meta: { num: true, className: "min-w-44" }, accessorFn: (m) => ropScore(m) ?? undefined, cell: ({ row: { original: m } }) => score(m) },
+  { id: "note", header: "Lưu ý", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => m.low_confidence ? "Ảnh có cờ chất lượng hoặc drift" : "" },
 ];
 
 const visitColumns: Column<Visit>[] = [
@@ -95,28 +95,28 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
           </figcaption>
       </figure></Card>
       {v && (
-        <div className="grid items-start gap-4 *:min-w-0 @4xl/content:grid-cols-[30fr_70fr]">
+        <div className="grid items-start gap-4 *:min-w-0 @4xl/content:grid-cols-[32fr_68fr]">
           <Card flat turn={1} aria-labelledby="visit">
             <div className="flex items-start justify-between gap-3">
-              <h2 id="visit" className="!text-[1.75rem] !leading-tight !font-medium tracking-tight">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
+              <h2 id="visit" className="!text-2xl !leading-tight !font-bold tracking-tight">Lượt {on + 1}{t.axis ? `, ${mark(t, v, on)}` : ""}</h2>
               <div className="flex shrink-0 gap-2">
                 <Button variant="outline" size="icon" className="aria-disabled:cursor-default aria-disabled:opacity-60" aria-label="Xem lượt trước" aria-disabled={on === 0} onClick={() => setOn(Math.max(0, on - 1))}><ChevronLeft aria-hidden="true" /></Button>
                 <Button variant="outline" size="icon" className="aria-disabled:cursor-default aria-disabled:opacity-60" aria-label="Xem lượt sau" aria-disabled={on === t.visits.length - 1} onClick={() => setOn(Math.min(t.visits.length - 1, on + 1))}><ChevronRight aria-hidden="true" /></Button>
               </div>
             </div>
             <p className="sr-only" aria-live="polite">Đang xem lượt {on + 1}. Nhãn: {labelText(v)}. Dự đoán: {prediction(v)}.</p>
-            <dl className="mt-4 grid gap-x-10 gap-y-4 @xl/content:@max-4xl/content:grid-cols-3">
+            <dl className="mt-4 grid gap-3 @xl/content:@max-4xl/content:grid-cols-3">
               <Fact name="Nhãn của bộ dữ liệu"><RopBadge value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</RopBadge></Fact>
               <Fact name="Mô hình dự đoán"><div className="flex flex-wrap items-center gap-2">{v.prediction ? <RopBadge value={v.prediction.rop}>{predicted(v)}</RopBadge> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</div></Fact>
               <Fact name="Máy chụp">{v.device ?? "Không ghi"}</Fact>
             </dl>
           </Card>
-          <DataTable key={v.case_id} label={`Ảnh của lượt ${on + 1}`} data={v.images} rowId={(m) => m.image_id} columns={imageColumns(v, canOpen)} />
+          <Card flat turn={2} className="!p-3"><DataTable key={v.case_id} label={`Ảnh của lượt ${on + 1}`} data={v.images} rowId={(m) => m.image_id} columns={imageColumns(v, canOpen)} /></Card>
         </div>
       )}
       <details>
         <summary className="link text-sm">Mọi lượt khám dạng bảng</summary>
-        <div className="mt-3"><DataTable label="Mọi lượt khám" data={t.visits} rowId={(x) => x.case_id} columns={visitColumns} /></div>
+        <Card flat className="mt-3 !p-3"><DataTable label="Mọi lượt khám" data={t.visits} rowId={(x) => x.case_id} columns={visitColumns} /></Card>
       </details>
     </div>
   );

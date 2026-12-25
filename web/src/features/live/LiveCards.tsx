@@ -10,17 +10,20 @@ export function Bars({ values }: { values: number[] }) {
   const top = Math.max(1, ...values), w = 100 / values.length;
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true" className="block h-10 w-full">
-      {values.map((v, i) => <rect key={i} x={i * w + w * 0.18} width={w * 0.64} y={32 - Math.max(0.8, (v / top) * 31)} height={Math.max(0.8, (v / top) * 31)} fill="currentColor" opacity={i === values.length - 1 ? 0.35 : 0.65} />)}
+      {values.map((v, i) => <rect key={i} className="grow-y" style={{ "--turn": i / 4 } as React.CSSProperties} x={i * w + w * 0.18} width={w * 0.64} y={32 - Math.max(0.8, (v / top) * 31)} height={Math.max(0.8, (v / top) * 31)} fill="currentColor" opacity={i === values.length - 1 ? 0.35 : 0.65} />)}
     </svg>
   );
 }
 
 export function Tile({ turn, kind, name, about, chart, children }: { turn: number; kind: string; name: string; about: React.ReactNode; chart?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card turn={turn} kind={kind} className="flex min-h-28 flex-col justify-between gap-2 !p-3.5">
-      <h3 className="text-sm leading-snug font-medium">{name}</h3>
+    <Card turn={turn} kind={kind} className="flex min-h-28 flex-col justify-between gap-3 !p-4">
+      <div>
+        <h3 className="text-sm leading-snug">{name}</h3>
+        <div className="value mt-1.5 text-[1.75rem]">{children}</div>
+        <p className="mt-1 text-sm leading-snug">{about}</p>
+      </div>
       {chart}
-      <div><div className="text-[1.75rem] leading-tight font-medium tracking-tight">{children}</div><p className="text-sm leading-snug">{about}</p></div>
     </Card>
   );
 }
@@ -46,8 +49,8 @@ export function Shares({ rows, still }: { rows: Share[]; still: boolean }) {
         return (
           <div key={r.name} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
             <dt>{r.name}</dt>
-            <dd className="font-medium">{x === null ? "—" : <Num value={x} show={share} still={still} />}</dd>
-            <div aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-border"><div className={cn("h-full rounded-full transition-[width] duration-500", r.fill)} style={{ width: `${(x ?? 0) * 100}%` }} /></div>
+            <dd className="font-bold">{x === null ? "—" : <Num value={x} show={share} still={still} />}</dd>
+            <div aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-border"><div className={cn("grow-x h-full rounded-full transition-[width] duration-500", r.fill)} style={{ width: `${(x ?? 0) * 100}%` }} /></div>
           </div>
         );
       })}
@@ -77,24 +80,24 @@ export function Wave({ rows }: { rows: Minute[] }) {
     if (box.width) setPicked(rows[Math.min(last, Math.max(0, Math.round((((e.clientX - box.left) / box.width) * W - L) / step)))].minute);
   };
   return (
-    <figure className="tile-wave relative overflow-hidden rounded-xl p-4">
+    <figure className="tile-wave relative overflow-hidden rounded-xl p-4 shadow-card">
         <div aria-hidden="true" className="sweep pointer-events-none absolute inset-y-0 left-0 w-1/4" />
         <div ref={box}><svg viewBox={`0 0 ${W} ${H}`} role="img" className="relative block w-full touch-pan-y" onPointerMove={pick} onPointerDown={pick} onPointerLeave={(e) => { if (e.pointerType === "mouse") setPicked(null); }}
           aria-label={`Ảnh gửi vào và ảnh có dự đoán trong ${rows.length} phút gần nhất, cao nhất ${Math.max(...rows.map((v) => v.done))} ảnh có dự đoán một phút. Số từng phút ở thẻ Theo phút.`}>
           {on !== null && <line x1={x(on)} x2={x(on)} y1={TOP} y2={H - 32} stroke="currentColor" opacity="0.6" />}
           {LANES.map(([name, key, color], lane) => (
             <g key={key} className={color}>
-              {[0, top].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(lane, v)} y2={y(lane, v)} className="text-wave-foreground" stroke="currentColor" opacity="0.18" /><text x={L - 5} y={y(lane, v) + 4} textAnchor="end" fontSize="12" className="text-wave-foreground" fill="currentColor">{int(v)}</text></g>)}
+              {[0, top].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(lane, v)} y2={y(lane, v)} className="text-wave-foreground" stroke="currentColor" opacity="0.18" /><text x={L - 5} y={y(lane, v) + 4} textAnchor="end" fontSize="13" className="text-wave-foreground" fill="currentColor">{int(v)}</text></g>)}
               {last > 1 && <path d={`${line(rows.slice(0, last), key, lane, 0)}V${y(lane, 0)}H${x(0)}Z`} fill="currentColor" opacity="0.16" />}
               <path d={line(rows.slice(0, Math.max(1, last)), key, lane, 0)} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
               {last > 0 && <path d={line(rows.slice(last - 1), key, lane, last - 1)} fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="3 4" />}
               <circle cx={x(on ?? Math.max(0, last - 1))} cy={y(lane, rows[on ?? Math.max(0, last - 1)][key])} r="3.5" fill="currentColor" />
-              <text x={L + 4} y={y(lane, top) + 11} fontSize="12" className="text-wave-foreground" fill="currentColor" stroke="var(--color-wave-1)" strokeWidth="3" paintOrder="stroke">{name}</text>
+              <text x={L + 4} y={y(lane, top) + 11} fontSize="13" className="text-wave-foreground" fill="currentColor" stroke="var(--color-wave-1)" strokeWidth="3" paintOrder="stroke">{name}</text>
             </g>
           ))}
-          {rows.map((row, i) => row.drift > 0 && <text key={row.minute} x={x(i)} y={H - 17} textAnchor="middle" fontSize="12" fill="currentColor">▲</text>)}
-          <text x={L} y={H - 2} fontSize="12" fill="currentColor">{clock(rows[0].minute)}</text>
-          {rows.length > 1 && <text x={W - R} y={H - 2} textAnchor="end" fontSize="12" fill="currentColor">{clock(rows[rows.length - 1].minute)}</text>}
+          {rows.map((row, i) => row.drift > 0 && <text key={row.minute} x={x(i)} y={H - 17} textAnchor="middle" fontSize="13" fill="currentColor">▲</text>)}
+          <text x={L} y={H - 2} fontSize="13" fill="currentColor">{clock(rows[0].minute)}</text>
+          {rows.length > 1 && <text x={W - R} y={H - 2} textAnchor="end" fontSize="13" fill="currentColor">{clock(rows[rows.length - 1].minute)}</text>}
         </svg></div>
       <figcaption className="relative mt-1 min-h-10 px-1 text-sm leading-snug">
         {r ? <>{clock(r.minute)}{on === last && " (đang chạy)"}: gửi vào {int(r.queued)}, có dự đoán {int(r.done)}, có ROP {int(r.rop)}{r.drift > 0 && `, bị báo drift ${int(r.drift)}`}{r.failed > 0 && `, lỗi ${int(r.failed)}`}</>

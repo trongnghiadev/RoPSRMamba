@@ -6,7 +6,18 @@ Mục lục: [1. Nguyên tắc](#1-nguyên-tắc) · [2. Màu](#2-màu) · [3. C
 
 ## 1. Nguyên tắc
 
-Bố cục theo [shadcn-admin](https://github.com/satnaing/shadcn-admin): thanh bên thu gọn được, thanh đầu trang có tìm nhanh, nội dung nằm trên một tấm nổi. Màu chủ đạo là xanh nước biển, có nền sáng và nền tối. Trang trực tiếp là trang trình diễn nên giữ kính mờ, ô chuyển sắc và hình con mắt; các trang khác dùng thẻ phẳng để đọc số liệu. Khi vẻ đẹp và độ đúng mâu thuẫn, độ đúng thắng:
+Phong cách là **kính nhiều lớp dưới biển sâu**: bốn lớp chồng từ sau ra trước, mỗi lớp tách hẳn khỏi lớp sau nó bằng độ sáng, viền và bóng. Chủ đạo là xanh nước biển. Khung dựng trên component của [shadcn-admin](https://github.com/satnaing/shadcn-admin).
+
+1. **Biển sâu**: nền tối sau cùng, có vệt lơ, lam và lục.
+2. **Khung nổi**: thanh bên và thanh đầu trang, kính tối viền sáng, chữ trắng, không chạm mép màn hình.
+3. **Sân khấu**: tấm lớn, xanh nhạt ở nền sáng và gần đen ở nền tối. Tên trang nằm thẳng trên đó, chữ đậm.
+4. **Thẻ kính**: gần như đặc để chữ dễ đọc, viền sáng. Trong thẻ còn có ô nhỏ khác một bậc màu.
+
+Nút chính là viên đen, trang đang mở trong menu là viên lơ phát sáng: hai chỗ duy nhất tương phản mạnh, để mắt tìm thấy ngay. Nền tối giữ nguyên bốn lớp, chỉ đổi sân khấu và thẻ sang màu đậm, nút chính thành viên trắng.
+
+Trang trực tiếp là trang trình diễn nên giữ phong cách riêng ở phần nội dung: nền biển sáng, ô chuyển sắc, hình con mắt và biểu đồ sóng; khung bên ngoài giống mọi trang.
+
+Khi vẻ đẹp và độ đúng mâu thuẫn, độ đúng thắng:
 
 1. **Không dựng số.** Trang chỉ hiện số API trả về. Số chạy mượt giữa hai lần đọc thật, không tự dao động cho sinh động.
 2. **Số không chắc phải nói là không chắc**, ngay cạnh con số: giả lập, chưa hiệu chỉnh, chưa xác nhận, có nhiễu.
@@ -19,54 +30,80 @@ Bố cục theo [shadcn-admin](https://github.com/satnaing/shadcn-admin): thanh 
 
 Mã màu chỉ viết trong `src/styles/tokens.css`. Bảng màu sẵn có của Tailwind đã tắt, nên `text-slate-500` không có tác dụng. Trong mã dùng tên: `bg-card`, `text-muted-foreground`, `var(--color-cyan-1)`. Nền tối là lớp `.dark` ở thẻ `html`, chỉ ghi lại những tên có giá trị khác.
 
-### Nền và chữ
+### Biển sâu và khung nổi
+
+Giống nhau ở hai nền. Chữ trên khung luôn trắng hoặc `shell-muted`.
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `background` | `#f7fbfe` | `#0a1826` | tấm nội dung |
-| `foreground` | `#0f172a` | `#e6f0f8` | chữ chính |
-| `card` | `#ffffff` | `#0f2234` | thẻ, ô nhập |
-| `card-foreground` | `#0f172a` | `#e6f0f8` | chữ trên `card` |
-| `popover` | `#ffffff` | `#132a40` | menu thả xuống, hộp tìm nhanh |
-| `popover-foreground` | `#0f172a` | `#e6f0f8` | chữ trên `popover` |
-| `muted` | `#eef5fa` | `#132a3f` | hàng tiêu đề của bảng, khung nhóm nút, thông báo thường |
-| `muted-foreground` | `#475569` | `#a3b8ca` | chữ phụ, nhãn trục |
-| `border` | `#d6e3ed` | `#22405a` | đường kẻ, viền thẻ, rãnh của thang |
-| `input` | `#64748b` | `#7891a8` | viền ô nhập và nút viền, chấm quanh cung tròn, thanh cuộn |
-| `ring` | `#0369a1` | `#38bdf8` | viền khi chọn bằng bàn phím |
+| `deep-1` | `#0b2739` | `#06161f` | nền sau cùng, phía trên |
+| `deep-2` | `#082233` | `#040e17` | nền sau cùng, phía dưới |
+| `deep-3` | `#13456d` | `#0a2542` | vệt xanh dương bên phải |
+| `deep-4` | `#175c5e` | `#0c3637` | vệt xanh lục ở góc trên trái và góc dưới phải |
+| `side-1` | `#0b5468` | như sáng | thanh bên, trên cùng |
+| `side-2` | `#114560` | như sáng | thanh bên, giữa |
+| `side-3` | `#16324c` | như sáng | thanh bên, dưới cùng |
+| `bar-1` | `#0c5165` | như sáng | thanh đầu trang, bên trái |
+| `bar-2` | `#0e2b43` | như sáng | thanh đầu trang, giữa |
+| `bar-3` | `#0f385c` | như sáng | thanh đầu trang, bên phải |
+| `shell-foreground` | `#ffffff` | như sáng | chữ, viền và lớp phủ khi trỏ vào trên khung |
+| `shell-muted` | `#dceff6` | như sáng | chữ phụ trên khung |
+| `nav-1` | `#075f7e` | như sáng | trang đang mở trong menu, bên trái |
+| `nav-2` | `#085479` | như sáng | trang đang mở, bên phải |
+| `nav-edge` | `#5fd6ee` | như sáng | viền sáng quanh trang đang mở, vòng tròn tài khoản |
 
-### Khung trang
+### Sân khấu
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `sidebar` | `#e6f2fa` | `#071320` | nền ngoài cùng và thanh bên |
-| `sidebar-foreground` | `#0f172a` | `#e6f0f8` | chữ trên thanh bên |
-| `sidebar-accent` | `#cbe5f5` | `#12324b` | mục thanh bên khi trỏ vào |
-| `sidebar-accent-foreground` | `#0c4a6e` | `#e0f2fe` | chữ của mục đó |
-| `sea-1` | `#d5ecf9` | `#0d3350` | nền biển của trang trực tiếp, trên cùng |
-| `sea-2` | `#f1f8fd` | `#0a1c2d` | nền biển, dưới cùng |
+| `stage-1` | `#8fd5e6` | `#08293a` | vệt lơ ở góc trên trái |
+| `stage-2` | `#a9cadb` | `#061826` | màu nền chung |
+| `stage-3` | `#a3c6ea` | `#082039` | vệt xanh dương bên phải |
+| `stage-4` | `#96d3c9` | `#072a29` | vệt xanh lục ở góc dưới phải |
+| `stage-5` | `#9bd2e4` | `#072533` | vệt lơ ở giữa phía dưới |
+
+Chữ nằm thẳng trên sân khấu chỉ dùng `foreground`. Màu phụ và màu liên kết không đủ tương phản ở đó, nên `.note` và `.link` tự đổi sang `foreground` khi ở ngoài thẻ. Đừng viết `text-muted-foreground` ngoài thẻ.
+
+### Thẻ và chữ
+
+| Tên | Nền sáng | Nền tối | Dùng cho |
+|---|---|---|---|
+| `card` | `#ffffff` | `#1c435d` | thẻ kính (pha theo `--glass-hi` và `--glass-lo`), ô nhập |
+| `card-foreground` | `#061321` | `#f5fbfe` | chữ trên `card` |
+| `inset` | `#dcecf4` | `#0a2031` | ô nhỏ trong thẻ, pha theo `--glass-inset` |
+| `edge` | `#ffffff` | `#6fb4cf` | viền sáng quanh thẻ, pha theo `--glass-edge` |
+| `foreground` | `#061321` | `#f5fbfe` | chữ chính, và mọi chữ nằm thẳng trên sân khấu |
+| `muted-foreground` | `#2c3e50` | `#cfe1eb` | chữ phụ trong thẻ, nhãn trục |
+| `popover` | `#ffffff` | `#1c435d` | menu thả xuống, hộp tìm nhanh |
+| `popover-foreground` | `#061321` | `#f5fbfe` | chữ trên `popover` |
+| `muted` | `#dcecf4` | `#0c2739` | hàng tiêu đề của bảng, khung nhóm nút, rãnh của thanh, thông báo thường |
+| `border` | `#8fafc0` | `#4a7a94` | đường kẻ, rãnh của cung tròn |
+| `input` | `#3f5568` | `#a3bccb` | viền ô nhập và nút viền, chấm quanh cung tròn, thanh cuộn |
+| `ring` | `#061321` | `#ffffff` | viền khi chọn bằng bàn phím; trên khung thì viền trắng |
 
 ### Hành động
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `primary` | `#0369a1` | `#38bdf8` | nút chính, mục đang chọn, biểu tượng đơn vị và tài khoản |
-| `primary-hover` | `#075985` | `#7dd3fc` | nút chính khi trỏ vào |
-| `primary-active` | `#0c4a6e` | `#bae6fd` | nút chính khi nhấn |
-| `primary-foreground` | `#ffffff` | `#082f49` | chữ trên nền `primary` |
-| `link` | `#075985` | `#7dd3fc` | liên kết trong nội dung, luôn có gạch chân |
-| `secondary` | `#e0f2fe` | `#14344d` | nút phụ, ô biểu tượng ở trang đầu |
-| `secondary-foreground` | `#075985` | `#bae6fd` | chữ trên nút phụ |
-| `accent` | `#d3ebfa` | `#17405e` | dòng đang trỏ trong menu, cột đang chọn trong biểu đồ |
-| `accent-foreground` | `#0c4a6e` | `#e0f2fe` | chữ trên `accent` |
+| `primary` | `#0d182c` | `#e9f6fb` | nút chính, lựa chọn đang bật |
+| `primary-hover` | `#22344f` | `#c3e6f2` | nút chính khi trỏ vào |
+| `primary-active` | `#2f4566` | `#a5d8ea` | nút chính khi nhấn |
+| `primary-foreground` | `#ffffff` | `#0d182c` | chữ trên nền `primary` |
+| `link` | `#064a6e` | `#a5e8fa` | liên kết trong thẻ, luôn có gạch chân; trên sân khấu liên kết dùng `foreground` |
+| `secondary` | `#dcecf4` | `#0c2739` | nút phụ, vòng tròn biểu tượng, viên trạng thái thường |
+| `secondary-foreground` | `#061321` | `#f5fbfe` | chữ trên `secondary` |
+| `accent` | `#bfe4f0` | `#164459` | dòng đang trỏ trong menu và bảng, cột đang chọn trong biểu đồ |
+| `accent-foreground` | `#061321` | `#ffffff` | chữ trên `accent` |
 
-### Ô chuyển sắc
+### Trang trực tiếp
 
-Mỗi ô đi từ màu 1 tới màu 2. Chữ trên các ô sáng luôn là `ink`, kể cả ở nền tối: chữ trắng trên các màu này không đủ tương phản. Riêng biểu đồ theo phút nền biển sâu thì chữ trắng.
+Mỗi ô chuyển sắc đi từ màu 1 tới màu 2. Chữ trên các ô sáng luôn là `ink`, kể cả ở nền tối: chữ trắng trên các màu này không đủ tương phản. Riêng biểu đồ theo phút nền biển sâu thì chữ trắng.
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `ink` | `#0f172a` | như sáng | chữ trên mọi ô chuyển sắc và bốn bậc nhạt của bảng nhiệt, ở cả hai nền |
+| `sea-1` | `#d9eefa` | `#123f5e` | nền biển của trang trực tiếp, trên cùng |
+| `sea-2` | `#f4fafe` | `#0b2033` | nền biển, dưới cùng |
+| `ink` | `#030a16` | như sáng | chữ trên mọi ô chuyển sắc và bốn bậc nhạt của bảng nhiệt, ở cả hai nền |
 | `cyan-1` | `#38bdf8` | như sáng | số vận hành bình thường, cung tròn, thanh ngang |
 | `cyan-2` | `#22d3ee` | như sáng | cuối dải |
 | `ocean-1` | `#93c5fd` | như sáng | số dự đoán có ROP trong thống kê vận hành |
@@ -75,39 +112,39 @@ Mỗi ô đi từ màu 1 tới màu 2. Chữ trên các ô sáng luôn là `ink`
 | `sky-2` | `#7dd3fc` | như sáng | cuối dải |
 | `coral-1` | `#fb7185` | như sáng | lỗi và cảnh báo drift khi có thật; không bao giờ là kết quả ROP |
 | `coral-2` | `#f97316` | như sáng | cuối dải, điểm sáng khi có cảnh báo |
-| `wave-1` | `#082f49` | như sáng | biểu đồ theo phút, góc đậm |
-| `wave-2` | `#0b4a6f` | như sáng | biểu đồ theo phút, góc nhạt |
+| `wave-1` | `#072a42` | như sáng | biểu đồ theo phút, góc đậm |
+| `wave-2` | `#0a3f5f` | như sáng | biểu đồ theo phút, góc nhạt |
 | `wave-foreground` | `#ffffff` | như sáng | chữ trên biểu đồ theo phút |
-| `wave-queued` | `#fdba74` | như sáng | đường "Gửi vào" |
+| `wave-queued` | `#fdc48e` | như sáng | đường "Gửi vào" |
 | `wave-done` | `#67e8f9` | như sáng | đường "Có dự đoán" |
 
 ### Trạng thái của hệ thống
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `success` | `#15803d` | `#4ade80` | biểu tượng xong |
-| `success-soft` | `#dcfce7` | `#0f3324` | nền thông báo xong |
-| `warning` | `#854d0e` | `#fcd34d` | biểu tượng cảnh báo |
-| `warning-soft` | `#fef9c3` | `#3a2f0c` | nền cảnh báo |
-| `error` | `#b91c1c` | `#fca5a5` | biểu tượng và chữ báo lỗi |
-| `error-soft` | `#fee2e2` | `#451a1f` | nền báo lỗi |
-| `neutral` | `#475569` | `#a3b8ca` | biểu tượng thông tin |
+| `success` | `#064a2a` | `#8df0ba` | biểu tượng xong |
+| `success-soft` | `#c9f0d8` | `#0b3324` | nền thông báo xong |
+| `warning` | `#5a3303` | `#ffe09a` | biểu tượng cảnh báo |
+| `warning-soft` | `#fbe9b4` | `#3a2d0a` | nền cảnh báo |
+| `error` | `#821414` | `#ffd3d3` | biểu tượng và chữ báo lỗi |
+| `error-soft` | `#fbd5d7` | `#4a1720` | nền báo lỗi |
+| `neutral` | `#2c3e50` | `#cfe1eb` | biểu tượng thông tin |
 
 ### Dữ liệu
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `rop` | `#1e293b` | `#e2e8f0` | hình và nhãn "Có ROP" |
+| `rop` | `#0f1c2e` | `#f1f6fa` | hình và nhãn "Có ROP" |
 | `rop-foreground` | `#ffffff` | `#0f172a` | chữ trên `rop` |
 | `photo` | `#000000` | như sáng | nền sau ảnh đáy mắt |
 | `photo-foreground` | `#ffffff` | như sáng | chữ trên nền ảnh khi chưa có ảnh |
-| `chart-1` | `#0284c7` | `#38bdf8` | cột và đường của biểu đồ một chuỗi |
+| `chart-1` | `#086489` | `#4cc6fb` | cột và đường của biểu đồ một chuỗi |
 | `heat-1` | `#e0f2fe` | như sáng | bảng nhiệt, thấp nhất |
 | `heat-2` | `#bae6fd` | như sáng | bậc 2 |
 | `heat-3` | `#7dd3fc` | như sáng | bậc 3 |
 | `heat-4` | `#38bdf8` | như sáng | bậc 4 |
-| `heat-5` | `#0369a1` | như sáng | bậc 5; từ đây chữ đổi sang `heat-on-dark` |
-| `heat-6` | `#0c4a6e` | như sáng | bảng nhiệt, cao nhất |
+| `heat-5` | `#075985` | như sáng | bậc 5; từ đây chữ đổi sang `heat-on-dark` |
+| `heat-6` | `#0a3f5e` | như sáng | bảng nhiệt, cao nhất |
 | `heat-on-dark` | `#ffffff` | như sáng | chữ trên hai bậc đậm |
 | `cam-1` | `#172554` | như sáng | Grad-CAM, ít ảnh hưởng nhất |
 | `cam-2` | `#1d4ed8` | như sáng | bậc 2 |
@@ -116,59 +153,93 @@ Mỗi ô đi từ màu 1 tới màu 2. Chữ trên các ô sáng luôn là `ink`
 
 Bốn màu `cam-*` phải giống `COLORS` trong `services/inference/gradcam.py`, vì lớp màu được tô sẵn lên ảnh ở máy chủ. `wave-queued` và `wave-done` đã được kiểm với người mù màu đỏ và xanh lá.
 
+### Tỉ lệ pha của kính
+
+| Tên | Nền sáng | Nền tối | Dùng cho |
+|---|---|---|---|
+| `--glass-hi` | 96% | 96% | góc trên trái của thẻ |
+| `--glass-lo` | 88% | 90% | góc dưới phải của thẻ |
+| `--glass-inset` | 80% | 80% | ô nhỏ trong thẻ |
+| `--glass-edge` | 100% | 45% | viền thẻ |
+
 ### Tương phản đo được
 
-Chữ cần từ 4,5 lần, hình và viền cần từ 3 lần, ở cả hai nền. Số dưới đây làm tròn xuống. Ngoại lệ: phần đầy của cung tròn và thanh tỉ lệ so với rãnh thấp hơn 3 lần ở nền sáng, nên giá trị luôn được ghi bằng chữ ngay cạnh.
+Chữ cần từ **7 lần** (mức AAA của WCAG), hình và viền cần từ 3 lần, ở cả hai nền. Mức tối thiểu 4,5 lần vẫn khó đọc khi chữ nhỏ nằm trên nền có màu. Thẻ phải tách khỏi sân khấu từ 1,35 lần, ô nhỏ tách khỏi thẻ từ 1,1 lần. Chỉ chữ trên nút của khung lúc đang trỏ vào được thấp hơn 7, và không dưới 4,5. Số dưới đây làm tròn xuống. Kính trong suốt nên màu thật của thẻ tùy chỗ nó nằm: với "thẻ kính" và "ô trong thẻ", số ghi là số **thấp nhất** khi pha lên cả năm màu của sân khấu, ở hai đầu của dải pha. Ngoại lệ: phần đầy của cung tròn và thanh tỉ lệ so với rãnh thấp hơn 3 lần ở nền sáng, nên giá trị luôn được ghi bằng chữ ngay cạnh.
 
 | Chữ hoặc hình | Trên nền | Nền sáng | Nền tối |
 |---|---|---|---|
-| `foreground` | `background` | 17,1 | 15,5 |
-| `foreground` | `sidebar` | 15,6 | 16,1 |
-| `muted-foreground` | `background` | 7,2 | 8,7 |
-| `muted-foreground` | `card` | 7,5 | 7,9 |
-| `muted-foreground` | `sidebar` | 6,6 | 9,1 |
-| `muted-foreground` | `sea-1` | 6,2 | 6,3 |
-| `link` | `card` | 7,5 | 9,6 |
-| `link` | `sea-1` | 6,1 | 7,8 |
-| `primary-foreground` | `primary` | 5,9 | 6,4 |
-| `ink` | `cyan-1` | 8,3 | 8,3 |
-| `ink` | `ocean-2` | 7,0 | 7,0 |
-| `ink` | `sky-2` | 10,7 | 10,7 |
-| `ink` | `coral-1` | 6,6 | 6,6 |
-| `wave-foreground` | `wave-2` | 9,4 | 9,4 |
-| `wave-queued` | `wave-2` | 5,6 | 5,6 |
-| `wave-done` | `wave-2` | 6,5 | 6,5 |
-| `success` | `success-soft` | 4,5 | 7,9 |
-| `warning` | `warning-soft` | 6,3 | 9,1 |
-| `error` | `error-soft` | 5,2 | 7,7 |
-| `input` | `background` | 4,5 | 5,4 |
-| `chart-1` | `card` | 4,0 | 7,5 |
-
-Kính trong suốt nên màu nền thật của thẻ nằm giữa `card` và màu nền biển phía sau; cả hai đầu mút đều đã được kiểm. Không đặt thẻ kính lên ảnh hay ô chuyển sắc: khi đó không còn biết chắc tương phản.
+| `shell-foreground` | `side-1` | 8,4 | 8,4 |
+| `shell-foreground` | `nav-1` | 7,1 | 7,1 |
+| `shell-muted` | `side-1` | 7,1 | 7,1 |
+| `shell-muted` | `bar-1` | 7,4 | 7,4 |
+| `foreground` | `stage-1` | 11,4 | 14,4 |
+| `foreground` | `stage-2` | 10,8 | 17,2 |
+| `foreground` | `stage-3` | 10,5 | 15,7 |
+| `foreground` | `stage-4` | 11,0 | 14,6 |
+| `foreground` | `stage-5` | 11,3 | 15,2 |
+| `primary-foreground` | `primary` | 17,7 | 16,0 |
+| `foreground` | `muted` | 15,4 | 14,7 |
+| `muted-foreground` | `muted` | 9,0 | 11,4 |
+| `foreground` | `accent` | 13,8 | 10,0 |
+| `muted-foreground` | `sea-1` | 9,1 | 8,2 |
+| `link` | `sea-1` | 7,9 | 8,1 |
+| `ink` | `cyan-1` | 9,2 | 9,2 |
+| `ink` | `ocean-2` | 7,8 | 7,8 |
+| `ink` | `sky-2` | 11,8 | 11,8 |
+| `ink` | `coral-1` | 7,3 | 7,3 |
+| `wave-foreground` | `wave-2` | 11,1 | 11,1 |
+| `wave-queued` | `wave-2` | 7,1 | 7,1 |
+| `wave-done` | `wave-2` | 7,6 | 7,6 |
+| `success` | `success-soft` | 8,3 | 10,1 |
+| `warning` | `warning-soft` | 9,1 | 10,5 |
+| `error` | `error-soft` | 7,5 | 10,8 |
+| `foreground` | thẻ kính | 17,5 | 10,1 |
+| `foreground` | ô trong thẻ | 15,8 | 14,6 |
+| `muted-foreground` | thẻ kính | 10,2 | 7,8 |
+| `muted-foreground` | ô trong thẻ | 9,2 | 11,4 |
+| `link` | thẻ kính | 8,8 | 7,8 |
+| `link` | ô trong thẻ | 8,0 | 11,3 |
+| `error` | thẻ kính | 9,5 | 7,8 |
+| `error` | ô trong thẻ | 8,6 | 11,3 |
+| `input` | thẻ kính | 7,2 | 5,3 |
+| `input` | ô trong thẻ | 6,5 | 7,7 |
+| `chart-1` | thẻ kính | 6,1 | 5,4 |
+| `chart-1` | ô trong thẻ | 5,5 | 7,8 |
 
 ## 3. Chữ
 
-Font Inter, ba độ đậm 400, 500, 600, đóng gói trong bản build. Không tải font từ máy chủ khác.
+Font Inter, bốn độ đậm 400, 500, 600, 700, đóng gói trong bản build. Không tải font từ máy chủ khác.
 
 | Vai trò | Cỡ | Đậm | Cách viết |
 |---|---|---|---|
-| Tên trang (`h1`) | 1,5rem; từ 640px là 1,75rem | 600 | `PageHead` |
-| Con số chính của trang trực tiếp | 3,75rem | 600 | `text-6xl font-semibold tracking-tight` |
-| Số trong cung tròn, số dư ε | 2,5rem | 500 | `Dial`; trang thống kê chung |
-| Câu trả lời của trang (`h2`) | 1,75rem | 500 | trạng thái drift, lượt khám đang chọn |
-| Số trong ô | 1,75rem; độ trễ 1,5rem vì dài hơn | 500 | `Tile` |
-| Tiêu đề khối lớn (`h2`) | 1,125rem | 600 | `h2` thường |
-| Tiêu đề thẻ nhỏ (`h2`) | 1rem | 600 | `CardTitle` |
-| Tên ô số (`h3`) | 0,875rem | 500 | `Tile` |
-| Chữ thường | 1rem | 400 | mặc định, mỗi dòng tối đa 70 ký tự |
-| Chữ phụ, bảng, nút, thanh bên | 0,875rem | 400 tới 600 | `.note`, `Table`, `Button` |
-| Nhãn kết quả ROP, chữ phụ của bảng nhiệt | 0,8125rem | 400 tới 500 | `RopBadge` |
-| Tên nhóm và đơn vị ở thanh bên, phím tắt | 0,75rem | 400 tới 500 | `SidebarGroup` |
-| Nhãn trong biểu đồ | 12px thật trên màn hình | 400 | `.plot text`, hình vẽ theo `useWidth` |
+| Tên trang (`h1`) | 1,75rem; từ 640px là 2,125rem | 700 | `PageHead` |
+| Con số chính của trang trực tiếp | 3,75rem | 700 | `value text-6xl` |
+| Số dư ε; số trong cung tròn và ở trang chính | 2,75rem; 2,5rem | 700 | `.value` |
+| Câu trả lời của trang (`h2`) | 1,75rem; 1,5rem | 700 | trạng thái drift; lượt khám đang chọn |
+| Số trong ô | 1,75rem; 1,5rem | 700 | `Tile`; `Mini` |
+| Tiêu đề thẻ (`h2`) | 1,125rem | 600 | `h2` thường, `CardTitle` |
+| Tên dòng, mắt xích (`h3`) | 1rem | 600 | `h3` thường |
+| Chữ thường | 1rem | 400; giá trị trong `Fact` là 500 | mặc định, mỗi dòng tối đa 70 ký tự |
+| Tên của một giá trị | 0,9375rem | 500 | `.name` |
+| Ghi chú, bảng, nút, thanh bên | 0,9375rem | 400 tới 600 | `.note`, `text-sm` |
+| Nhãn kết quả ROP, viên trạng thái, tên cột, tên nhóm ở thanh bên | 0,875rem | 500 tới 600 | `text-xs` |
+| Nhãn trong biểu đồ | 13px thật trên màn hình | 400 | `.plot text`, hình vẽ theo `useWidth` |
 
-- Chữ nhỏ nhất là 12px.
+- Chữ nhỏ nhất là 14px, riêng nhãn trong biểu đồ là 13px. `text-xs` và `text-sm` đã đổi thành 14px và 15px, lớn hơn mặc định của Tailwind.
+- Chỉ dùng độ đậm 700 cho tên trang, câu trả lời và con số. Tiêu đề 600, còn lại 400 hoặc 500. Nhờ vậy mỗi thẻ có đúng một thứ nổi nhất.
 - Số trong bảng, trong ô và số có thể thay đổi thêm lớp `.num` để mọi chữ số rộng bằng nhau.
-- Số lớn thu hẹp khoảng cách chữ (`tracking-tight`). Không viết hoa toàn bộ, không dùng độ đậm 700.
+- Chỉ thu khoảng cách chữ 2% ở chữ lớn; thu nhiều hơn thì dấu tiếng Việt chạm nhau. Không viết hoa toàn bộ.
+
+### Thứ tự chữ trong một thẻ
+
+Mọi thẻ đọc từ trên xuống, chữ sát lề trái:
+
+1. Tên của thẻ hoặc của giá trị. Có biểu tượng thì đứng cùng dòng, bên trái tên.
+2. Con số hoặc câu trả lời, to và đậm nhất thẻ.
+3. Đơn vị hoặc giải thích, màu phụ, nằm ở dòng riêng dưới con số.
+4. Trạng thái (`Pill`), rồi tới hình hoặc thanh.
+
+Không đặt tên ở dưới số, không để hai cụm chữ kéo về hai mép thẻ, không lặp một ý bằng cả câu lẫn nhãn. Ngoại lệ: cung tròn đặt số trong lòng và căn giữa; danh sách tỉ lệ đặt phần trăm ở mép phải để so theo cột; thẻ trạng thái drift đặt viên trạng thái ở góc.
 
 ## 4. Khoảng cách, bo góc, bóng
 
@@ -176,29 +247,40 @@ Khoảng cách theo thang 4px của Tailwind.
 
 | Chỗ | Giá trị |
 |---|---|
-| Giữa các khối và các thẻ | 16px; giữa các nhóm ở trang đầu 24px, giữa các ô số 12px |
-| Lề trong thẻ nhỏ | 16px; ô số 14px |
-| Lề trong khối lớn (`flat`) | 16px; từ 1024px là 24px |
-| Lề hai bên nội dung | 16px; từ 1024px là 24px |
-| Dưới tên trang | 16px |
-| Thanh bên | rộng 256px, thu gọn còn 64px (màn hình cảm ứng 76px); thanh đầu trang cao 64px |
+| Giữa các khối và các thẻ | 16px; giữa các ô nhỏ 12px |
+| Lề trong thẻ nhỏ | 16px; từ 1024px là 20px; ô số trực tiếp 16px |
+| Lề trong khối lớn (`flat`) | 16px; từ 1024px là 24px; khối chỉ chứa một bảng 12px |
+| Lề của sân khấu | 16px; từ 640px là 24px, từ 1024px là 32px |
+| Dưới tên trang | 24px |
+| Giữa khung nổi, sân khấu và mép màn hình | 16px; dưới 768px là 12px |
+| Thanh bên | rộng 272px, thu gọn còn 62px (màn hình cảm ứng 70px) |
+| Thanh đầu trang | cao 64px |
 
 | Tên | Giá trị | Dùng cho |
 |---|---|---|
-| `--radius-sm` | `6px` | ô của bảng nhiệt, dòng trong menu |
-| `--radius-md` | `8px` | nút, ô nhập, mục thanh bên, bảng, thông báo, nhãn |
-| `--radius-lg` | `10px` | biểu đồ và ảnh nằm trong thẻ, khung nhóm nút, hộp tìm nhanh |
-| `--radius-xl` | `14px` | mọi thẻ, tấm nội dung, khung chờ |
-| `--shadow-glass` | `0 8px 32px rgba(3, 105, 161, 0.08)` | thẻ kính và ô chuyển sắc |
-| `--shadow-lift` | `0 14px 40px rgba(3, 105, 161, 0.14)` | thẻ nhỏ khi trỏ vào |
+| `--radius-sm` | `6px` | ô của bảng nhiệt |
+| `--radius-md` | `10px` | mục trong menu |
+| `--radius-lg` | `14px` | ô nhỏ trong thẻ, bảng, thông báo, ảnh |
+| `--radius-xl` | `18px` | thẻ, thanh bên, hộp tìm nhanh, vùng thả tệp |
+| `--radius-2xl` | `26px` | sân khấu, khối nền biển ở trang trực tiếp |
+| `--shadow-glass` | `0 8px 32px rgba(3, 105, 161, 0.08)` | thẻ kính và ô chuyển sắc ở trang trực tiếp |
+| `--shadow-lift` | `0 14px 40px rgba(3, 105, 161, 0.14)` | thẻ đó khi trỏ vào |
+| `--shadow-card` | `0 1px 2px rgba(8, 34, 51, 0.16), 0 10px 28px rgba(8, 34, 51, 0.16)` | mọi thẻ, nút chính |
+| `--shadow-float` | `0 18px 50px rgba(3, 14, 24, 0.35)` | thanh bên, thanh đầu trang, menu thả xuống, thẻ khi trỏ vào |
 
-Góc của khối bên trong không lớn hơn góc của khối bọc ngoài.
+Nút, ô nhập, ô chọn, nhãn và khung nhóm nút bo tròn hết cỡ. Góc của khối bên trong không lớn hơn góc của khối bọc ngoài.
 
 ## 5. Chất liệu
 
 | Lớp | Trông thế nào | Dùng khi |
 |---|---|---|
-| `.panel` | nền `card`, viền mảnh, bóng rất nhẹ | mặc định cho thẻ ở mọi trang |
+| `.deep` | biển sâu, đứng yên khi cuộn | sau cùng, và dải bọc thanh đầu trang để nội dung cuộn lên thì khuất sau dải |
+| `.float .float-side`, `.float .float-bar` | kính tối viền sáng, bóng sâu | thanh bên, thanh đầu trang |
+| `.nav-on` | dải lơ, viền sáng, tỏa sáng nhẹ | trang đang mở trong menu |
+| `.stage` | dải xanh nhạt ở nền sáng, gần đen ở nền tối; đứng yên khi cuộn, viền mảnh | tấm chứa mọi nội dung |
+| `.panel` | gần như đặc: trắng ở nền sáng, xanh đậm sáng hơn sân khấu ở nền tối; viền sáng | mặc định cho thẻ ở mọi trang |
+| `.inset` | xanh rất nhạt ở nền sáng, tối hơn thẻ ở nền tối, không viền | ô nhỏ, bảng, khung biểu đồ, dòng việc nằm **trong** thẻ. Không đặt thẳng lên sân khấu |
+| `.chip` | vòng tròn sáng | biểu tượng mở đầu thẻ hoặc dòng |
 | `.sea` | dải xanh biển nhạt từ trên xuống | nền của khối chính ở trang trực tiếp |
 | `.glass` | `card` 65%, làm mờ 20px, bóng mỏng | thẻ nằm trên `.sea` |
 | `.tile .tile-cyan` | dải xanh lơ | số vận hành bình thường |
@@ -209,26 +291,28 @@ Góc của khối bên trong không lớn hơn góc của khối bọc ngoài.
 | `.part-cyan`, `.part-coral`, `.part-ocean` | dải ngang | phần đã đầy của thanh tỉ lệ |
 | `.spend` | sọc chéo đậm | phần ngân sách sắp bị trừ, khi xem trước |
 
-Kính, nền biển và ô chuyển sắc chỉ có ở trang trực tiếp, nơi số cần thấy từ xa. Riêng khối trạng thái của trang drift đổi nền `warning-soft` khi đang có cảnh báo.
+Biển sâu và sân khấu chỉ là dải màu CSS, không dùng ảnh. Cả hai vẽ ở một lớp cố định theo cửa sổ rồi cắt theo khung, nên trang dài không kéo giãn dải màu. Sân khấu đã là dải màu mịn nên `.panel` không cần `backdrop-filter`; nhờ vậy trang nhiều thẻ vẫn cuộn nhẹ. Nền biển và ô chuyển sắc chỉ có ở trang trực tiếp.
 
 ## 6. Bố cục
 
-- Đã đăng nhập: thanh bên trái, tấm nội dung bên phải. Trong tấm, thanh đầu trang dính trên cùng, rồi tên trang, nội dung và dòng cuối. Chưa đăng nhập: không có thanh bên, chỉ có thẻ chọn tài khoản ở giữa.
+- Đã đăng nhập: thanh bên nổi bên trái; bên phải là thanh đầu trang nổi, dính trên cùng, rồi tới sân khấu chứa tên trang, nội dung và dòng cuối. Chưa đăng nhập: không có thanh bên, chỉ có thẻ chọn tài khoản ở giữa sân khấu.
+- Thanh đầu trang, từ trái sang: nút thu gọn thanh bên, ô tìm nhanh, nút đổi nền, tài khoản. Thanh bên: đơn vị ở trên, các trang theo nhóm, dưới cùng là số trang tài khoản được mở.
 - Dòng cuối luôn là "Dữ liệu công khai đã khử định danh, người dùng mô phỏng. Không dùng để chẩn đoán."
-- Nội dung rộng tối đa 1440px.
+- Nội dung rộng tối đa 1536px.
 - Câu trả lời đứng trước, bằng chứng đứng ngay cạnh, cách tính đứng cuối trang.
-- Khối không chia đều: mỗi trang có một khối trội hơn hẳn. Tránh hàng ba thẻ giống nhau.
+- Khối không chia đều: mỗi trang có một khối trội hơn hẳn. Ngoại lệ là trang chính, nơi các trang ngang hàng nhau.
 - Thứ tự trong mã trùng thứ tự nhìn thấy. Ngoại lệ duy nhất là trang trực tiếp khi đủ ba cột: hình con mắt và số chính đứng giữa nhưng đọc trước, vì đó là câu trả lời của trang. Thứ tự phím Tab không bị ảnh hưởng, vì hai cột bên không có nút hay liên kết.
 - Không trang nào cuộn ngang; bảng và biểu đồ rộng thì cuộn trong khung của mình.
 
-Mốc xếp cột đo theo **bề rộng phần nội dung** (`@container/content`), không theo màn hình, vì thanh bên mở hay thu gọn làm phần nội dung đổi gần 190px. Chỉ khung trang và lề dùng mốc theo màn hình.
+Mốc xếp cột đo theo **bề rộng phần nội dung** (`@container/content`), không theo màn hình, vì thanh bên mở hay thu gọn làm phần nội dung đổi gần 210px. Chỉ khung trang và lề dùng mốc theo màn hình.
 
 | Mốc | Bề rộng nội dung | Thay đổi |
 |---|---|---|
 | mặc định | dưới 576px | một cột |
-| `@xl/content` | 576px | ô số thành hàng, trang đầu hai cột |
+| `@xl/content` | 576px | ô số thành hàng, sự thật của ảnh và lượt khám thành hàng |
 | `@2xl/content` | 672px | hai cột cho thẻ nhỏ; trang ảnh chia đôi |
-| `@4xl/content` | 896px | đủ cột ở drift, dòng thời gian, thống kê chung, tải ảnh |
+| `@min-[54rem]/content` | 864px | đủ cột ở drift, thống kê chung, tải ảnh, chi tiết ảnh. Đủ rộng trên màn hình 1280px khi thanh bên đang mở |
+| `@4xl/content` | 896px | dòng thời gian: lượt đang chọn cạnh bảng ảnh. Trang chính tự xếp: mỗi thẻ rộng từ 304px |
 | `@min-[62rem]/content` | 992px | trang trực tiếp đủ ba cột |
 | `md` (màn hình) | 768px | thanh bên hiện cố định; nhỏ hơn thì trượt ra từ trái |
 
@@ -241,13 +325,14 @@ Phần lớn component ở `src/components/ui/` lấy từ shadcn-admin và shad
 | Tên | Dùng cho | Ghi chú |
 |---|---|---|
 | `Shell` | khung của mọi trang | đặt tên cửa sổ và đưa tiêu điểm về nội dung khi chuyển trang |
-| `AppSidebar` | thanh bên | trên cùng là đơn vị; giữa là các trang theo nhóm; dưới cùng là tài khoản và Đăng xuất |
+| `AppSidebar` | thanh bên | trên cùng là đơn vị; giữa là các trang theo nhóm; dưới cùng là số trang được mở trên tổng số |
+| `Account` | tài khoản ở góc phải | hai chữ đại diện lấy từ mã (`initials`); bấm vào để đăng xuất |
 | `QuickSearch` | tìm nhanh, Ctrl+K | mở trang, đổi nền, đăng xuất; chỉ có trang tài khoản được phép xem |
 | `ThemeSwitch` | nền sáng, nền tối, theo máy | nhớ trên máy; `index.html` chọn nền trước khi vẽ để không nháy |
 
-Tên, nhóm, biểu tượng, mô tả và quyền của từng trang khai báo một lần ở `src/lib/pages.ts`. Chỉ hiện trang tài khoản có quyền; API mới là nơi chặn quyền. Trang hiện tại nền `primary` và có `aria-current`. Khi thanh bên thu gọn, trỏ vào biểu tượng thì hiện tên trang.
+Tên, nhóm, biểu tượng, mô tả và quyền của từng trang khai báo một lần ở `src/lib/pages.ts`. Chỉ hiện trang tài khoản có quyền; API mới là nơi chặn quyền. Trang hiện tại có lớp `.nav-on` và `aria-current`. Khi thanh bên thu gọn, trỏ vào biểu tượng thì hiện tên trang.
 
-Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 20px ở trang đầu và chuỗi truy vết. Biểu tượng đứng một mình phải có `aria-label`; đứng cạnh chữ thì `aria-hidden`.
+Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 18px trong `Chip`, 20px ở chuỗi truy vết. Biểu tượng đứng một mình phải có `aria-label`; đứng cạnh chữ thì `aria-hidden`.
 
 ### Thẻ (`src/components/Glass.tsx`)
 
@@ -255,6 +340,8 @@ Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 20px ở tran
 |---|---|---|
 | `Card` | mọi thẻ | `kind`: `panel` (mặc định), `glass` và `tile tile-…` ở trang trực tiếp, hoặc nền màu trạng thái. `turn`: thứ tự hiện ra. `flat`: khối lớn chứa bảng, biểu đồ, biểu mẫu; lề rộng hơn và không nổi lên khi trỏ vào |
 | `CardTitle` | tiêu đề thẻ nhỏ | là `h2` cỡ 1rem |
+| `Chip` | biểu tượng hay hai chữ đại diện trong vòng tròn sáng | chỉ để trang trí, luôn `aria-hidden` |
+| `Mini` | ô nhỏ: tên ở trên, số ở dưới | nằm trong `dl`, xếp ba ô một hàng |
 | `Dial` | một giá trị trên thang có hai đầu rõ ràng | `mark` vẽ vạch ngưỡng. `label` đọc đủ giá trị, thang và ngưỡng. Ở nhịp dự đoán, đầu thang là số tròn trên phút cao nhất nên có thể đổi |
 | `Meter` | một phần của tổng, vẽ thành thanh ngang | cửa sổ đang gom, ngân sách ε. `spend` vẽ sọc phần sắp mất đi |
 | `Num` | số cập nhật liên tục | chạy từ số cũ tới số mới trong 0,6 giây |
@@ -266,10 +353,12 @@ Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 20px ở tran
 |---|---|---|
 | `PageHead` | tên trang | `about`: một đoạn ngắn. `back`: đường về trang trước. `side`: bộ chọn áp dụng cho cả trang |
 | `Notice` | trạng thái của hệ thống | `neutral`, `success`, `warning`, `error`; đặt cạnh phần bị ảnh hưởng. Chỉ `error` được đọc lên ngay |
+| `Pill` | trạng thái viết ngắn | nền màu nhạt, luôn có biểu tượng; `busy` thì xoay. Câu dài hoặc cần làm gì tiếp thì dùng `Notice` |
+| `Segments` | khung của nhóm nút chọn một | chứa các `Button` `segment`; bắt buộc có `aria-label` |
 | `Problem` | lỗi từ API | tự đổi mã lỗi thành câu tiếng Việt; hết phiên thì có đường tới trang đăng nhập |
 | `RopBadge` | nhãn hoặc dự đoán | xem mục 9 |
 | `Origin` | nguồn gốc của con số | "Giả lập", "Chưa hiệu chỉnh", "Chưa xác nhận", "Có nhiễu" |
-| `Fact` | một điều đã biết và tên của nó | nằm trong `dl` |
+| `Fact` | một điều đã biết và tên của nó | ô nhỏ trong thẻ, nằm trong `dl` |
 | `Loading` | đang tải | đặt chiều cao gần với khối đầu tiên sẽ hiện; người dùng trình đọc màn hình nghe "Đang tải…" |
 | `Gate` | bọc mọi trang trừ trang đầu | lo việc chưa đăng nhập, không có quyền và đang kiểm tra phiên |
 
@@ -284,11 +373,12 @@ Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 20px ở tran
 
 | Tên | Dùng cho | Ghi chú |
 |---|---|---|
-| `Button` `default` | việc chính của khối | cao 36px |
-| `Button` `secondary` | việc lặp lại ở nhiều dòng | nền xanh nhạt |
+| `Button` `default` | việc chính của khối | viên đen, cao 40px; ở nền tối là viên trắng |
+| `Button` `secondary` | việc phụ nằm thẳng trên sân khấu | viên sáng |
 | `Button` `outline` | việc phụ, làm lại | viền xám |
-| `Button` `ghost` | nút chỉ có biểu tượng | |
-| `Button` `segment` | chọn một trong vài cách xem | đặt trong khung `rounded-lg bg-muted p-1`, cỡ `segment`; đang chọn thì nền `primary` |
+| `Button` `ghost` | nút chỉ có biểu tượng trong thẻ, và nút tài khoản | |
+| `Button` `shell` | nút trên thanh bên và thanh đầu trang | tối hơn khung một bậc (`ink` 25%), trỏ vào thì sáng lên (trắng 16%) |
+| `Button` `segment` | chọn một trong vài cách xem | đặt trong `Segments`, cỡ `segment`; đang chọn thì nền `primary` |
 | `NativeSelect` | chọn một trong nhiều mục | luôn có nhãn; dùng ô chọn của trình duyệt nên chạy tốt trên điện thoại |
 | `Table` | bảng ngắn, không cần sắp xếp | bắt buộc có `label`; cao tối đa 560px rồi cuộn trong khung, giữ hàng tiêu đề; cột số thêm `num` |
 | `Badge` | nền của `RopBadge` và `Origin` | không dùng trực tiếp |
@@ -321,13 +411,15 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 | Đang ở đâu trên thang? | cung tròn | nhịp dự đoán, điểm có ROP |
 | Đã được bao nhiêu trên tổng? | thanh ngang | cửa sổ đang gom, ngân sách ε |
 | Vượt ngưỡng bao nhiêu lần, khi mỗi thứ có ngưỡng riêng? | thanh ngang chung một vạch ngưỡng | so ba đặc trưng của drift |
-| Thay đổi thế nào theo thời gian? | đường | PSI theo cửa sổ, ảnh theo phút |
+| Thay đổi thế nào theo thời gian? | đường | ảnh theo phút |
+| Mỗi đợt riêng một số, so với một ngưỡng? | cột đứng, ngưỡng là nét đứt nằm trên cột | PSI theo cửa sổ |
 | Hai phân bố khác nhau ra sao? | cột ngang và vạch so sánh | drift |
 | Hai chiều cùng lúc? | bảng nhiệt | thống kê chung |
 | Số đếm có sai số? | cột có râu | bệnh nhân theo tháng |
 | Diễn biến một bệnh nhân? | điểm theo giai đoạn | dòng thời gian |
 
 - Một hình chỉ có một trục đứng. Hai đại lượng khác đơn vị thì vẽ hai hình.
+- Cột đứng và thanh ngang luôn bắt đầu từ 0, bo góc nhẹ. Cột rộng tối đa 30px.
 - Đường dày 2px, lưới mờ, ngưỡng là nét đứt có ghi số. Phút hoặc cửa sổ đang chạy vẽ nét đứt hay nhạt đi vì chưa đủ số.
 - Chữ trong hình dùng màu chữ, không dùng màu của chuỗi, trừ tên và số của hai đường ở biểu đồ theo phút.
 - Có hai chuỗi trở lên thì ghi tên từng chuỗi. Hiện không hình nào quá hai chuỗi; cần thêm màu thì kiểm với người mù màu trước.
@@ -369,17 +461,22 @@ Trong dòng thời gian, hình tròn là nhãn của bộ dữ liệu, hình vu�
 
 | Chuyển động | Thông số |
 |---|---|
-| Thẻ hiện ra | mờ tới rõ, lên 10px, trong 0,4 giây; thẻ sau trễ hơn thẻ trước 0,05 giây |
-| Trỏ vào thẻ nhỏ | lên 2px trong 0,2 giây, bóng đậm hơn |
+| Sang trang khác | nội dung cũ mờ và nhòe đi trong 0,2 giây; khung và sân khấu đứng yên. Trình duyệt chưa có View Transitions thì đổi ngay |
+| Thẻ hiện ra | mờ tới rõ, lên 18px, trong 0,5 giây; thẻ sau trễ hơn thẻ trước 0,065 giây, theo thứ tự đọc |
+| Trỏ vào thẻ nhỏ | lên 4px trong 0,2 giây, bóng sâu hơn, viền sáng hẳn |
+| Nút khi nhấn | thu còn 97% |
+| Cột, thanh, cung tròn khi mở trang | dài ra từ 0 trong 0,7 tới 1 giây, cột sau trễ hơn cột trước (`.grow-x`, `.grow-y`, `.arc-in`) |
 | Số đổi | 0,6 giây, chỉ giữa hai số thật |
-| Cung tròn, thanh tỉ lệ | 0,5 tới 0,7 giây |
-| Đường PSI, đường nối các lượt khám | được vẽ ra một lần khi mở: đường PSI 0,9 giây, mỗi đoạn nối 0,35 giây và lần lượt |
+| Cung tròn, thanh tỉ lệ khi số đổi | 0,5 tới 0,7 giây |
+| Đường nối các lượt khám | được vẽ ra một lần khi mở, mỗi đoạn 0,35 giây và lần lượt |
 | Đổi cửa sổ, đổi lượt khám | vệt chọn trượt sang chỗ mới trong 0,35 giây, thanh phân bố đổi độ dài trong 0,5 giây |
 | Xem trước phần ε bị trừ | sọc hiện trong 0,3 giây khi trỏ hoặc chuyển tiêu điểm vào một bảng |
 | Đổi giữa ảnh và Grad-CAM | ảnh mới hiện dần trong 0,3 giây |
 | Thanh bên thu gọn hay mở, menu, hộp tìm nhanh | 0,2 tới 0,3 giây |
 | Điểm sáng, vệt quét | lặp để trang trí; chỉ ở trang trực tiếp và có nút tạm dừng |
 | Vòng xoay "Đang xử lý", "Đang chạy" | lặp tới khi xong; báo việc đang chạy nên không có nút tạm dừng |
+
+Hình được phép dài ra từ 0, còn chữ số thì không chạy từ 0 lên: giữa chừng nó sẽ hiện những con số không có thật, và ở trang này một con số sai trong nửa giây vẫn là sai.
 
 Vật chuyển động phải là thứ vừa đổi, để người xem thấy thao tác của mình tác động vào đâu.
 
@@ -408,24 +505,25 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 
 | Trang | Bố cục khi đủ rộng |
 |---|---|
-| Trang đầu `/` | các trang xếp thành thẻ theo nhóm, cả thẻ bấm được. Khi chưa đăng nhập là thẻ chọn tài khoản mô phỏng ở giữa |
-| Tải ảnh `/upload/` | hai khối chồng nhau: chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi) và ảnh đã tải |
+| Trang chính `/` | mỗi trang một thẻ: biểu tượng, tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi viên trạng thái; cả thẻ bấm được. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì viên trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. Khi chưa đăng nhập là bảng chọn tài khoản mô phỏng ở giữa |
+| Tải ảnh `/upload/` | hai khối chồng nhau: chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi) và ảnh đã tải, có nhóm nút lọc theo tình trạng kèm số ảnh của từng nhóm |
 | Phát lại trực tiếp `/live/` | khối nền biển có ba cột: nhịp và tỉ lệ; con mắt, số chính và ba ô; vận hành. Bên dưới là biểu đồ theo phút chiếm cả hàng, đổi được sang bảng |
-| Drift `/drift/` | hàng đầu: trạng thái viết to bên trái, PSI so với ngưỡng của mọi đặc trưng bên phải. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |
+| Drift `/drift/` | hàng đầu: trạng thái viết to bên trái; bên phải là PSI so với ngưỡng của mọi đặc trưng. Hàng dưới: cửa sổ đang gom. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |
 | Dòng thời gian `/timeline/` | bộ chọn bệnh nhân ngay dưới tên trang; hình các lượt chiếm cả hàng; dưới: lượt đang chọn bên trái, ảnh của lượt đó bên phải, hai nút để sang lượt trước và lượt sau |
-| Chi tiết ảnh `/image/` | trái: ảnh, đứng yên khi cuộn; phải: dự đoán, thông tin ảnh, chuỗi truy vết với điều còn thiếu nằm đúng ở mắt xích của nó, mã băm thu gọn. Dưới cùng là dải tám ảnh tương tự |
-| Thống kê chung `/shared/` | trái: ngân sách ε; phải: danh sách bảng. Bảng kết quả chiếm cả hàng bên dưới |
+| Chi tiết ảnh `/image/` | trái: ảnh, đứng yên khi cuộn; phải: dự đoán, thông tin ảnh, chuỗi truy vết với điều còn thiếu nằm đúng ở mắt xích của nó, mã băm thu gọn. Dưới cùng là tám ảnh tương tự, bốn ảnh một hàng |
+| Thống kê chung `/shared/` | trái: ngân sách ε; phải: danh sách bảng, mỗi bảng một dòng có nút ghi giá. Bảng kết quả chiếm cả hàng bên dưới |
 
 ## 15. Thêm một trang mới
 
-1. Khai báo trang trong `src/lib/pages.ts`: đường dẫn, nhóm, biểu tượng, tên, mô tả, quyền, dành cho ai. Thanh bên, tìm nhanh, trang đầu và thư mục trong bản build tự có theo.
+1. Khai báo trang trong `src/lib/pages.ts`: đường dẫn, nhóm, biểu tượng, tên, mô tả, quyền, dành cho ai. Thanh bên, tìm nhanh, trang chính và thư mục trong bản build tự có theo.
 2. Tạo `src/features/<tên>/index.tsx` và thêm một dòng `page(…)` trong `src/router.tsx`.
 3. Bọc nội dung bằng `Gate`, mở đầu bằng `PageHead`.
 4. Xếp nội dung bằng `Card`; khối có bảng hay biểu đồ thì thêm `flat`. Xếp cột bằng mốc `@…/content`.
-5. Làm đủ các trạng thái ở mục 10 trước khi chỉnh cho đẹp.
-6. Gắn `Origin` cạnh mọi số không chắc.
-7. Cần màu mới thì thêm cả nền sáng lẫn nền tối vào `src/styles/tokens.css`, vào bảng ở mục 2 và vào danh sách cặp tương phản trong `tests/tokens.test.ts`.
-8. Thêm trang vào `tests/a11y.test.tsx`, rồi xem ở 320, 375, 768, 1024, 1280, 1440 và 1920px, cả hai nền.
+5. Bảng, khung biểu đồ và ô nhỏ (`.inset`) phải nằm trong thẻ. Muốn trang có số ở trang chính thì thêm vào `src/features/home/Glance.tsx`.
+6. Làm đủ các trạng thái ở mục 10 trước khi chỉnh cho đẹp.
+7. Gắn `Origin` cạnh mọi số không chắc.
+8. Cần màu mới thì thêm cả nền sáng lẫn nền tối vào `src/styles/tokens.css`, vào bảng ở mục 2 và vào danh sách cặp tương phản trong `tests/tokens.test.ts`.
+9. Thêm trang vào `tests/a11y.test.tsx`, rồi xem ở 320, 375, 768, 1024, 1280, 1440 và 1920px, cả hai nền.
 
 ## 16. Kiểm tra
 

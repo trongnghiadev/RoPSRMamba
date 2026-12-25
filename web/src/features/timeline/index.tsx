@@ -38,7 +38,7 @@ function Browse({ org, canOpen }: { org: string; canOpen: boolean }) {
       .then((d) => {
         setData(d);
         // người dùng có thể vừa bấm sang trang khác trong lúc chờ; đừng kéo họ quay lại
-        if (router.latestLocation.pathname.startsWith("/timeline")) router.navigate({ to: "/timeline/", search: { case: picked }, replace: true, resetScroll: false });
+        if (router.latestLocation.pathname.startsWith("/timeline")) router.navigate({ to: "/timeline/", search: { case: picked }, replace: true, resetScroll: false, viewTransition: false });
       })
       .catch((e) => { if (!stop.signal.aborted) { setData(null); setError(e); } });
     return () => stop.abort();

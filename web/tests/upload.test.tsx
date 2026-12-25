@@ -309,6 +309,23 @@ test("xin dự đoán bị lỗi thì báo và chờ người dùng bấm", asyn
   expect(calls.filter((c) => c.path === "/uploads/predict")).toHaveLength(2);
 });
 
+test("lọc bảng theo tình trạng: số trên nút khớp số dòng, nhóm trống thì nói rõ", async () => {
+  open({ list: () => [up({ prediction: "running" }), up({ state: "rejected", reason: "damaged", prediction: null }), up({}), up({ prediction: "failed" })].map((u, i) => ({ ...u, upload_id: `up_${i}`, image_id: `i${i}` })) });
+  const table = () => screen.queryByRole("region", { name: "Ảnh đã tải" }), rows = () => table()!.querySelectorAll("tbody tr").length;
+  await screen.findByRole("region", { name: "Ảnh đã tải" });
+  expect(rows()).toBe(4);
+  for (const [name, n] of [["Đang chờ 1", 1], ["Cần xem lại 2", 2], ["Đã xong 1", 1], ["Tất cả 4", 4]] as const) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(rows()).toBe(n);
+  }
+  await clean();
+  cleanup();
+  open({ list: () => [up({})] });
+  fireEvent.click(await screen.findByRole("button", { name: "Cần xem lại 0" }));
+  expect(screen.getByText("Không có ảnh nào trong nhóm này.")).toBeTruthy();
+  expect(table()).toBeNull();
+});
+
 test("mỗi trạng thái nói rõ và không lộ kết quả ROP", async () => {
   const list = [up({ state: "waiting", prediction: null, thumb: null }), up({ state: "lost", prediction: null }), up({ state: "rejected", reason: "damaged", prediction: null }),
     up({ state: "excluded", prediction: null }), up({ state: "not_added", prediction: null }), up({ existed: true, prediction: "failed" }), up({ prediction: "unavailable" })].map((u, i) => ({ ...u, upload_id: `up_${i}` }));

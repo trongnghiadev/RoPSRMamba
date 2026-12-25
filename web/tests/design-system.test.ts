@@ -28,6 +28,20 @@ test("tỉ lệ tương phản ghi trong tài liệu là số tính được", (
   }
 });
 
+test("tương phản trên kính ghi trong tài liệu là số thấp nhất tính được trên cả năm màu của sân khấu", () => {
+  const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const light = (c: number[]) => [0.2126, 0.7152, 0.0722].reduce((s, w, i) => s + w * linear(c[i] / 255), 0);
+  const rows = [...doc.matchAll(/^\| `([\w-]+)` \| (thẻ kính|ô trong thẻ) \| (\d+,\d) \| (\d+,\d) \|$/gm)];
+  expect(rows.length).toBe(12);
+  for (const [, name, where, ...both] of rows) for (const [i, said] of both.entries()) {
+    const of = i ? { ...day, ...night } : day, part = css.split(".dark {")[i], a = (k: string) => Number(part.match(new RegExp(`--glass-${k}: (\\d+)%`))![1]) / 100;
+    const mix = (top: number[], under: number[], k: number) => top.map((v, n) => Math.round(v * k + under[n] * (1 - k)));
+    const cards = [1, 2, 3, 4, 5].flatMap((n) => ["hi", "lo"].map((k) => mix(rgb(of.card), rgb(of[`stage-${n}`]), a(k)))), under = where === "thẻ kính" ? cards : cards.map((c) => mix(rgb(of.inset), c, a("inset")));
+    const least = Math.min(...under.map((c) => { const [x, y] = [light(rgb(of[name])), light(c)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }));
+    expect(`${name} ${where} ${(Math.floor(least * 10) / 10).toFixed(1).replace(".", ",")}`).toBe(`${name} ${where} ${said}`);
+  }
+});
+
 test("mục Component kể đủ mọi component dùng chung và không kể tên không có thật", () => {
   const part = doc.slice(doc.indexOf("## 7. Component"), doc.indexOf("## 8. "));
   const named = new Set([...part.matchAll(/^\| `([A-Z]\w+)`/gm)].map((m) => m[1]));

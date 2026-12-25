@@ -112,6 +112,38 @@ test("thống kê chung: ô ẩn ghi ẩn, bảng có nhãn nhiễu", async () =
   await clean();
 });
 
+test("trang chính: mỗi thẻ có số thật của trang đó; đọc lỗi thì nói lỗi, không hiện 0; không đọc danh sách bệnh nhân", async () => {
+  const asked: string[] = [];
+  open("/", { answer: (p) => { asked.push(p); return p.startsWith("/uploads") ? reply([]) : p.startsWith("/stats/shared") ? reply({}, 500) : undefined; } });
+  const card = async (name: string) => (await screen.findByRole("heading", { level: 2, name })).closest("section")!;
+  await waitFor(async () => expect((await card("Phát lại trực tiếp")).textContent).toMatch(/^Phát lại trực tiếp4ảnh có dự đoán trong 15 phút(1 ảnh lỗi)?$/));
+  await waitFor(async () => expect((await card("Drift ảnh đầu vào")).textContent).toMatch(/1trên 2 đặc trưng đang báoSố cũ: [\d.]+ ngày chưa so ảnh mới/));
+  await waitFor(async () => expect((await card("Tải ảnh")).textContent).toMatch(/chưa tải ảnh nào/));
+  await waitFor(async () => expect((await card("Thống kê chung")).textContent).toMatch(/Chưa đọc được số/));
+  expect((await card("Dòng thời gian bệnh nhân")).textContent).not.toMatch(/\d/);
+  expect(asked.some((p) => p.includes("/patients"))).toBe(false);
+  await clean();
+  cleanup();
+  const calls: string[] = [];
+  open("/", { permissions: ["ORG_STATS_VIEW"], answer: (p) => { calls.push(p); return undefined; } });
+  await card("Drift ảnh đầu vào");
+  await waitFor(() => expect(calls.length).toBe(2));
+  expect(calls.every((p) => p.startsWith("/orgs/o/"))).toBe(true);          // không gọi API của trang không có quyền
+});
+
+test("trang chính: chưa so được cửa sổ nào thì không hiện số 0; ảnh chưa có mô hình là đang chờ, không phải cần xem lại", async () => {
+  const drift = { ...(API["/orgs/o/drift"] as object), last: Date.now() / 1000 };
+  const up = (state: string, prediction: string | null) => ({ upload_id: `${state}${prediction}`, state, prediction, reason: null, at: 1.7e9, thumb: null, image_id: "i1", eye: null, case_code: null, existed: false });
+  const show = (d: object) => open("/", { answer: (p) => (p === "/orgs/o/drift" ? reply(d) : p.startsWith("/uploads") ? reply([up("ready", "unavailable"), up("ready", "none"), up("rejected", null), up("ready", "done")]) : undefined) });
+  const card = async (name: string) => (await screen.findByRole("heading", { level: 2, name })).closest("section")!;
+  show({ ...drift, windows: [], alert: [], closed: 0 });
+  await waitFor(async () => expect((await card("Drift ảnh đầu vào")).textContent).toBe("Drift ảnh đầu vàoChưa đủ ảnh để so: mới có 3 trên 100 ảnh của cửa sổ đầu tiên."));
+  await waitFor(async () => expect((await card("Tải ảnh")).textContent).toBe("Tải ảnh2ảnh đang chờ1 ảnh cần xem lại"));
+  cleanup();
+  show(drift);
+  await waitFor(async () => expect((await card("Drift ảnh đầu vào")).textContent).toBe("Drift ảnh đầu vào1trên 2 đặc trưng đang báoĐang báo"));
+});
+
 const EACH = [["trực tiếp", "/live/"], ["dòng thời gian", "/timeline/"], ["thống kê", "/shared/"], ["ảnh", "/image/"], ["tải ảnh", "/upload/"]];
 
 test.each(EACH)("%s: có trạng thái đang tải, lỗi và không có quyền", async (_, path) => {
