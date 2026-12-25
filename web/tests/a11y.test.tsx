@@ -95,7 +95,7 @@ test("drift: đang báo, thiếu số đo ở một cửa sổ", async () => {
 test("dòng thời gian: giả lập có nhãn, chưa rõ không thành không ROP, điểm là điểm có ROP", async () => {
   open("/timeline/");
   await screen.findByRole("heading", { name: /Lượt 1/ });
-  expect(screen.getByText("Giả lập")).toBeTruthy();
+  expect(screen.getAllByText("Giả lập")).toHaveLength(2);          // ở thẻ số và ở lượt đang chọn
   expect(screen.getByRole("cell", { name: "10%" })).toBeTruthy();
   await clean();
   fireEvent.click(screen.getByRole("button", { name: /^Lượt 2/ }));

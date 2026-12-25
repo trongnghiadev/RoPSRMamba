@@ -1,4 +1,4 @@
-import { Circle, CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Circle, CircleCheck, CircleX, Hourglass, Info, LoaderCircle, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { Alert } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,14 +25,14 @@ export function Notice({ kind = "neutral", className, children }: { kind?: keyof
   return <Alert variant={kind} className={className}><Icon aria-hidden="true" /><div className="min-w-0">{children}</div></Alert>;
 }
 
-const SIGNS = { neutral: [Circle, "text-muted-foreground"], success: [CircleCheck, "text-success"], warning: [TriangleAlert, "text-warning"], error: [CircleX, "text-error"] } as const;
+const SIGNS = { neutral: [Circle, "text-muted-foreground"], waiting: [Hourglass, "text-waiting"], success: [CircleCheck, "text-success"], warning: [TriangleAlert, "text-warning"], error: [CircleX, "text-error"] } as const;
 
 /** Trạng thái viết ngắn: biểu tượng rồi tới chữ, không khung không nền. `busy`: việc đang chạy. */
-export function Status({ kind = "neutral", busy = false, children }: { kind?: keyof typeof ICONS; busy?: boolean; children: React.ReactNode }) {
+export function Status({ kind = "neutral", busy = false, children }: { kind?: keyof typeof SIGNS; busy?: boolean; children: React.ReactNode }) {
   const [Sign, tone] = SIGNS[kind], Icon = busy ? LoaderCircle : Sign;
   return (
     <span data-slot="status" className="inline-flex max-w-full items-start gap-2 text-left align-top text-sm">
-      <span className="flex h-[1.5em] shrink-0 items-center"><Icon aria-hidden="true" className={cn("size-4", busy ? "animate-spin text-muted-foreground" : tone)} /></span>
+      <span className="flex h-[1.5em] shrink-0 items-center"><Icon aria-hidden="true" className={cn("size-4", busy && "animate-spin", tone)} /></span>
       <span className="min-w-0">{children}</span>
     </span>
   );

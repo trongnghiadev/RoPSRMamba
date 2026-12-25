@@ -18,14 +18,14 @@ const TEXT = [
   ...["primary", "primary-hover", "primary-active"].map((b) => ["primary-foreground", b]),
   ...["card", "popover", "accent"].map((n) => [`${n}-foreground`, n]),
   ...["error-soft", "card", "background"].map((b) => ["error", b]),
-  ...["cyan", "ocean", "sand", "kelp", "coral"].flatMap((n) => [["ink", `${n}-1`], ["ink", `${n}-2`]]),
-  ...["foreground", "queued", "done"].flatMap((n) => [[`wave-${n}`, "wave-1"], [`wave-${n}`, "wave-2"]]),
+  ...["ocean", "sand", "kelp", "coral"].flatMap((n) => [["ink", `${n}-1`], ["ink", `${n}-2`]]),
+  ["wave-foreground", "wave-1"], ["wave-foreground", "wave-2"],
   ["photo-foreground", "photo"],
   ...[1, 2, 3, 4].map((i) => ["ink", `heat-${i}`]), ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],
 ];
 const SHAPE = [
   ...["card", "background", "muted", "sea-1"].map((b) => ["input", b]), ...["card", "popover", "background", "sidebar", "muted", "accent", "sea-1"].map((b) => ["ring", b]),
-  ...["success", "warning"].flatMap((n) => [`${n}-soft`, "card", "background", "sea-1"].map((b) => [n, b])), ["primary", "accent"],
+  ...["success", "warning"].flatMap((n) => [`${n}-soft`, "card", "background", "sea-1"].map((b) => [n, b])), ...["card", "background", "accent"].map((b) => ["waiting", b]), ...["sand-1", "ocean-1"].flatMap((n) => [[n, "wave-1"], [n, "wave-2"]]), ["primary", "accent"],
   ["rop", "card"], ["rop", "background"], ["chart-1", "card"], ["chart-1", "muted"],
 ];
 
@@ -68,14 +68,22 @@ function apart(a: string, b: string, kind: keyof typeof SEEN) {
 }
 
 test("hai đường của biểu đồ theo phút phân biệt được, kể cả khi mù màu đỏ hoặc xanh lá", () => {
-  for (const kind of ["protan", "deutan"] as const) expect(apart("wave-queued", "wave-done", kind)).toBeGreaterThanOrEqual(8);
-  expect(apart("wave-queued", "wave-done", "normal")).toBeGreaterThanOrEqual(15);
+  for (const kind of ["protan", "deutan"] as const) expect(apart("sand-1", "ocean-1", kind)).toBeGreaterThanOrEqual(8);
+  expect(apart("sand-1", "ocean-1", "normal")).toBeGreaterThanOrEqual(15);
 });
 
 test("năm màu thẻ phân biệt được từng đôi, kể cả khi mù màu đỏ hoặc xanh lá", () => {
   const tones = ["ocean", "sand", "kelp", "coral", "pearl"], close: string[] = [];
   for (const kind of ["normal", "protan", "deutan"] as const) for (const [i, a] of tones.entries()) for (const b of tones.slice(i + 1)) if (apart(`${a}-2`, `${b}-2`, kind) < 8) close.push(`${a}/${b} ${kind}`);
   expect(close).toEqual([]);
+});
+
+test("biểu tượng, thanh và cột cùng họ màu với thẻ số", () => {
+  const hue = (n: string, of: Record<string, string>) => { const [, a, b] = oklab(linear(color(n, of))); return (Math.atan2(b, a) * 180) / Math.PI; };
+  for (const [mode, of] of MODES) for (const [deep, family] of [["chart-1", "ocean-2"], ["primary", "ocean-2"], ["link", "ocean-2"], ["heat-4", "ocean-2"], ["waiting", "sand-2"], ["success", "kelp-2"], ["warning", "coral-2"], ["error", "coral-1"]]) {
+    const far = Math.abs(hue(deep, of) - hue(family, of));
+    expect(Math.min(far, 360 - far), `${deep}/${family}, nền ${mode}`).toBeLessThan(16);
+  }
 });
 
 test("thang màu Grad-CAM trên trang giống thang tô lên ảnh, và sáng dần", () => {

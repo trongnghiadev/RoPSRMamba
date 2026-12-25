@@ -6,12 +6,13 @@ Mục lục: [1. Nguyên tắc](#1-nguyên-tắc) · [2. Màu](#2-màu) · [3. C
 
 ## 1. Nguyên tắc
 
-Phong cách là **trang quản trị sáng, phẳng, ít khung**, theo hệ thiết kế của [shadcn-admin](https://github.com/satnaing/shadcn-admin): nền trắng, thang xám trung tính, thẻ viền mảnh bóng nhẹ, biểu tượng Lucide nét mảnh. Xanh nước biển dành cho nút chính, liên kết và biểu đồ. Màu mạnh chỉ có ở thẻ một con số, và mỗi màu nói con số thuộc chủ đề nào.
+Phong cách là **trang quản trị sáng, phẳng, ít khung**, theo hệ thiết kế của [shadcn-admin](https://github.com/satnaing/shadcn-admin): nền trắng, thang xám trung tính, thẻ viền mảnh bóng nhẹ, biểu tượng Lucide nét mảnh. Xanh nước biển dành cho nút chính, liên kết và biểu đồ. Cả hệ thống chỉ có năm họ màu lấy từ biển, mỗi họ một nghĩa ở mọi trang và mọi thứ có màu.
 
 1. **Không lồng khung trong khung.** Trong thẻ, các phần tách nhau bằng khoảng trống và đường kẻ mảnh.
 2. **Mỗi thẻ có một thứ nổi nhất**: con số hoặc câu trả lời, đậm 700. Những thứ khác lùi lại.
 3. **Các thẻ cùng một hàng rộng bằng nhau.**
-4. **Màu có nghĩa.** Năm màu thẻ, lấy từ biển, có nghĩa cố định trên mọi trang (mục 2, "Màu của thẻ"). Con số không thuộc chủ đề nào thì thẻ trắng, biểu tượng xám. Xanh lá, cam, đỏ chỉ có ở biểu tượng trạng thái.
+4. **Một màu, một nghĩa.** Thẻ số, biểu tượng trạng thái, thông báo, thanh và biểu đồ dùng chung năm họ màu ở mục 2. Không trang nào có màu riêng.
+5. **Trang nào có số tổng thì mở đầu bằng cùng một hàng thẻ số** (`Grid` và `Stat`), mỗi thẻ có đúng một trong năm màu. Riêng trang tải ảnh để việc chính, là ô chọn ảnh, đứng trước; trang drift để câu trả lời đứng trước.
 
 Trang trực tiếp là trang trình diễn nên giữ phong cách riêng ở phần nội dung: nền biển sáng, hình con mắt và biểu đồ sóng; khung bên ngoài giống mọi trang.
 
@@ -21,12 +22,33 @@ Khi vẻ đẹp và độ đúng mâu thuẫn, độ đúng thắng:
 2. **Số không chắc phải nói là không chắc**, ngay cạnh con số: giả lập, chưa hiệu chỉnh, chưa xác nhận, có nhiễu.
 3. **Chưa rõ không phải là không.** Nhãn thiếu, ô bị ẩn và số không đo được có cách hiện riêng, không thành "Không ROP" hay 0.
 4. **Không chỉ dùng màu để phân biệt.** Luôn kèm hình, biểu tượng hoặc chữ.
-5. **Màu trạng thái nói về hệ thống, không nói về bệnh.** Đỏ, vàng, xanh lá và san hô không dùng cho kết quả ROP.
+5. **Màu trạng thái nói về hệ thống, không nói về bệnh.** Không họ màu nào nói về kết quả ROP; kết quả ROP là hình màu `rop`.
 6. **Ảnh đáy mắt là chính.** Ảnh nằm trên nền đen, không bị cắt, không có gì đè lên, trừ bản đồ nhiệt khi người dùng bật.
 
 ## 2. Màu
 
-Mã màu chỉ viết trong `src/styles/tokens.css`. Bảng màu sẵn có của Tailwind đã tắt, nên `text-slate-500` không có tác dụng. Trong mã dùng tên: `bg-card`, `text-muted-foreground`, `var(--color-cyan-1)`. Nền tối là lớp `.dark` ở thẻ `html`, chỉ ghi lại những tên có giá trị khác.
+Mã màu chỉ viết trong `src/styles/tokens.css`. Bảng màu sẵn có của Tailwind đã tắt, nên `text-slate-500` không có tác dụng. Trong mã dùng tên: `bg-card`, `text-muted-foreground`, `var(--color-ocean-1)`. Nền tối là lớp `.dark` ở thẻ `html`, chỉ ghi lại những tên có giá trị khác.
+
+### Năm họ màu
+
+| `tone` | Họ màu | Nghĩa, ở mọi trang | Lớp của thẻ | Bậc đậm, cho hình và biểu tượng | Ví dụ |
+|---|---|---|---|---|---|
+| `model` | xanh biển, mặt nước | khối lượng việc và mô hình | `.tile-ocean` | `chart-1`; nút và liên kết cũng thuộc họ này | tổng số job, ảnh có dự đoán, mô hình đang dùng, mọi cột và đường của biểu đồ |
+| `flow` | vàng cát, như đồng hồ cát | đang chờ, đang chạy, đang gom | `.tile-sand` | `waiting` | hàng đợi, mô hình chờ kích hoạt, ảnh của cửa sổ đang gom |
+| `resource` | xanh ngọc, rong biển | tài nguyên và mức dùng; ở trạng thái là đã xong, đang chạy tốt | `.tile-kelp` | `success` | thời gian một job, độ trễ, chi phí, MongoDB, số ảnh, ngân sách ε |
+| `alert` | san hô | lỗi hoặc cảnh báo thật | `.tile-coral` | `error` cho lỗi, `warning` cho cảnh báo | job lỗi, drift đang báo, điều nên xem |
+| `people` | trắng ngọc trai | con người, quyền, đơn vị, nhật ký; cũng là chỗ không có gì phải lo | `.pearl` | không có, dùng `muted-foreground` | tài khoản đang dùng, 0 job lỗi |
+
+- **Mọi thẻ một con số có đúng một màu.** `Stat` bắt buộc có `tone`. Màu đi theo chủ đề của số nên không đổi khi số về 0: thẻ "Đang chờ" luôn vàng cát.
+- **San hô là ngoại lệ duy nhất đổi theo số.** Thẻ đếm lỗi hoặc cảnh báo là san hô khi lớn hơn 0, bằng 0 thì về trắng ngọc (`alarm`). Màu san hô luôn đáng để nhìn.
+- Thẻ chứa bảng, biểu đồ hay biểu mẫu thì trắng (`Card` không có `kind`), ở trang trực tiếp là `.glass`. Hai ngoại lệ là thẻ trả lời câu hỏi chính của trang: kết luận ở trang drift và ngân sách ε.
+- Thẻ ở trang chính mang màu của trang nó dẫn tới (`THEMES` trong `Glance.tsx`), kể cả khi chưa đọc được số.
+- Chi tiết ảnh không có thẻ màu: trang đó nói về kết quả ROP.
+- Vàng cát là chờ, không phải cảnh báo. Khóa một tài khoản hay đơn vị là việc cố ý, không phải lỗi, nên trạng thái màu xám.
+- Màu luôn đi cùng tên thẻ, biểu tượng và chữ, không thay cho chúng. "Dự đoán có ROP" ở trang trực tiếp là số việc của mô hình nên mang màu `model`.
+- Trong `.tile`, chữ, biểu tượng, đường kẻ và thanh đều đổi sang `ink`, nên component đặt trong thẻ màu không cần sửa gì. Viền bàn phím của thẻ bấm được cũng là `ink`, nên vẽ vào phía trong thẻ: vẽ ra ngoài thì chìm vào nền tối. `.pearl` giữ viền và màu chữ thường, đổi theo nền sáng hay tối.
+- Màu duy nhất nằm ngoài năm họ là thang Grad-CAM, vì nó được tô sẵn lên ảnh ở máy chủ.
+- `tests/tokens.test.ts` tính lại khi đổi màu: năm màu thẻ phân biệt được từng đôi cả với người mù màu đỏ hoặc xanh lá, và bậc đậm phải cùng sắc với màu thẻ.
 
 ### Nền, chữ và viền
 
@@ -43,43 +65,20 @@ Mã màu chỉ viết trong `src/styles/tokens.css`. Bảng màu sẵn có của
 | `muted` | `#f1f5f9` | `#1d293d` | ô biểu tượng, khung nhóm nút, rãnh của thanh, khung chờ, dòng đang trỏ trong bảng |
 | `border` | `#e2e8f0` | `#1e293c` | đường kẻ và viền của thẻ, bảng; chỉ để chia chỗ nên không cần đủ tương phản |
 | `input` | `#75849d` | `#6d7d96` | viền ô nhập và ô chọn, viền thẻ bấm được khi trỏ vào, thanh cuộn |
-| `ring` | `#0284c7` | `#38bdf8` | viền khi chọn bằng bàn phím |
+| `ring` | `#1577c9` | `#4ba3f2` | viền khi chọn bằng bàn phím |
 | `overlay` | `#020618` | `#000000` | lớp phủ sau hộp thoại và menu trên màn hình nhỏ, 50% |
 
 ### Hành động
 
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `primary` | `#005b96` | `#7dd3fc` | nút chính, ô biểu tượng của hệ thống, trang đang xem ở chân bảng |
-| `primary-hover` | `#004d7f` | `#a5e1fd` | nút chính khi trỏ vào |
-| `primary-active` | `#00406b` | `#c3ebfe` | nút chính khi nhấn |
+| `primary` | `#005b96` | `#86c8fc` | nút chính, ô biểu tượng của hệ thống, trang đang xem ở chân bảng |
+| `primary-hover` | `#004d7f` | `#a3d5fc` | nút chính khi trỏ vào |
+| `primary-active` | `#00406b` | `#c2e3fd` | nút chính khi nhấn |
 | `primary-foreground` | `#ffffff` | `#07202f` | chữ trên nền `primary` |
-| `link` | `#004d7f` | `#7dd3fc` | liên kết, luôn có gạch chân |
+| `link` | `#004d7f` | `#86c8fc` | liên kết, luôn có gạch chân |
 | `accent` | `#f1f5f9` | `#1d293d` | trang đang mở trong menu, nút phụ và dòng menu khi trỏ vào |
 | `accent-foreground` | `#0f172b` | `#f8fafc` | chữ trên `accent` |
-
-### Màu của thẻ
-
-Thẻ một con số được tô theo **chủ đề của con số đó**, qua `tone` của `Stat` hoặc `TONES`:
-
-| `tone` | Màu | Nghĩa | Ví dụ |
-|---|---|---|---|
-| `model` | xanh biển, mặt nước | khối lượng việc và mô hình | tổng số job, ảnh có dự đoán, mô hình đang dùng |
-| `flow` | vàng cát, như đồng hồ cát | việc đang chờ, đang chạy, đang gom | job đang chờ, hàng đợi, ảnh của cửa sổ đang gom |
-| `resource` | xanh ngọc, rong biển | tài nguyên nuôi hệ thống và mức dùng | thời gian một job, chi phí, dung lượng, MongoDB, ngân sách ε |
-| `alert` | san hô | đang có lỗi hoặc cảnh báo thật | job lỗi, drift đang báo, phần hạ tầng bị hỏng |
-| `people` | trắng ngọc trai | con người và thứ phải giữ gìn: tài khoản, quyền, đơn vị, bảo mật, nhật ký | tài khoản đang dùng |
-| bỏ trống | trắng trơn | số không thuộc chủ đề nào, hoặc bằng 0 | lần so cuối |
-
-- `alert` thắng chủ đề, và chỉ dùng khi số lớn hơn 0. Không có lỗi thì thẻ lỗi màu trắng: màu san hô luôn đáng để nhìn.
-- Số bằng 0 của `flow`, thẻ chưa đọc được số và thẻ chỉ có mô tả cũng để trắng. Ở trang Hạ tầng, phần chưa bật và hàng đợi trống để trắng.
-- Màu luôn đi cùng tên thẻ, biểu tượng và chữ trạng thái, không thay cho chúng.
-- Không tô thẻ chứa bảng, biểu đồ hay biểu mẫu. Ngoại lệ: thẻ kết luận ở trang drift chuyển san hô khi đang báo.
-- Năm màu phân biệt được từng đôi cả với người mù màu đỏ hoặc xanh lá; `tests/tokens.test.ts` tính lại khi đổi màu.
-- Vàng cát là chờ, không phải cảnh báo. Cảnh báo có tam giác, chữ và, nếu là con số chính của thẻ, màu san hô.
-- Không màu nào nói về bệnh. "Dự đoán có ROP" ở trang trực tiếp là số việc của mô hình nên mang màu `model`.
-- `people` dùng lớp `.pearl`: giữ viền và màu chữ thường, đổi theo nền sáng hay tối.
-- Lớp `.tile` đổi chữ, biểu tượng, đường kẻ và thanh bên trong sang `ink`, nên component đặt trong thẻ màu không cần sửa gì.
 
 ### Thẻ màu và trang trực tiếp
 
@@ -90,11 +89,9 @@ Mỗi ô chuyển sắc đi từ màu 1 tới màu 2. Chữ trên các ô sáng 
 | `sea-1` | `#d9eefa` | `#12344c` | nền biển của trang trực tiếp, trên cùng |
 | `sea-2` | `#f4fafe` | `#0c1f30` | nền biển, dưới cùng |
 | `ink` | `#030a16` | như sáng | chữ trên mọi ô chuyển sắc và bốn bậc nhạt của bảng nhiệt, ở cả hai nền |
-| `cyan-1` | `#38bdf8` | như sáng | cung tròn và thanh ngang ở trang trực tiếp |
-| `cyan-2` | `#22d3ee` | như sáng | cuối dải |
-| `ocean-1` | `#7dc4fb` | như sáng | thẻ `model` |
+| `ocean-1` | `#7dc4fb` | như sáng | thẻ `model`, đường "Có dự đoán" ở biểu đồ theo phút |
 | `ocean-2` | `#4ba3f2` | như sáng | cuối dải |
-| `sand-1` | `#fde68a` | như sáng | thẻ `flow` |
+| `sand-1` | `#fde68a` | như sáng | thẻ `flow`, đường "Gửi vào" ở biểu đồ theo phút |
 | `sand-2` | `#fbbf24` | như sáng | cuối dải |
 | `kelp-1` | `#99f6e4` | như sáng | thẻ `resource` |
 | `kelp-2` | `#2dd4bf` | như sáng | cuối dải |
@@ -105,19 +102,20 @@ Mỗi ô chuyển sắc đi từ màu 1 tới màu 2. Chữ trên các ô sáng 
 | `wave-1` | `#072a42` | như sáng | biểu đồ theo phút, góc đậm |
 | `wave-2` | `#0a3f5f` | như sáng | biểu đồ theo phút, góc nhạt |
 | `wave-foreground` | `#ffffff` | như sáng | chữ trên biểu đồ theo phút |
-| `wave-queued` | `#fdc48e` | như sáng | đường "Gửi vào" |
-| `wave-done` | `#67e8f9` | như sáng | đường "Có dự đoán" |
 
 ### Trạng thái của hệ thống
 
+Là bậc đậm của các họ màu ở trên.
+
 | Tên | Nền sáng | Nền tối | Dùng cho |
 |---|---|---|---|
-| `success` | `#15803d` | `#4ade80` | biểu tượng xong; không tô chữ |
-| `success-soft` | `#f0fbf4` | `#0e2a22` | nền thông báo xong |
-| `warning` | `#b45309` | `#fbbf24` | biểu tượng cảnh báo; không tô chữ |
-| `warning-soft` | `#fffaeb` | `#2b2513` | nền cảnh báo |
-| `error` | `#991b1b` | `#fecaca` | biểu tượng lỗi, sọc của phần lỗi trong biểu đồ |
-| `error-soft` | `#fef3f3` | `#3a1a22` | nền báo lỗi |
+| `waiting` | `#8c6500` | `#fbbf24` | biểu tượng đang chờ, vòng xoay khi đang chạy; không tô chữ |
+| `success` | `#0f766e` | `#2dd4bf` | biểu tượng xong; không tô chữ |
+| `success-soft` | `#effcf9` | `#0b2a2b` | nền thông báo xong |
+| `warning` | `#c2410c` | `#fb923c` | biểu tượng cảnh báo; không tô chữ |
+| `warning-soft` | `#fff7ed` | `#2e1c12` | nền cảnh báo |
+| `error` | `#9f1239` | `#fecdd3` | biểu tượng lỗi, sọc của phần lỗi trong biểu đồ |
+| `error-soft` | `#fff1f2` | `#3a1a22` | nền báo lỗi |
 
 ### Dữ liệu
 
@@ -126,24 +124,24 @@ Mỗi ô chuyển sắc đi từ màu 1 tới màu 2. Chữ trên các ô sáng 
 | `rop` | `#0f172b` | `#f1f5f9` | hình "Có ROP", viền hình "Không ROP" và "Chưa rõ" |
 | `photo` | `#000000` | như sáng | nền sau ảnh đáy mắt |
 | `photo-foreground` | `#ffffff` | như sáng | chữ trên nền ảnh khi chưa có ảnh |
-| `chart-1` | `#0284c7` | `#38bdf8` | cột và đường của biểu đồ một chuỗi |
-| `heat-1` | `#e0f2fe` | như sáng | bảng nhiệt, thấp nhất |
-| `heat-2` | `#bae6fd` | như sáng | bậc 2 |
-| `heat-3` | `#7dd3fc` | như sáng | bậc 3 |
-| `heat-4` | `#38bdf8` | như sáng | bậc 4 |
-| `heat-5` | `#075985` | như sáng | bậc 5; từ đây chữ đổi sang `heat-on-dark` |
-| `heat-6` | `#0a3f5e` | như sáng | bảng nhiệt, cao nhất |
+| `chart-1` | `#1577c9` | `#4ba3f2` | cột và đường của biểu đồ một chuỗi |
+| `heat-1` | `#e3f1fe` | như sáng | bảng nhiệt, thấp nhất |
+| `heat-2` | `#bcdffd` | như sáng | bậc 2 |
+| `heat-3` | `#7dc4fb` | như sáng | bậc 3 |
+| `heat-4` | `#4ba3f2` | như sáng | bậc 4 |
+| `heat-5` | `#005b96` | như sáng | bậc 5; từ đây chữ đổi sang `heat-on-dark` |
+| `heat-6` | `#003d66` | như sáng | bảng nhiệt, cao nhất |
 | `heat-on-dark` | `#ffffff` | như sáng | chữ trên hai bậc đậm |
 | `cam-1` | `#172554` | như sáng | Grad-CAM, ít ảnh hưởng nhất |
 | `cam-2` | `#1d4ed8` | như sáng | bậc 2 |
 | `cam-3` | `#0ea5e9` | như sáng | bậc 3 |
 | `cam-4` | `#67e8f9` | như sáng | Grad-CAM, nhiều ảnh hưởng nhất |
 
-Bốn màu `cam-*` phải giống `COLORS` trong `services/inference/gradcam.py`, vì lớp màu được tô sẵn lên ảnh ở máy chủ. `wave-queued` và `wave-done` đã được kiểm với người mù màu đỏ và xanh lá.
+Bốn màu `cam-*` phải giống `COLORS` trong `services/inference/gradcam.py`, vì lớp màu được tô sẵn lên ảnh ở máy chủ. Hai đường `sand-1` và `ocean-1` của biểu đồ theo phút đã được kiểm với người mù màu đỏ và xanh lá.
 
 ### Tương phản đo được
 
-Chữ cần từ **7 lần** (mức AAA của WCAG), hình, biểu tượng và viền của ô nhập cần từ 3 lần, ở cả hai nền. Số dưới đây làm tròn xuống. `success` và `warning` không đủ 7 lần nên chỉ tô biểu tượng, chữ bên cạnh dùng `foreground`. Phần đầy của cung tròn và thanh tỉ lệ ở trang trực tiếp so với rãnh thấp hơn 3 lần ở nền sáng, nên giá trị luôn được ghi bằng chữ ngay cạnh.
+Chữ cần từ **7 lần** (mức AAA của WCAG), hình, biểu tượng và viền của ô nhập cần từ 3 lần, ở cả hai nền. Số dưới đây làm tròn xuống. `waiting`, `success` và `warning` không đủ 7 lần nên chỉ tô biểu tượng, chữ bên cạnh dùng `foreground`. Phần đầy của cung tròn và thanh tỉ lệ ở trang trực tiếp so với rãnh thấp hơn 3 lần ở nền sáng, nên giá trị luôn được ghi bằng chữ ngay cạnh.
 
 | Chữ hoặc hình | Trên nền | Nền sáng | Nền tối |
 |---|---|---|---|
@@ -155,29 +153,29 @@ Chữ cần từ **7 lần** (mức AAA của WCAG), hình, biểu tượng và 
 | `muted-foreground` | `muted` | 7,9 | 7,9 |
 | `muted-foreground` | `accent` | 7,9 | 7,9 |
 | `muted-foreground` | `sea-1` | 7,2 | 7,0 |
-| `link` | `card` | 8,8 | 11,6 |
-| `link` | `sidebar` | 8,8 | 12,0 |
-| `link` | `error-soft` | 8,1 | 9,3 |
-| `primary-foreground` | `primary` | 7,1 | 10,0 |
-| `primary-foreground` | `primary-active` | 10,7 | 13,2 |
-| `ink` | `cyan-1` | 9,2 | 9,2 |
+| `link` | `card` | 8,8 | 10,7 |
+| `link` | `sidebar` | 8,8 | 11,2 |
+| `link` | `error-soft` | 8,0 | 8,6 |
+| `primary-foreground` | `primary` | 7,1 | 9,2 |
+| `primary-foreground` | `primary-active` | 10,7 | 12,4 |
 | `ink` | `ocean-2` | 7,3 | 7,3 |
 | `ink` | `sand-2` | 11,8 | 11,8 |
 | `ink` | `kelp-2` | 10,6 | 10,6 |
 | `ink` | `coral-2` | 7,0 | 7,0 |
 | `muted-foreground` | `pearl-2` | 7,3 | 9,6 |
 | `wave-foreground` | `wave-2` | 11,1 | 11,1 |
-| `wave-queued` | `wave-2` | 7,1 | 7,1 |
-| `wave-done` | `wave-2` | 7,6 | 7,6 |
-| `error` | `error-soft` | 7,6 | 10,7 |
-| `success` | `success-soft` | 4,7 | 8,7 |
-| `warning` | `warning-soft` | 4,8 | 9,1 |
+| `sand-1` | `wave-2` | 8,9 | 8,9 |
+| `ocean-1` | `wave-2` | 5,9 | 5,9 |
+| `error` | `error-soft` | 7,2 | 11,0 |
+| `waiting` | `card` | 5,2 | 11,5 |
+| `success` | `success-soft` | 5,2 | 8,1 |
+| `warning` | `warning-soft` | 4,8 | 7,1 |
 | `input` | `card` | 3,7 | 4,6 |
 | `input` | `sea-1` | 3,1 | 3,0 |
-| `ring` | `card` | 4,0 | 9,0 |
-| `ring` | `accent` | 3,7 | 6,8 |
-| `chart-1` | `card` | 4,0 | 9,0 |
-| `chart-1` | `muted` | 3,7 | 6,8 |
+| `ring` | `card` | 4,6 | 7,2 |
+| `ring` | `accent` | 4,2 | 5,4 |
+| `chart-1` | `card` | 4,6 | 7,2 |
+| `chart-1` | `muted` | 4,2 | 5,4 |
 
 ## 3. Chữ
 
@@ -258,15 +256,15 @@ Chỉ ảnh đại diện tài khoản và thanh tỉ lệ được bo tròn h�
 | danh sách | các dòng cách nhau bằng đường kẻ | `Rows` |
 | `.topbar` | nền tấm nội dung, dính trên cùng | đường kẻ dưới chỉ hiện khi đã cuộn |
 | `.sea` | dải xanh biển nhạt từ trên xuống | nền của khối chính ở trang trực tiếp |
-| `.glass` | `card` 65%, bóng mỏng | thẻ nằm trên `.sea` |
+| `.glass` | `card` 65%, bóng mỏng | thẻ có hình hoặc danh sách, nằm trên `.sea` |
 | `.tile .tile-sand` | dải vàng cát | `tone="flow"` |
 | `.tile .tile-ocean` | dải xanh biển | `tone="model"` |
 | `.tile .tile-kelp` | dải xanh ngọc | `tone="resource"` |
 | `.pearl` | dải trắng ngọc, có viền | `tone="people"` |
-| `.tile .tile-coral` | dải san hô | `tone="alert"`; bằng 0 thì thẻ trắng, ở trang trực tiếp là `.glass` |
+| `.tile .tile-coral` | dải san hô | `tone="alert"`; bằng 0 thì `.pearl` |
 | `.tile-wave` | biển sâu, chữ trắng | biểu đồ theo phút |
-| `.part-cyan`, `.part-coral`, `.part-ocean` | dải ngang | phần đã đầy của thanh tỉ lệ ở trang trực tiếp |
-| `.stripes` | sọc đỏ trên nền thẻ | phần lỗi trong biểu đồ job |
+| `.part-coral`, `.part-ocean` | dải ngang | phần đã đầy của thanh tỉ lệ ở trang trực tiếp |
+| `.stripes` | sọc màu `error` trên nền thẻ | phần lỗi trong biểu đồ job |
 | `.spend` | sọc chéo đậm | phần ngân sách sắp bị trừ, khi xem trước |
 
 Nền biển và thẻ trong chỉ có ở trang trực tiếp.
@@ -321,7 +319,7 @@ Biểu tượng lấy từ Lucide, 16px ở mọi chỗ, 20px ở chuỗi truy v
 |---|---|---|
 | `Card` | mọi thẻ | `kind` là một màu trong `TONES`, hoặc `glass` ở trang trực tiếp; `turn` (thứ tự hiện ra) chỉ dùng ở trang trực tiếp. Thẻ bấm được thì viền đậm lên khi trỏ vào |
 | `CardHead` | đầu của thẻ có bảng, biểu đồ hay danh sách | `title`, `about` là một câu ngay dưới, `side` là liên kết hoặc bộ chọn ở bên phải |
-| `Stat` | thẻ một con số | tên và biểu tượng, số, nguồn gốc, đơn vị, trạng thái; `tone` là chủ đề của số |
+| `Stat` | thẻ một con số | tên và biểu tượng, số, nguồn gốc, đơn vị, trạng thái; `tone` bắt buộc, là chủ đề của số. Số đếm lỗi hay cảnh báo thì `tone={alarm(n)}` |
 | `Grid` | hàng thẻ ngang nhau | mọi cột rộng bằng nhau; hàng cuối thiếu thẻ thì để trống. Trang Hạ tầng có đúng năm phần nên chia ba rồi hai cho kín hàng |
 | `Rows` | danh sách trong thẻ | các dòng cách nhau bằng đường kẻ |
 | `Chip` | biểu tượng trong ô vuông bo góc, hoặc hai chữ đại diện trong vòng tròn | chỉ để trang trí, luôn `aria-hidden` |
@@ -336,7 +334,7 @@ Biểu tượng lấy từ Lucide, 16px ở mọi chỗ, 20px ở chuỗi truy v
 |---|---|---|
 | `PageHead` | tên trang | `about`: một đoạn ngắn. `back`: đường về trang trước. `side`: bộ chọn áp dụng cho cả trang |
 | `Notice` | trạng thái của hệ thống | `neutral`, `success`, `warning`, `error`; đặt cạnh phần bị ảnh hưởng. Chỉ `error` được đọc lên ngay |
-| `Status` | trạng thái viết ngắn | biểu tượng rồi tới chữ, không khung không nền. Bình thường là dấu tích xanh lá, chưa có gì là vòng rỗng, cần xem là tam giác cam, lỗi là dấu nhân đỏ; `busy` thì xoay. Câu dài hoặc cần làm gì tiếp thì dùng `Notice` |
+| `Status` | trạng thái viết ngắn | biểu tượng rồi tới chữ, không khung không nền. Bình thường là dấu tích xanh ngọc, đang chờ là đồng hồ cát, chưa có gì hoặc đã tắt là vòng rỗng xám, cần xem là tam giác cam san hô, lỗi là dấu nhân đỏ san hô; `busy` thì xoay. Câu dài hoặc cần làm gì tiếp thì dùng `Notice` |
 | `Segments` | khung của nhóm nút chọn một, nền `muted` | chứa các `Button` `segment`; bắt buộc có `aria-label` |
 | `Problem` | lỗi từ API | tự đổi mã lỗi thành câu tiếng Việt; hết phiên thì có đường tới trang đăng nhập |
 | `Rop` | kết quả ROP | hình rồi tới chữ; `of` là `label` (tròn) hoặc `prediction` (vuông); xem mục 9 |
@@ -406,7 +404,7 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 - Một hình chỉ có một trục đứng. Hai đại lượng khác đơn vị thì vẽ hai hình.
 - Cột đứng và thanh ngang luôn bắt đầu từ 0, bo góc nhẹ. Cột rộng tối đa 30px.
 - Đường dày 2px, lưới mờ, ngưỡng là nét đứt có ghi số. Phút hoặc cửa sổ đang chạy vẽ nét đứt hay nhạt đi vì chưa đủ số.
-- Chữ trong hình dùng màu chữ, không dùng màu của chuỗi, trừ tên và số của hai đường ở biểu đồ theo phút.
+- Chữ trong hình dùng màu chữ, không dùng màu của chuỗi, kể cả ở biểu đồ theo phút.
 - Có hai chuỗi trở lên thì ghi tên từng chuỗi. Hiện không hình nào quá hai chuỗi; cần thêm màu thì kiểm với người mù màu trước.
 - Hình có trục có `aria-label` nói điều chính, và mọi số của nó đọc được ở một bảng hoặc trong chính nhãn đó (PSI theo cửa sổ). Cột nhỏ trong ô chỉ cho thấy dáng nên `aria-hidden`; số nằm ở thẻ "Theo phút".
 - Dữ liệu thiếu thì để hở và ghi "–", không nối qua và không vẽ thành 0.
@@ -490,20 +488,20 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 | Trang | Bố cục khi đủ rộng |
 |---|---|
 | Trang chính `/` | mỗi trang một thẻ: tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi trạng thái; cả thẻ bấm được. Hàng dưới, tùy quyền: job mỗi ngày hoặc drift của đơn vị, cạnh bốn việc vừa ghi trong nhật ký. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. Khi chưa đăng nhập là danh sách tài khoản mô phỏng ở giữa |
-| Tải ảnh `/upload/` | thẻ chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi); dưới là bảng ảnh đã tải, có nhóm nút lọc theo tình trạng kèm số ảnh của từng nhóm |
+| Tải ảnh `/upload/` | thẻ chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi); dưới là ba con số theo tình trạng, rồi bảng ảnh đã tải có nhóm nút lọc |
 | Phát lại trực tiếp `/live/` | khối nền biển có ba cột: nhịp và tỉ lệ; con mắt, số chính và ba ô; vận hành. Bên dưới là biểu đồ theo phút chiếm cả hàng, đổi được sang bảng |
 | Drift `/drift/` | hàng đầu: trạng thái viết to bên trái; bên phải là PSI so với ngưỡng của mọi đặc trưng. Hàng dưới: ba thẻ số về cửa sổ. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |
-| Dòng thời gian `/timeline/` | bộ chọn bệnh nhân ngay dưới tên trang; hình các lượt chiếm cả hàng; dưới: lượt đang chọn bên trái, ảnh của lượt đó bên phải, hai nút để sang lượt trước và lượt sau |
+| Dòng thời gian `/timeline/` | bộ chọn bệnh nhân cạnh tên trang; ba con số của bệnh nhân; hình các lượt chiếm cả hàng; dưới: lượt đang chọn bên trái, ảnh của lượt đó bên phải, hai nút để sang lượt trước và lượt sau |
 | Chi tiết ảnh `/image/` | trái: ảnh, đứng yên khi cuộn; phải: dự đoán, thông tin ảnh, chuỗi truy vết với điều còn thiếu nằm đúng ở mắt xích của nó, mã băm thu gọn. Dưới cùng là tám ảnh tương tự, bốn ảnh một hàng |
 | Thống kê chung `/shared/` | trái: ngân sách ε; phải: danh sách bảng, mỗi bảng một dòng có nút ghi giá. Bảng kết quả chiếm cả hàng bên dưới |
 | Hạ tầng `/admin/system/` | mỗi phần của hệ thống một thẻ; dưới: dung lượng MongoDB theo bảng, thông tin API và khóa đang giữ |
 | Job suy luận `/admin/jobs/` | bộ chọn đơn vị và khoảng ngày cạnh tên trang; bốn con số; biểu đồ theo ngày, phần lỗi kẻ sọc; theo đơn vị và lỗi hay gặp; job gần đây có nút hủy, chạy lại |
-| Dữ liệu và pipeline `/admin/data/` | ảnh theo nguồn; phiên bản dữ liệu cạnh lần đồng bộ; các lần đo tốc độ, cách nào trả lời sai thì ghi rõ |
-| Mô hình `/admin/models/` | mô hình đang dùng, rồi bảng các mô hình với nút kích hoạt |
-| Tài khoản và quyền `/admin/users/` | bảng tài khoản có tìm và lọc, rồi bảng quyền theo vai trò. `?id=` mở một tài khoản: trạng thái cạnh vai trò, dưới là từng quyền với kết quả tính lại ngay khi sửa |
-| Đơn vị `/admin/orgs/` | mỗi đơn vị một thẻ. `?id=` mở một đơn vị: thông tin và nút khóa bên trái, tính năng bên phải |
+| Dữ liệu và pipeline `/admin/data/` | bốn con số; ảnh theo nguồn; phiên bản dữ liệu cạnh lần đồng bộ; các lần đo tốc độ, cách nào trả lời sai thì ghi rõ |
+| Mô hình `/admin/models/` | ba con số, đầu tiên là mô hình đang dùng; rồi bảng các mô hình với nút kích hoạt |
+| Tài khoản và quyền `/admin/users/` | bốn con số; bảng tài khoản có tìm và lọc, rồi bảng quyền theo vai trò. `?id=` mở một tài khoản: trạng thái cạnh vai trò, dưới là từng quyền với kết quả tính lại ngay khi sửa |
+| Đơn vị `/admin/orgs/` | ba con số; rồi mỗi đơn vị một thẻ. `?id=` mở một đơn vị: thông tin và nút khóa bên trái, tính năng bên phải |
 | Bảo mật `/admin/security/` | ba con số; các điều đã kiểm, cần sửa đứng đầu; quyền hỗ trợ đang mở |
-| Nhật ký `/admin/audit/` | bộ lọc, rồi bảng: lúc nào, ai, việc gì, đổi gì |
+| Nhật ký `/admin/audit/` | ba con số; bộ lọc, rồi bảng: lúc nào, ai, việc gì, đổi gì |
 
 Trang quản trị dùng khung `Board` (`src/features/admin/Board.tsx`): kiểm quyền, đọc lại định kỳ, lỗi thì giữ số cũ và nói rõ. Trang sửa giữ phần đang sửa khi số mới về; có người khác vừa sửa thì không cho lưu đè.
 
@@ -512,11 +510,11 @@ Trang quản trị dùng khung `Board` (`src/features/admin/Board.tsx`): kiểm 
 1. Khai báo trang trong `src/lib/pages.ts`: đường dẫn, nhóm, biểu tượng, tên, mô tả, quyền, dành cho ai. Thanh bên, tìm nhanh, trang chính và thư mục trong bản build tự có theo.
 2. Tạo `src/features/<tên>/index.tsx` và thêm một dòng `page(…)` trong `src/router.tsx`.
 3. Bọc nội dung bằng `Gate`, mở đầu bằng `PageHead`.
-4. Xếp nội dung bằng `Card` và `CardHead`, thẻ một con số bằng `Stat` trong `Grid`. Xếp cột bằng mốc `@…/content`.
-5. Bảng là nội dung chính của trang thì đứng riêng dưới bộ lọc, không bọc thêm thẻ. Muốn trang có số ở trang chính thì thêm vào `src/features/home/Glance.tsx`.
+4. Xếp nội dung bằng `Card` và `CardHead`, thẻ một con số bằng `Stat` trong `Grid`, đứng ngay dưới tên trang (ngoại lệ ở mục 1), `tone` chọn theo bảng ở mục 2. Xếp cột bằng mốc `@…/content`.
+5. Bảng là nội dung chính của trang thì đứng riêng dưới bộ lọc, không bọc thêm thẻ. Muốn trang có số ở trang chính thì thêm vào `src/features/home/Glance.tsx`, cả màu của trang trong `THEMES`.
 6. Làm đủ các trạng thái ở mục 10 trước khi chỉnh cho đẹp.
 7. Gắn `Origin` cạnh mọi số không chắc.
-8. Cần màu mới thì thêm cả nền sáng lẫn nền tối vào `src/styles/tokens.css`, vào bảng ở mục 2 và vào danh sách cặp tương phản trong `tests/tokens.test.ts`.
+8. Không thêm họ màu mới. Cần một bậc mới của họ đã có thì thêm cả nền sáng lẫn nền tối vào `src/styles/tokens.css`, vào bảng ở mục 2 và vào danh sách cặp tương phản trong `tests/tokens.test.ts`.
 9. Thêm trang vào `tests/a11y.test.tsx`, rồi xem ở 320, 375, 768, 1024, 1280, 1440 và 1920px, cả hai nền.
 
 ## 16. Kiểm tra

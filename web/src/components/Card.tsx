@@ -10,9 +10,11 @@ const enter = (turn: number) => ({ initial: { opacity: 0, y: 10 }, animate: { op
 
 type CardProps = { turn?: number; kind?: string; className?: string; children: React.ReactNode } & Pick<React.ComponentProps<"section">, "id" | "aria-label" | "aria-labelledby">;
 
-/** Màu của thẻ số nói con số thuộc chủ đề nào. `alert` chỉ dùng khi đang có lỗi hoặc cảnh báo thật; không màu nào nói về kết quả ROP. */
+/** Mọi thẻ một con số có đúng một trong năm màu, theo chủ đề của số. `alert` chỉ dùng khi đang có lỗi hoặc cảnh báo thật, còn bằng 0 thì về `people`; không màu nào nói về kết quả ROP. */
 export const TONES = { model: "tile tile-ocean", flow: "tile tile-sand", resource: "tile tile-kelp", alert: "tile tile-coral", people: "pearl" } as const;
 export type Tone = keyof typeof TONES;
+/** Màu của số đếm lỗi hoặc cảnh báo. */
+export const alarm = (n: number): Tone => (n > 0 ? "alert" : "people");
 
 /** Thẻ của mọi trang: nền trắng, viền mảnh. `kind`: chất liệu khác, là `glass` hoặc một màu trong `TONES`. `turn`: thứ tự hiện ra, chỉ dùng ở trang trực tiếp. */
 export function Card({ turn, kind, className, children, ...rest }: CardProps) {
@@ -30,10 +32,10 @@ export function CardHead({ id, title, about, side, className }: { id?: string; t
   );
 }
 
-/** Thẻ một con số: tên và biểu tượng mờ, số, đơn vị hay giải thích, rồi trạng thái. `mark`: nguồn gốc của số, đứng ngay sau số. `tone`: chủ đề, bỏ trống thì thẻ trắng. */
-export function Stat({ name, icon: Icon, value, mark, unit, tone, className, children }: { name: React.ReactNode; icon?: LucideIcon; value: React.ReactNode; mark?: React.ReactNode; unit: React.ReactNode; tone?: Tone | false; className?: string; children?: React.ReactNode }) {
+/** Thẻ một con số: tên và biểu tượng mờ, số, đơn vị hay giải thích, rồi trạng thái. `mark`: nguồn gốc của số, đứng ngay sau số. `tone`: chủ đề của số. */
+export function Stat({ name, icon: Icon, value, mark, unit, tone, className, children }: { name: React.ReactNode; icon?: LucideIcon; value: React.ReactNode; mark?: React.ReactNode; unit: React.ReactNode; tone: Tone; className?: string; children?: React.ReactNode }) {
   return (
-    <Card kind={tone ? TONES[tone] : undefined} className={cn("flex flex-col", className)}>
+    <Card kind={TONES[tone]} className={cn("flex flex-col", className)}>
       <div className="flex items-start justify-between gap-3"><h2 className="text-sm font-medium">{name}</h2>{Icon && <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}</div>
       <p className="mt-4 flex flex-wrap items-baseline gap-x-2"><span className="num value text-[1.75rem] [overflow-wrap:anywhere]">{value}</span>{mark}</p>
       <p className="note mt-1">{unit}</p>
@@ -78,7 +80,7 @@ export function Dial({ value, top, label, mark, children }: { value: number; top
   return (
     <div className="relative">
       <svg viewBox="0 0 208 114" role="img" aria-label={label} className="mx-auto block w-full max-w-60">
-        <defs><linearGradient id={id} x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="var(--color-cyan-1)" /><stop offset="1" stopColor="var(--color-cyan-2)" /></linearGradient></defs>
+        <defs><linearGradient id={id} x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="var(--color-ocean-2)" /><stop offset="1" stopColor="var(--color-chart-1)" /></linearGradient></defs>
         <path d="M4 104A100 100 0 0 1 204 104" fill="none" stroke="var(--color-border)" strokeWidth="1.5" strokeDasharray="1 7.7" strokeLinecap="round" />
         <path d={ARC} fill="none" stroke="var(--color-border)" strokeWidth="9" strokeLinecap="round" />
         {part(value) > 0 && <path d={ARC} fill="none" stroke={`url(#${id})`} strokeWidth="9" strokeLinecap="round" pathLength={1} strokeDasharray={`${part(value)} 2`} className="arc-in transition-[stroke-dasharray] duration-700" />}

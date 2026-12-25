@@ -1,6 +1,6 @@
 import { ShieldAlert, TriangleAlert, UsersRound } from "lucide-react";
-import { Notice, Status } from "@/components/Common";
-import { Card, CardHead, Grid, Rows, Stat } from "@/components/Card";
+import { Notice, Origin, Status } from "@/components/Common";
+import { Card, CardHead, Grid, Rows, Stat, alarm } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CHECKS, LEVELS, type SecurityData } from "@/lib/admin";
@@ -19,9 +19,9 @@ export default function Security() {
       return (
         <>
           <Grid>
-            <Stat tone={n("bad") > 0 && "alert"} name="Cần sửa" icon={ShieldAlert} value={int(n("bad"))} unit={n("bad") ? "điều sai với quy tắc phân quyền" : "không có gì sai với quy tắc phân quyền"} />
-            <Stat name="Nên xem" icon={TriangleAlert} value={int(n("warn"))} unit="điều chưa sai nhưng làm hệ thống yếu đi" />
-            <Stat tone="people" name="Tài khoản đang dùng" icon={UsersRound} value={int(d.accounts.active)} unit={`trên ${int(d.accounts.total)} tài khoản, ${int(d.accounts.system)} người là quản trị hệ thống`} />
+            <Stat tone={alarm(n("bad"))} name="Cần sửa" icon={ShieldAlert} value={int(n("bad"))} unit={n("bad") ? "điều sai với quy tắc phân quyền" : "không có gì sai với quy tắc phân quyền"} />
+            <Stat tone={alarm(n("warn"))} name="Nên xem" icon={TriangleAlert} value={int(n("warn"))} unit="điều chưa sai nhưng làm hệ thống yếu đi" />
+            <Stat tone="people" name="Tài khoản đang dùng" icon={UsersRound} mark={d.accounts.simulated > 0 && <Origin of="simulated" />} value={int(d.accounts.active)} unit={`trên ${int(d.accounts.total)} tài khoản, ${int(d.accounts.system)} người là quản trị hệ thống`} />
           </Grid>
           <Card>
             <CardHead title="Các điều đã kiểm" about="Chỉ kiểm được những gì có trong database. Khóa truy cập AWS, mạng, sao lưu và lỗ hổng phần mềm chưa được kiểm ở đây." />

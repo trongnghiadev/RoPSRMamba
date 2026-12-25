@@ -1,11 +1,11 @@
 import { Link } from "@/components/Link";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Boxes, CalendarDays, ChevronLeft, ChevronRight, Images } from "lucide-react";
 import { Fact, Notice, Origin, Rop, RopShape } from "@/components/Common";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card, CardHead } from "@/components/Card";
+import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Button } from "@/components/ui/button";
-import { day, dec, share } from "@/lib/format";
+import { day, dec, int, share } from "@/lib/format";
 import { imageLabel, ropOf } from "@/lib/image";
 import { useWidth } from "@/lib/width";
 import { EVENTS, labelText, positions, ropScore, rowOf, ROWS, type Timeline, type Visit } from "@/lib/timeline";
@@ -52,6 +52,11 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
       {t.warnings.map((w) => (
         <Notice key={w.from_case_id} kind="warning">Dự đoán chuyển từ có ROP sang không ROP giữa lượt {index(w.from_case_id) + 1} và lượt {index(w.to_case_id) + 1} mà chưa ghi điều trị. Nên xem lại{w.simulated ? " (dự đoán giả lập)" : ""}; ROP nhẹ có thể tự thoái triển.</Notice>
       ))}
+      <Grid>
+        <Stat tone="people" name="Lượt khám" icon={CalendarDays} value={int(t.visits.length)} unit={t.patient_known ? "của bệnh nhân này" : "bộ dữ liệu không có mã bệnh nhân nên chỉ hiện lượt này"} />
+        <Stat tone="resource" name="Ảnh" icon={Images} value={int(t.visits.reduce((n, a) => n + a.images.length, 0))} unit={`đang dùng được, ở ${t.patient_known ? "mọi lượt khám" : "lượt này"}`} />
+        <Stat tone="model" name="Lượt có dự đoán" icon={Boxes} mark={simulated && <Origin of="simulated" />} value={t.model_version ? int(t.visits.filter((a) => a.prediction).length) : "—"} unit={t.model_version ? `trên ${int(t.visits.length)} lượt khám` : "chưa có mô hình đang dùng"} />
+      </Grid>
       <Card><CardHead className="!mb-2" title="Nhãn và dự đoán theo lượt khám" about="Bấm một lượt để xem chi tiết bên dưới." /><figure>
           <div role="region" aria-label="Hình nhãn và dự đoán theo lượt khám" tabIndex={0} ref={box} className="overflow-x-auto"><svg className="plot min-w-[680px]" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Nhãn và dự đoán của ${t.visits.length} lượt khám`}>
             {ROWS.map((r, i) => <g key={r}><line x1={L} x2={W - R + 16} y1={y(i)} y2={y(i)} className="grid-line" /><text x={L - 12} y={y(i) + 4} textAnchor="end">{i < 5 ? `Giai đoạn ${r}` : r}</text></g>)}

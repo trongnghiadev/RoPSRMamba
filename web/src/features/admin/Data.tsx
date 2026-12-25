@@ -1,5 +1,6 @@
+import { Database, GitCommitVertical, Hourglass, Images } from "lucide-react";
 import { Fact, Notice, Status } from "@/components/Common";
-import { Card, CardHead, Rows } from "@/components/Card";
+import { Card, CardHead, Grid, Rows, Stat } from "@/components/Card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type DataData, since } from "@/lib/admin";
 import { int, moment, seconds, size } from "@/lib/format";
@@ -14,8 +15,15 @@ export default function Data() {
   return (
     <Board<DataData> href="/admin/data/" path="/admin/data">{(d) => {
       const [now, ...older] = d.versions, sets = [...new Set(d.bench.map((b) => b.experiment))];
+      const used = d.sources.reduce((n, s) => n + (s.by_status.ingested ?? 0), 0), out = d.sources.reduce((n, s) => n + (s.by_status.excluded ?? 0), 0), late = d.sync.filter((s) => s.watermark === null).length;
       return (
         <>
+          <Grid>
+            <Stat tone="resource" name="Ảnh đang dùng" icon={Images} value={int(used)} unit={`${int(out)} ảnh khác bị loại`} />
+            <Stat tone="resource" name="Nguồn dữ liệu" icon={Database} value={int(d.sources.length)} unit={d.sources.some((s) => s.source === "upload") ? "gồm bộ dữ liệu công khai và ảnh tải lên" : "đều là bộ dữ liệu công khai"} />
+            <Stat tone="resource" name="Phiên bản dữ liệu" icon={GitCommitVertical} value={int(d.version_count)} unit={now ? `mới nhất tạo lúc ${moment(now.created)}` : "chưa tạo phiên bản nào"} />
+            <Stat tone="flow" name="Bảng chờ đồng bộ" icon={Hourglass} value={d.sync.length ? int(late) : "—"} unit={d.sync.length ? `trên ${int(d.sync.length)} bảng chưa sang kho phân tích lần nào` : "chưa có thông tin đồng bộ"} />
+          </Grid>
           <Card>
             <CardHead title="Ảnh theo nguồn" />
             <Table label="Ảnh theo nguồn">
@@ -23,7 +31,7 @@ export default function Data() {
               <TableBody>{d.sources.map((s) => (
                 <TableRow key={s.source}>
                   <TableCell className="min-w-44"><span className="font-medium">{s.source === "upload" ? "Tải lên từ trang web" : s.source}</span>{s.title && <span className="note block">{s.title}</span>}</TableCell>
-                  <TableCell num>{int(s.by_status.ingested ?? 0)}</TableCell><TableCell num>{int(s.images - (s.by_status.ingested ?? 0))}</TableCell>
+                  <TableCell num>{int(s.by_status.ingested ?? 0)}</TableCell><TableCell num>{int(s.by_status.excluded ?? 0)}</TableCell>
                   <TableCell num>{s.declared === null ? "—" : int(s.declared)}</TableCell><TableCell className="num whitespace-nowrap">{since(s.last)}</TableCell><TableCell className="min-w-40">{s.license ?? "—"}</TableCell>
                 </TableRow>
               ))}</TableBody>
@@ -43,7 +51,7 @@ export default function Data() {
               <h2>Đồng bộ sang kho phân tích</h2>
               <Table label="Đồng bộ từ MongoDB sang kho phân tích">
                 <TableHeader><tr><TableHead>Bảng</TableHead><TableHead>Đồng bộ tới</TableHead><TableHead num>Dòng đọc lần cuối</TableHead></tr></TableHeader>
-                <TableBody>{d.sync.map((s) => <TableRow key={s.collection}><TableCell className="font-medium">{s.collection}</TableCell><TableCell className="num">{s.watermark === null ? <Status>Chưa đồng bộ</Status> : moment(s.watermark)}</TableCell><TableCell num>{s.read === null ? "—" : int(s.read)}</TableCell></TableRow>)}</TableBody>
+                <TableBody>{d.sync.map((s) => <TableRow key={s.collection}><TableCell className="font-medium">{s.collection}</TableCell><TableCell className="num">{s.watermark === null ? <Status kind="waiting">Chưa đồng bộ</Status> : moment(s.watermark)}</TableCell><TableCell num>{s.read === null ? "—" : int(s.read)}</TableCell></TableRow>)}</TableBody>
               </Table>
               <Notice>Lịch sử từng lần chạy của pipeline nằm ở bảng <code>ops.pipeline_runs</code> trong kho phân tích. API chưa đọc được bảng đó nên trang này chưa hiện.</Notice>
             </Card>

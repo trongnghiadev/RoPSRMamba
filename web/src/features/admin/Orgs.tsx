@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { Building2, Lock, LockOpen } from "lucide-react";
+import { Building2, Lock, LockOpen, UsersRound } from "lucide-react";
 import { Fact, Notice, Origin, Status } from "@/components/Common";
 import { Confirm } from "@/components/Confirm";
-import { Card, CardHead, Chip } from "@/components/Card";
+import { Card, CardHead, Chip, Grid, Stat } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { between, GROUPS, type Org, type OrgsData, type Permission } from "@/lib/admin";
@@ -14,7 +14,7 @@ import { Diff } from "./Rights";
 
 const HREF = "/admin/orgs/";
 export const orgHref = (id: string) => `${HREF}?id=${encodeURIComponent(id)}`;
-const State = ({ o }: { o: Org }) => (o.status === "active" ? <Status kind="success">Đang mở</Status> : <Status kind="error">Đã khóa</Status>);
+const State = ({ o }: { o: Org }) => (o.status === "active" ? <Status kind="success">Đang mở</Status> : <Status>Đã khóa</Status>);
 
 export default function Orgs() {
   const { id } = useSearch({ strict: false }) as { id?: string };
@@ -23,8 +23,14 @@ export default function Orgs() {
       {(d, reload) => {
         const o = d.orgs.find((x) => x.id === id);
         if (id) return o ? <Editor key={id} d={d} o={o} reload={reload} /> : <Notice>Không có đơn vị này.</Notice>;
+        const open = d.orgs.filter((x) => x.status === "active"), shut = d.orgs.filter((x) => x.status === "locked"), fake = (list: Org[]) => list.some((x) => x.simulated) && <Origin of="simulated" />;
         return (
           <>
+            <Grid>
+              <Stat tone="people" name="Đơn vị đang mở" icon={Building2} mark={fake(open)} value={int(open.length)} unit={`trên ${int(d.orgs.length)} đơn vị`} />
+              <Stat tone="people" name="Đơn vị đã khóa" icon={Lock} mark={fake(shut)} value={int(shut.length)} unit="mọi tài khoản của đơn vị không vào được" />
+              <Stat tone="people" name="Tài khoản đang dùng" icon={UsersRound} mark={fake(open)} value={int(open.reduce((n, x) => n + x.active_users, 0))} unit={`trên ${int(d.orgs.reduce((n, x) => n + x.users, 0))} tài khoản của các đơn vị`} />
+            </Grid>
             <ul className="grid gap-4 *:min-w-0 @2xl/content:grid-cols-2 @min-[60rem]/content:grid-cols-3">{d.orgs.map((x) => (
               <li key={x.id}>
                 <Card className="relative flex h-full flex-col transition-colors hover:border-input has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">

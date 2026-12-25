@@ -1,6 +1,6 @@
 import { date, int, moment } from "./format";
 
-export type State = "neutral" | "success" | "warning" | "error";
+export type State = "neutral" | "waiting" | "success" | "warning" | "error";
 
 // ---------- hạ tầng
 
@@ -28,7 +28,7 @@ export type JobsData = {
   errors: { error: string | null; jobs: number }[]; places: string[]; recent: JobRow[];
 };
 export const JOB_STATES: Record<JobStatus, { kind: State; text: string; busy?: boolean }> = {
-  queued: { kind: "neutral", text: "Đang chờ" }, running: { kind: "neutral", text: "Đang chạy", busy: true }, succeeded: { kind: "success", text: "Xong" },
+  queued: { kind: "waiting", text: "Đang chờ" }, running: { kind: "waiting", text: "Đang chạy", busy: true }, succeeded: { kind: "success", text: "Xong" },
   failed: { kind: "error", text: "Lỗi" }, cancelled: { kind: "neutral", text: "Đã hủy" },
 };
 const REASONS: Record<string, string> = {
@@ -53,7 +53,7 @@ export type OrgsData = { orgs: Org[]; permissions: Permission[] };
 export const ROLES: Record<string, string> = { doctor: "bác sĩ", technician: "kỹ thuật viên", org_admin: "quản trị đơn vị", sys_admin: "quản trị hệ thống" };
 export const roleNames = (roles: string[]) => roles.map((r) => ROLES[r] ?? r).join(", ");
 export const GROUPS: Record<Permission["group"], string> = { clinical: "Ca bệnh, ảnh và kết quả", org_admin: "Quản trị đơn vị", system: "Quản trị hệ thống" };
-export const USER_STATES: Record<User["status"], { kind: State; text: string }> = { active: { kind: "success", text: "Đang dùng" }, disabled: { kind: "error", text: "Đã khóa" }, invited: { kind: "neutral", text: "Chưa kích hoạt" } };
+export const USER_STATES: Record<User["status"], { kind: State; text: string }> = { active: { kind: "success", text: "Đang dùng" }, disabled: { kind: "neutral", text: "Đã khóa" }, invited: { kind: "waiting", text: "Chưa kích hoạt" } };
 
 export type Rights = { roles: string[]; grant: string[]; deny: string[] };
 
@@ -69,7 +69,7 @@ export const between = (a: string[], b: string[]) => ({ added: b.filter((x) => !
 // ---------- bảo mật
 
 export type SecurityData = {
-  checks: { id: string; state: "ok" | "warn" | "bad"; who: string[] }[]; accounts: { total: number; active: number; system: number };
+  checks: { id: string; state: "ok" | "warn" | "bad"; who: string[] }[]; accounts: { total: number; active: number; system: number; simulated: number };
   support: { org: string; user: string; permissions: string[]; reason: string; by: string; until: number }[];
 };
 type Check = { name: string; good: string; bad: string; of: "user" | "org" | "model" | "text" };
@@ -91,7 +91,7 @@ export const LEVELS = { ok: { kind: "success", text: "Đạt" }, warn: { kind: "
 
 export type Change = { field: string; added?: string[]; removed?: string[]; from?: unknown; to?: unknown };
 export type AuditRow = { id: string; at: number; org: string | null; actor: string; action: string; target: string; approved_by: string | null; reason: string | null; simulated: boolean; changes: Change[] };
-export type AuditData = { rows: AuditRow[]; total: number; page: number; page_size: number; actions: string[]; orgs: string[] };
+export type AuditData = { rows: AuditRow[]; total: number; simulated: number; filtered: boolean; page: number; page_size: number; actions: string[]; orgs: string[] };
 
 const ACTIONS: Record<string, string> = {
   "user.create": "Tạo tài khoản", "user.permission_change": "Đổi quyền", "user.status_change": "Khóa hoặc mở tài khoản", "user.role_change": "Đổi vai trò", "user.grant": "Cấp thêm quyền", "user.deny": "Chặn quyền",
@@ -122,13 +122,14 @@ export type Model = {
   metrics: { auc_val?: number; auc_val_ci95?: [number, number]; n_val?: number; auc_ensemble?: number; n_eval?: number }; created_at?: string;
 };
 export type ModelsData = { registry_version: number; active: string | null; models: Model[] };
-export const MODEL_STATES: Record<Model["status"], { kind: State; text: string }> = { active: { kind: "success", text: "Đang dùng" }, candidate: { kind: "neutral", text: "Chờ kích hoạt" }, retired: { kind: "neutral", text: "Đã thay" } };
+export const MODEL_STATES: Record<Model["status"], { kind: State; text: string }> = { active: { kind: "success", text: "Đang dùng" }, candidate: { kind: "waiting", text: "Chờ kích hoạt" }, retired: { kind: "neutral", text: "Đã thay" } };
 /** "densenet121.ra_in1k:d057…" thành tên ngắn và phiên bản. */
 export const modelParts = (id: string) => { const [name, version = ""] = id.split(":"); return { name: name.split(".")[0], version }; };
 
 // ---------- dữ liệu
 
 export type DataData = {
+  version_count: number;
   sources: { source: string; title: string | null; license: string | null; declared: number | null; images: number; by_status: Record<string, number>; last: number | null }[];
   versions: { id: string; created: number; counts: Record<string, number>; commit: string | null; preprocess: string | null; split: string | null; external: string | null; checksum: string | null }[];
   sync: { collection: string; watermark: number | null; run: string | null; read: number | null; updated: number | null }[];

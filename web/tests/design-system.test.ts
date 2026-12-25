@@ -40,6 +40,18 @@ test("mục Component kể đủ mọi component dùng chung và không kể tê
   expect([...part.matchAll(/^\| `Button` `(\w+)`/gm)].map((m) => m[1]).sort()).toEqual([...variants.matchAll(/^ {8}(\w+):/gm)].map((m) => m[1]).sort());
 });
 
+test("thẻ chỉ có năm màu; nền biển và thẻ trong chỉ ở trang trực tiếp", () => {
+  const styles = read("src/styles/index.css"), card = read("src/components/Card.tsx");
+  const tones = [...card.match(/export const TONES = \{(.*)\} as const/)![1].matchAll(/(\w+): "([^"]+)"/g)].map((m) => [m[1], m[2].split(" ").at(-1)!]);
+  expect(tones.map((t) => t[1]).sort()).toEqual([...styles.matchAll(/^ {2}\.(tile-(?!wave)\w+|pearl) \{/gm)].map((m) => m[1]).sort());
+  for (const [tone, look] of tones) expect(doc).toMatch(new RegExp(`^\\| \`${tone}\` \\|.*\`\\.${look}\``, "m"));
+  for (const f of (readdirSync("src", { recursive: true }) as string[]).map((p) => p.replaceAll("\\", "/")).filter((p) => p.endsWith(".tsx") && p !== "components/Card.tsx")) {
+    const text = read(`src/${f}`);
+    expect(text, f).not.toMatch(/["'\s`](?:tile|tile-(?!wave)\w+|pearl)["'\s`]/);          // màu thẻ chỉ lấy qua TONES
+    if (!f.startsWith("features/live/")) expect(text, f).not.toMatch(/kind="glass"|["'\s](?:sea|part-\w+|tile-wave)["'\s]/);
+  }
+});
+
 test("lớp CSS và trang nêu trong tài liệu đều có thật", () => {
   const styles = read("src/styles/index.css");
   const real = new Set([...styles.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]));

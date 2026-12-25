@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { Check, Lock, LockOpen, Minus } from "lucide-react";
+import { Check, Hourglass, Lock, LockOpen, Minus, ShieldCheck, UsersRound } from "lucide-react";
 import { Notice, Origin, Status } from "@/components/Common";
 import { Confirm } from "@/components/Confirm";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card, CardHead } from "@/components/Card";
+import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,9 +47,17 @@ function List({ d, me }: { d: UsersData; me: Me }) {
   const [text, setText] = useState("");
   const [org, setOrg] = useState("");
   const [status, setStatus] = useState("");
+  const fake = (of: (u: User) => boolean) => d.users.some((u) => of(u) && u.simulated) && <Origin of="simulated" />;
+  const count = (s: User["status"]) => d.users.filter((u) => u.status === s).length;
   const rows = d.users.filter((u) => (!org || (org === "none" ? u.org_id === null : u.org_id === org)) && (!status || u.status === status) && plain(`${u.id} ${u.display_name ?? ""} ${roleNames(u.roles)}`).includes(plain(text.trim())));
   return (
     <>
+      <Grid>
+        <Stat tone="people" name="Đang dùng" icon={UsersRound} mark={fake((u) => u.status === "active")} value={int(count("active"))} unit={`trên ${int(d.users.length)} tài khoản`} />
+        <Stat tone="people" name="Đã khóa" icon={Lock} mark={fake((u) => u.status === "disabled")} value={int(count("disabled"))} unit="không đăng nhập được" />
+        <Stat tone="flow" name="Chưa kích hoạt" icon={Hourglass} mark={fake((u) => u.status === "invited")} value={int(count("invited"))} unit="đã mời nhưng chưa dùng được" />
+        <Stat tone="people" name="Đã bật hai lớp" icon={ShieldCheck} mark={fake((u) => !!u.totp_enrolled)} value={int(d.users.filter((u) => u.totp_enrolled).length)} unit={`${int(d.users.filter((u) => u.totp_enrolled === null).length)} tài khoản không ghi`} />
+      </Grid>
       <section aria-labelledby="accounts" className="space-y-4">
         <div className="flex flex-wrap gap-3">
           <Input type="search" aria-label="Tìm tài khoản" placeholder="Tìm theo tên hoặc vai trò" value={text} onChange={(e) => setText(e.target.value)} className="sm:max-w-72" />

@@ -71,7 +71,7 @@ npm --prefix web run dev
 
 **[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) mô tả đầy đủ màu, chữ, khoảng cách, component, biểu đồ, trạng thái và mẫu từng trang.** Đọc trước khi thêm hay sửa giao diện. Vài điều hay cần nhất:
 
-- Nền trắng và thang xám của shadcn-admin; xanh nước biển cho nút, liên kết và biểu đồ; có nền sáng và nền tối. Thẻ một con số (`Stat` ở `src/components/Card.tsx`) được tô theo chủ đề của số bằng `tone`: `model` khối lượng việc và mô hình, `flow` việc đang chờ hoặc chạy, `resource` tài nguyên, `people` con người và quyền, `alert` chỉ khi có lỗi hoặc cảnh báo thật. Trang trực tiếp có thêm nền biển sáng và hình con mắt. Chữ trên các ô chuyển sắc luôn là màu `ink`, vì chữ trắng không đủ tương phản.
+- Nền trắng và thang xám của shadcn-admin; xanh nước biển cho nút, liên kết và biểu đồ; có nền sáng và nền tối. Thẻ một con số (`Stat` ở `src/components/Card.tsx`) được tô theo chủ đề của số bằng `tone`: `model` khối lượng việc và mô hình, `flow` việc đang chờ hoặc chạy, `resource` tài nguyên, `people` con người và quyền, `alert` chỉ khi có lỗi hoặc cảnh báo thật. Biểu tượng trạng thái, thông báo, thanh và biểu đồ dùng bậc đậm của cùng năm họ màu đó. Trang trực tiếp có thêm nền biển sáng và hình con mắt. Chữ trên các ô chuyển sắc luôn là màu `ink`, vì chữ trắng không đủ tương phản.
 - Không lồng khung trong khung: bảng và biểu đồ nằm trong thẻ thì không có viền riêng.
 - Thanh bên thu gọn được (Ctrl+B), tìm nhanh bằng Ctrl+K. Xếp cột theo bề rộng phần nội dung (`@4xl/content:`), không theo màn hình.
 - Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.

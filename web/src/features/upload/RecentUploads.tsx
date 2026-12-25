@@ -1,5 +1,7 @@
 import { Link } from "@/components/Link";
+import { CircleAlert, CircleCheck, Hourglass } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { alarm, Grid, Stat } from "@/components/Card";
 import { Loading, Notice, Status, Segments } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { type Column, DataTable } from "@/components/DataTable";
@@ -56,6 +58,7 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
   }, [data, predict]);
 
   const running = data?.filter(pending).length ?? 0, idle = (data?.filter((u) => stage(u) === "wait").length ?? 0) - running;
+  const count = (s: Stage) => data?.filter((u) => stage(u) === s).length ?? 0;
   const rows = data?.filter((u) => show === "all" || stage(u) === show) ?? [];
   const columns: Column<Upload>[] = [
     { id: "image", header: "Ảnh", cell: ({ row: { original: u } }) => <><Thumb url={u.thumb} />{names[u.upload_id] && <span className="note mt-1 block max-w-40 [overflow-wrap:anywhere]">{names[u.upload_id]}</span>}</> },
@@ -72,20 +75,23 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
   ];
   return (
     <section aria-labelledby="recent" className="mt-8 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="recent">Ảnh bạn đã tải gần đây</h2>
-        {data && data.length > 0 && <Segments aria-label="Lọc ảnh theo tình trạng">{SHOW.map(([k, name]) => (
-          <Button key={k} variant="segment" size="segment" aria-pressed={show === k} onClick={() => setShow(k)}>{name} <span className="num font-normal text-muted-foreground">{int(k === "all" ? data.length : data.filter((u) => stage(u) === k).length)}</span></Button>
-        ))}</Segments>}
-      </div>
+      <h2 id="recent">Ảnh bạn đã tải gần đây</h2>
       {error ? <><Problem error={error} />{data && <p>Bảng bên dưới là lần đọc được gần nhất.</p>}</> : null}
       {failed ? <div className="space-y-2"><Problem error={failed.error} /><p>Ảnh đã nhận nhưng chưa có dự đoán. <Button variant="outline" onClick={() => predict(failed.ids)}>Chạy dự đoán lại</Button></p></div> : null}
       {!data && !error && <Loading className="h-40" />}
       {data?.length === 0 && <Notice>Bạn chưa tải ảnh nào trong 30 ngày qua. Ảnh gửi ở phần trên sẽ hiện ở đây.</Notice>}
       {data && data.length > 0 && (
         <div className={error ? "space-y-4 opacity-85" : "space-y-4"}>
+          <Grid>
+            <Stat tone="flow" name="Đang chờ" icon={Hourglass} value={int(count("wait"))} unit={`trên ${int(data.length)} ảnh, chưa có dự đoán`} />
+            <Stat tone={alarm(count("look"))} name="Cần xem lại" icon={CircleAlert} value={int(count("look"))} unit="ảnh không nhận được, bị loại hoặc chạy lỗi" />
+            <Stat tone="model" name="Đã xong" icon={CircleCheck} value={int(count("done"))} unit="ảnh đã có dự đoán, trong bảng bên dưới" />
+          </Grid>
           <p role="status">{[running && `${running} ảnh đang được xử lý.`, idle && `${idle} ảnh đã nhận nhưng chưa chạy dự đoán.`].filter(Boolean).join(" ") || "Không có ảnh nào đang chờ xử lý."}</p>
           <p className="note">Gồm 100 ảnh mới nhất trong 30 ngày qua và các ảnh cũ hơn chưa có dự đoán. Đóng trang sớm thì ảnh chưa có dự đoán sẽ chạy ở lần mở sau.</p>
+          <Segments aria-label="Lọc ảnh theo tình trạng">{SHOW.map(([k, name]) => (
+            <Button key={k} variant="segment" size="segment" aria-pressed={show === k} onClick={() => setShow(k)}>{name}</Button>
+          ))}</Segments>
           {rows.length ? <DataTable label="Ảnh đã tải" data={rows} rowId={(u) => u.upload_id} columns={columns} /> : <Notice>Không có ảnh nào trong nhóm này.</Notice>}
         </div>
       )}

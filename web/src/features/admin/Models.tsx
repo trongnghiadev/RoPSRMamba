@@ -1,6 +1,7 @@
+import { Boxes, Hourglass, ListChecks } from "lucide-react";
 import { Confirm } from "@/components/Confirm";
 import { Notice, Origin, Status } from "@/components/Common";
-import { Card, CardHead } from "@/components/Card";
+import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type Model, MODEL_STATES, modelParts, type ModelsData } from "@/lib/admin";
 import { send } from "@/lib/api";
@@ -19,16 +20,15 @@ export default function Models() {
   return (
     <Board<ModelsData> href="/admin/models/" path="/admin/models">{(d, reload, me) => {
       const active = d.models.find((m) => m._id === d.active), can = me.permissions.includes("MODEL_ACTIVATE");
+      const next = d.models.filter((m) => m.status === "candidate"), fake = (list: Model[]) => list.some((m) => m.simulated) && <Origin of="simulated" />;
       return (
         <>
-          <Card className="space-y-3">
-            <h2>Đang dùng</h2>
-            {!active ? <p>Chưa mô hình nào được kích hoạt nên hệ thống chưa dự đoán được.</p> : <>
-              <p className="value text-2xl [overflow-wrap:anywhere]">{modelParts(active._id).name}</p>
-              <p className="note">Phiên bản {modelParts(active._id).version}, huấn luyện trên {active.data_version}. {active.uploaded_by ?? "Không rõ ai"} tải lên, {active.activated_by ?? "không rõ ai"} kích hoạt.</p>
-              {active.simulated && <Notice kind="warning">Đây là bản giả lập: dự đoán hiện có do dữ liệu mẫu tạo ra và ảnh mới không được dự đoán. Kích hoạt một mô hình thật bên dưới để dự đoán ảnh mới.</Notice>}
-            </>}
-          </Card>
+          <Grid>
+            <Stat tone="model" name="Đang dùng" icon={Boxes} value={active ? modelParts(active._id).name : "—"} mark={active?.simulated && <Origin of="simulated" />} unit={active ? `Phiên bản ${modelParts(active._id).version}, huấn luyện trên ${active.data_version}. ${active.uploaded_by ?? "Không rõ ai"} tải lên, ${active.activated_by ?? "không rõ ai"} kích hoạt.` : "Chưa mô hình nào được kích hoạt nên hệ thống chưa dự đoán được."} />
+            <Stat tone="model" name="Đã đăng ký" icon={ListChecks} mark={fake(d.models)} value={int(d.models.length)} unit={`mô hình, ${int(d.models.filter((m) => m.status === "retired").length)} đã được thay`} />
+            <Stat tone="flow" name="Chờ kích hoạt" icon={Hourglass} mark={fake(next)} value={int(next.length)} unit="mô hình cần người thứ hai bấm kích hoạt" />
+          </Grid>
+          {active?.simulated && <Notice kind="warning">Đang dùng bản giả lập: dự đoán hiện có do dữ liệu mẫu tạo ra và ảnh mới không được dự đoán. Kích hoạt một mô hình thật bên dưới để dự đoán ảnh mới.</Notice>}
           <Card>
             <CardHead title="Các mô hình đã đăng ký" about="Người kích hoạt phải khác người tải lên. Mỗi lần đổi đều ghi vào nhật ký." />
             <Table label="Các mô hình đã đăng ký">

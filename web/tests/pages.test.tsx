@@ -470,13 +470,20 @@ test("trang chính: chưa có gì để so drift thì không để trống chỗ
   }
 });
 
-test("trang chính: màu san hô chỉ khi đang có cảnh báo; không đọc được số thì thẻ trắng", async () => {
-  for (const [body, tone] of [[drifted(), null], [drifted({ alert: ["brightness"] }), "tile-coral"]] as const) {
+test("dòng thời gian: không rõ bệnh nhân hay chưa có mô hình thì thẻ nói vậy", async () => {
+  open(<TimelinePage />, { "/orgs/o/patients": () => reply([{ case_id: "a", visits: 2, ga_weeks: 27 }]), "/cases/a/": () => reply({ ...timeline(visit("a", "Máy A")), patient_known: false }) });
+  expect((await screen.findByRole("heading", { name: "Lượt khám" })).closest("section")!.textContent).toMatch(/không có mã bệnh nhân/);
+  expect(screen.getByRole("heading", { name: "Lượt có dự đoán" }).closest("section")!.textContent).toMatch(/—chưa có mô hình đang dùng/);
+});
+
+test("trang chính: màu san hô chỉ khi đang có cảnh báo; không đọc được số thì vẫn là màu của trang", async () => {
+  for (const [body, tone] of [[drifted(), "pearl"], [drifted({ alert: ["brightness"] }), "tile-coral"]] as const) {
     open(<HomePage />, { "/orgs/o/drift": () => reply(body), "/orgs/o/live": () => reply({ detail: "live_unavailable" }, 503) }, ["ORG_STATS_VIEW"]);
     await waitFor(() => expect(card("Drift ảnh đầu vào").textContent).toMatch(/đang báo/));
-    expect(card("Drift ảnh đầu vào").className.match(/tile-\w+/)?.[0] ?? null).toBe(tone);
+    expect(card("Drift ảnh đầu vào").className.match(/tile-\w+|pearl/)?.[0]).toBe(tone);
     await waitFor(() => expect(card("Phát lại trực tiếp").textContent).toMatch(/Chưa đọc được/));
-    expect(card("Phát lại trực tiếp").className).not.toContain("tile");
+    expect(card("Phát lại trực tiếp").className).toContain("tile-ocean");
+    expect(card("Phát lại trực tiếp").className).toContain("has-[a:focus-visible]:-outline-offset-4");          // viền ink vẽ ra ngoài thì chìm vào nền tối
     cleanup();
   }
 });

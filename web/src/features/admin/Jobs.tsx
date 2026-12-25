@@ -4,7 +4,7 @@ import { CircleX, Hourglass, ListChecks, Timer } from "lucide-react";
 import { Confirm } from "@/components/Confirm";
 import { Notice, Origin, Status, Segments } from "@/components/Common";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card, CardHead, Grid, Rows, Stat } from "@/components/Card";
+import { Card, CardHead, Grid, Rows, Stat, alarm } from "@/components/Card";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -36,9 +36,9 @@ export default function Jobs() {
           {d.simulated > 0 && <Notice>{d.simulated === d.total ? "Mọi job" : `${int(d.simulated)} trên ${int(d.total)} job`} trong khoảng này là giả lập, nên thời gian và tỉ lệ lỗi không nói về hệ thống thật.</Notice>}
           <Grid>
             <Stat tone="model" name="Tổng số job" icon={ListChecks} mark={fake} value={int(d.total)} unit={`trong ${d.days} ngày, gồm ${int(d.images)} lượt ảnh`} />
-            <Stat tone={failed > 0 && "alert"} name="Job lỗi" icon={CircleX} mark={fake} value={int(failed)} unit={ended ? `${share(failed / ended)} số job đã chạy xong` : "chưa job nào chạy xong"} />
-            <Stat tone={open > 0 && "flow"} name="Đang chờ hoặc chạy" icon={Hourglass} mark={open > 0 && fake} value={int(open)} unit={open ? "job chưa xong" : "không job nào đang chờ"} />
-            <Stat tone={d.p50_s !== null && "resource"} name="Thời gian một job" icon={Timer} mark={d.p50_s !== null && fake} value={d.p50_s === null ? "—" : seconds(d.p50_s)} unit={d.p95_s === null ? "chưa có job chạy xong" : `là mức giữa, tính từ lúc gửi. 95% job chạy xong trong ${seconds(d.p95_s)}, kể cả job lỗi.`} />
+            <Stat tone={alarm(failed)} name="Job lỗi" icon={CircleX} mark={fake} value={int(failed)} unit={ended ? `${share(failed / ended)} số job đã chạy xong` : "chưa job nào chạy xong"} />
+            <Stat tone="flow" name="Đang chờ hoặc chạy" icon={Hourglass} mark={open > 0 && fake} value={int(open)} unit={open ? "job chưa xong" : "không job nào đang chờ"} />
+            <Stat tone="resource" name="Thời gian một job" icon={Timer} mark={d.p50_s !== null && fake} value={d.p50_s === null ? "—" : seconds(d.p50_s)} unit={d.p95_s === null ? "chưa có job chạy xong" : `là mức giữa, tính từ lúc gửi. 95% job chạy xong trong ${seconds(d.p95_s)}, kể cả job lỗi.`} />
           </Grid>
           {d.total > 0 && <Daily rows={d.per_day} />}
           {d.total > 0 && (

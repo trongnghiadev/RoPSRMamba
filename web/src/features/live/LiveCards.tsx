@@ -33,7 +33,7 @@ export function DelayScale({ seconds, over }: { seconds: number | null; over: bo
   const at = seconds === null ? (over ? 1 : null) : Math.min(1, Math.max(0, Math.log(seconds / 0.5) / Math.log(600 / 0.5)));
   return (
     <div aria-hidden="true">
-      <div className="relative h-1 rounded-full bg-border">{at !== null && <><div className="part-cyan h-full rounded-full" style={{ width: `${at * 100}%` }} /><i className="absolute top-1/2 size-3 -translate-1/2 rounded-full border-2 border-card bg-foreground" style={{ left: `${at * 100}%` }} /></>}</div>
+      <div className="relative h-1 rounded-full bg-border">{at !== null && <><div className="h-full rounded-full bg-chart-1" style={{ width: `${at * 100}%` }} /><i className="absolute top-1/2 size-3 -translate-1/2 rounded-full border-2 border-card bg-foreground" style={{ left: `${at * 100}%` }} /></>}</div>
       <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>0,5 giây</span><span>10 phút</span></div>
     </div>
   );
@@ -59,7 +59,7 @@ export function Shares({ rows, still }: { rows: Share[]; still: boolean }) {
 }
 
 const R = 8, BAND = 78, GAP = 26, TOP = 14, H = TOP + 2 * BAND + GAP + 32;
-const LANES = [["Gửi vào", "queued", "text-wave-queued"], ["Có dự đoán", "done", "text-wave-done"]] as const;
+const LANES = [["Gửi vào", "queued", "text-sand-1"], ["Có dự đoán", "done", "text-ocean-1"]] as const;
 
 /** Hai đường cùng thang đo: ảnh gửi vào và ảnh có dự đoán. Đường dưới tụt lại so với đường trên là hàng đợi đang dài ra. Chữ có viền nền để đọc được khi đường chạy qua. */
 export function Wave({ rows }: { rows: Minute[] }) {

@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { Loading, Notice, PageHead, Status } from "@/components/Common";
 import { DriftFeature, Ratios } from "./DriftFeature";
 import { Gate, Problem } from "@/components/Gate";
-import { Card, Grid, Meter, Stat, TONES } from "@/components/Card";
+import { Card, Grid, Meter, Stat, TONES, alarm } from "@/components/Card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { type DriftData, FEATURES, headline, nameOf, ranked, status } from "@/lib/drift";
 import { clock, date, int, moment } from "@/lib/format";
@@ -36,7 +36,7 @@ function Drift({ org }: { org: string }) {
       {d && now && (
         <div className={cn("space-y-4", error ? "opacity-85" : null)}>
           <div className={cn("grid gap-4", count > 0 && "@min-[54rem]/content:grid-cols-[42fr_58fr]")}>
-            <Card kind={now.kind === "warning" ? TONES.alert : undefined}>
+            <Card kind={TONES[alarm(d.alert.length)]}>
               <p className="name flex items-center justify-between gap-3">Kết luận lúc này<Gauge aria-hidden="true" className="size-4" /></p>
               <h2 className="mt-3 max-w-[26ch] !text-xl !leading-snug !font-bold tracking-tight text-balance">{title}</h2>
               <div className="mt-3"><Status kind={now.kind}>{now.kind === "warning" ? "Đang báo" : now.kind === "success" ? "Không báo" : "Chưa kết luận"}</Status></div>
@@ -46,11 +46,11 @@ function Drift({ org }: { org: string }) {
             {count > 0 && <Ratios d={d} order={order} newest={d.closed} />}
           </div>
           <Grid>
-            <Stat tone={d.images > 0 && "flow"} name="Ảnh đã gom" icon={Images} value={`${int(d.images)} / ${int(d.window)}`} unit="ảnh của cửa sổ đang gom">
+            <Stat tone="flow" name="Ảnh đã gom" icon={Images} value={`${int(d.images)} / ${int(d.window)}`} unit="ảnh của cửa sổ đang gom">
               <Meter value={d.images} top={d.window} label={`${int(d.images)} trên ${int(d.window)} ảnh của cửa sổ đang gom`} />
             </Stat>
-            <Stat name="Cửa sổ đã xong" icon={Layers} value={int(d.closed)} unit={`mỗi cửa sổ ${int(d.window)} ảnh`} />
-            <Stat name="Lần so cuối" icon={Clock} value={clock(d.last)} unit={date(d.last)} />
+            <Stat tone="model" name="Cửa sổ đã xong" icon={Layers} value={int(d.closed)} unit={`mỗi cửa sổ ${int(d.window)} ảnh`} />
+            <Stat tone="model" name="Lần so cuối" icon={Clock} value={clock(d.last)} unit={date(d.last)} />
           </Grid>
           {count > 0 && (
             <>

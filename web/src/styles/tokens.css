@@ -14,7 +14,7 @@
   --color-muted: #f1f5f9;
   --color-border: #e2e8f0;
   --color-input: #75849d;
-  --color-ring: #0284c7;
+  --color-ring: #1577c9;
   --color-overlay: #020618;
 
   /* hành động: nút, liên kết là xanh nước biển; nền khi trỏ vào là xám */
@@ -30,12 +30,15 @@
   --color-sea-1: #d9eefa;
   --color-sea-2: #f4fafe;
 
-  /* thẻ số, màu theo chủ đề: ocean khối lượng việc và mô hình, sand (cát) việc đang chờ hoặc chạy,
-     kelp (rong biển) tài nguyên, coral (san hô) có lỗi hay cảnh báo, pearl (ngọc trai) con người và quyền.
-     Chữ trên các ô này luôn là ink, ở cả nền sáng và nền tối */
+  /* Năm họ màu của cả hệ thống, mỗi họ một nghĩa ở mọi nơi:
+       ocean (mặt nước)    khối lượng việc và mô hình
+       sand  (cát)         đang chờ, đang chạy, đang gom
+       kelp  (rong biển)   tài nguyên, và việc đã xong tốt
+       coral (san hô)      lỗi và cảnh báo thật
+       pearl (ngọc trai)   con người và quyền, hoặc không có gì phải lo
+     -1 tới -2 là dải của thẻ số, chữ trên đó luôn là ink. Bậc đậm của từng họ, để vẽ hình và biểu tượng trên nền trắng:
+     chart-1 (ocean), waiting (sand), success (kelp), warning và error (coral). */
   --color-ink: #030a16;
-  --color-cyan-1: #38bdf8;
-  --color-cyan-2: #22d3ee;
   --color-ocean-1: #7dc4fb;
   --color-ocean-2: #4ba3f2;
   --color-sand-1: #fde68a;
@@ -51,29 +54,28 @@
   --color-wave-1: #072a42;
   --color-wave-2: #0a3f5f;
   --color-wave-foreground: #ffffff;
-  --color-wave-queued: #fdc48e;
-  --color-wave-done: #67e8f9;
 
-  /* trạng thái của hệ thống, không dùng cho kết quả ROP. success và warning chỉ tô biểu tượng, error tô cả chữ */
-  --color-success: #15803d;
-  --color-success-soft: #f0fbf4;
-  --color-warning: #b45309;
-  --color-warning-soft: #fffaeb;
-  --color-error: #991b1b;
-  --color-error-soft: #fef3f3;
+  /* trạng thái của hệ thống, là bậc đậm của các họ trên; không dùng cho kết quả ROP. Chỉ error được tô chữ */
+  --color-waiting: #8c6500;
+  --color-success: #0f766e;
+  --color-success-soft: #effcf9;
+  --color-warning: #c2410c;
+  --color-warning-soft: #fff7ed;
+  --color-error: #9f1239;
+  --color-error-soft: #fff1f2;
 
   --color-rop: #0f172b;
   --color-photo: #000000;
   --color-photo-foreground: #ffffff;
 
-  --color-chart-1: #0284c7;
+  --color-chart-1: #1577c9;
 
-  --color-heat-1: #e0f2fe;
-  --color-heat-2: #bae6fd;
-  --color-heat-3: #7dd3fc;
-  --color-heat-4: #38bdf8;
-  --color-heat-5: #075985;
-  --color-heat-6: #0a3f5e;
+  --color-heat-1: #e3f1fe;
+  --color-heat-2: #bcdffd;
+  --color-heat-3: #7dc4fb;
+  --color-heat-4: #4ba3f2;
+  --color-heat-5: #005b96;
+  --color-heat-6: #003d66;
   --color-heat-on-dark: #ffffff;
 
   /* phải giống COLORS trong services/inference/gradcam.py */
@@ -115,14 +117,14 @@
   --color-muted: #1d293d;
   --color-border: #1e293c;
   --color-input: #6d7d96;
-  --color-ring: #38bdf8;
+  --color-ring: #4ba3f2;
   --color-overlay: #000000;
 
-  --color-primary: #7dd3fc;
-  --color-primary-hover: #a5e1fd;
-  --color-primary-active: #c3ebfe;
+  --color-primary: #86c8fc;
+  --color-primary-hover: #a3d5fc;
+  --color-primary-active: #c2e3fd;
   --color-primary-foreground: #07202f;
-  --color-link: #7dd3fc;
+  --color-link: #86c8fc;
   --color-accent: #1d293d;
   --color-accent-foreground: #f8fafc;
 
@@ -132,14 +134,15 @@
   --color-sea-1: #12344c;
   --color-sea-2: #0c1f30;
 
-  --color-success: #4ade80;
-  --color-success-soft: #0e2a22;
-  --color-warning: #fbbf24;
-  --color-warning-soft: #2b2513;
-  --color-error: #fecaca;
+  --color-waiting: #fbbf24;
+  --color-success: #2dd4bf;
+  --color-success-soft: #0b2a2b;
+  --color-warning: #fb923c;
+  --color-warning-soft: #2e1c12;
+  --color-error: #fecdd3;
   --color-error-soft: #3a1a22;
 
   --color-rop: #f1f5f9;
 
-  --color-chart-1: #38bdf8;
+  --color-chart-1: #4ba3f2;
 }
