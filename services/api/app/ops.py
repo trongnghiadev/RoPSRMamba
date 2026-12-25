@@ -180,9 +180,17 @@ def data(db):
         {"$group": {"_id": {"experiment": "$_id.experiment", "scale": "$_id.scale", "config": "$_id.config"}, "b": {"$first": "$$ROOT"}}},
         {"$replaceWith": {"$mergeObjects": ["$b", {"_id": "$_id"}]}},
         {"$sort": {"_id.experiment": 1, "_id.scale": 1, "median_s": 1}}])
+    shared = db.images.aggregate([          # nhóm ảnh gần như trùng, gộp theo những nguồn có mặt trong nhóm; khác nhãn là kết luận của lần ghi `dup_summary` gần nhất
+        {"$match": {"dup_group": {"$ne": None}, "status": {"$in": ["ingested", "excluded"]}}},
+        {"$group": {"_id": "$dup_group", "sources": {"$addToSet": "$source"}, "n": {"$sum": 1}, "conflict": {"$max": "$dup_summary.label_conflict"}}},
+        {"$match": {"n": {"$gte": 2}}}, {"$set": {"sources": {"$sortArray": {"input": "$sources", "sortBy": 1}}}},
+        {"$group": {"_id": "$sources", "groups": {"$sum": 1}, "images": {"$sum": "$n"}, "conflicts": {"$sum": {"$cond": ["$conflict", 1, 0]}},
+                    "unchecked": {"$sum": {"$cond": [{"$eq": [{"$type": "$conflict"}, "bool"]}, 0, 1]}}}},
+        {"$sort": {"groups": -1, "_id": 1}}])
     return {
         "sources": [{"source": s, "title": known.get(s, {}).get("title"), "license": known.get(s, {}).get("license"), "declared": known.get(s, {}).get("num_images"),
                      "images": sum(images.get(s, {"by_status": {}})["by_status"].values()), **images.get(s, {"by_status": {}, "last": None})} for s in sorted({*images, *known})],
+        "duplicates": [{"sources": r["_id"], "groups": r["groups"], "images": r["images"], "conflicts": None if r["unchecked"] else r["conflicts"]} for r in shared],
         "version_count": db.data_versions.count_documents({}),
         "versions": [{"id": v["_id"], "created": ts(v["created_at"]), "counts": v["counts"], "commit": v.get("code_commit"), "preprocess": v.get("preprocess_version"),
                       "split": v.get("split_version"), "external": v.get("external_source"), "checksum": v.get("checksum")}

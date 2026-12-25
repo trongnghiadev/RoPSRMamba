@@ -13,6 +13,7 @@ export const ADMIN = {
     orgs: [{ org: "o", jobs: 4, images: 8, failed: 2, p50_s: 5, p95_s: null }], errors: [{ error: "enqueue_failed", jobs: 1 }],
     recent: [job("j1"), job("j2", { status: "failed", error: "1 ảnh lỗi", reasons: ["timed_out"], can: "retry" }), job("j3", { status: "queued", took_s: null, can: "cancel" }), job("j4", { status: "failed", simulated: true })] },
   data: { version_count: 2, sources: [{ source: "s1", title: "Bộ một", license: null, declared: null, images: 3, by_status: { ingested: 2, excluded: 1 }, last: null }],
+    duplicates: [{ sources: ["s1", "s2"], groups: 22, images: 44, conflicts: 4 }, { sources: ["s1"], groups: 3, images: 6, conflicts: null }],
     versions: [{ id: "dv-2", created: 1.7e9, counts: { train: 5 }, commit: null, preprocess: "p", split: "s", external: null, checksum: "a" }, { id: "dv-1", created: 1.6e9, counts: {}, commit: "abc", preprocess: "p", split: "s", external: null, checksum: "a" }],
     sync: [{ collection: "images", watermark: null, run: null, read: null, updated: null }],
     bench: [{ experiment: "E19", scale: "1x", config: "A_khong_pipeline", runs: 5, median_s: 0.6, rss_mb: 300, wrong: 11, last: 1.7e9 }, { experiment: "E19", scale: "1x", config: "B_pipeline", runs: 5, median_s: 3, rss_mb: null, wrong: 0, last: 1.7e9 }] },

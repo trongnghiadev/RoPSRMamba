@@ -17,7 +17,8 @@ React và TypeScript, build bằng Vite thành tệp tĩnh để đặt lên S3 
 | Tải ảnh `/upload/` | `IMAGE_UPLOAD` | `POST /uploads`, `GET /uploads`, `POST /uploads/predict`; đọc lại mỗi 3 giây khi còn ảnh chờ, không thì 30 giây |
 | Drift ảnh đầu vào `/drift/` | `ORG_STATS_VIEW` | `GET /orgs/{org}/drift`, đọc lại mỗi 10 giây, dừng khi thẻ bị ẩn |
 | Dòng thời gian bệnh nhân `/timeline/` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | `GET /orgs/{org}/patients`, `GET /cases/{id}/timeline` |
-| Chi tiết ảnh `/image/?id=`, mở từ dòng thời gian hoặc trang tải ảnh | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
+| Tra cứu ảnh `/explore/`; bộ lọc và số trang nằm trên địa chỉ, `?view=groups` xem các nhóm gần trùng | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /orgs/{org}/images`, `GET /orgs/{org}/duplicates` |
+| Chi tiết ảnh `/image/?id=`, mở từ trang tra cứu, dòng thời gian hoặc trang tải ảnh | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
 | Thống kê chung `/shared/` | `CROSS_ORG_AGGREGATE` | `GET /stats/shared`, `POST /stats/shared/{template}` |
 | Hạ tầng `/admin/system/` | `SYSTEM_STATS_VIEW` | `GET /admin/system`, đọc lại mỗi 30 giây |
 | Job suy luận `/admin/jobs/` | `JOB_ADMIN` | `GET /admin/jobs`, `POST /admin/jobs/{id}/cancel` và `/retry` |

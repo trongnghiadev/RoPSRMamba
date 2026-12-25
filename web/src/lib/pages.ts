@@ -1,8 +1,9 @@
-import { Activity, Boxes, Building2, CalendarDays, ChartColumn, Database, Gauge, ListChecks, ScrollText, Server, ShieldCheck, Upload, UsersRound } from "lucide-react";
+import { Activity, Boxes, Building2, CalendarDays, ChartColumn, Database, Gauge, Images, ListChecks, ScrollText, Server, ShieldCheck, Upload, UsersRound } from "lucide-react";
 
 /** `group`: nhóm trong thanh bên. `needs`: phải có đủ mọi mục; mục viết `A|B` thì có một trong hai là được. */
 export const PAGES = [
   { href: "/upload/", icon: Upload, group: "Ảnh và bệnh nhân", name: "Tải ảnh", about: "Tải ảnh đáy mắt lên, xem ảnh đã được nhận và có dự đoán chưa.", needs: ["IMAGE_UPLOAD"], who: "kỹ thuật viên và bác sĩ" },
+  { href: "/explore/", icon: Images, group: "Ảnh và bệnh nhân", name: "Tra cứu ảnh", about: "Lọc ảnh của đơn vị theo nhãn, tập chia, lưu ý, máy chụp; xem các ảnh gần như trùng nhau.", needs: ["IMAGE_VIEW", "RESULT_VIEW"], who: "người được xem ảnh và kết quả của đơn vị" },
   { href: "/timeline/", icon: CalendarDays, group: "Ảnh và bệnh nhân", name: "Dòng thời gian bệnh nhân", about: "Mọi lượt khám của một bệnh nhân: nhãn, dự đoán của mô hình và các mốc.", needs: ["CASE_READ", "RESULT_VIEW", "COMPARE_VIEW"], who: "bác sĩ" },
   { href: "/live/", icon: Activity, group: "Vận hành mô hình", name: "Phát lại trực tiếp", about: "Số ảnh đã có dự đoán, số đang chờ, độ trễ và cảnh báo drift theo từng phút.", needs: ["ORG_STATS_VIEW"], who: "quản trị đơn vị" },
   { href: "/drift/", icon: Gauge, group: "Vận hành mô hình", name: "Drift ảnh đầu vào", about: "Ảnh mới của đơn vị khác ảnh dùng để huấn luyện bao nhiêu, theo từng 100 ảnh.", needs: ["ORG_STATS_VIEW"], who: "quản trị đơn vị" },

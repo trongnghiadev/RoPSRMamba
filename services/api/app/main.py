@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import access, auth, lineage, ops, registry, shared_stats, similar, timeline, uploads
+from services.api.app import access, auth, explore, lineage, ops, registry, shared_stats, similar, timeline, uploads
 from services.api.app.access import BIT, names_of
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
@@ -343,14 +343,14 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         """Thông tin và đường dẫn tạm tới bản xem 512 px. Ảnh gốc cần `IMAGE_DOWNLOAD_ORIGINAL` nên không trả ở đây. `label` là nhãn của bộ dữ liệu."""
         guard(u, "image", "IMAGE_VIEW", "RESULT_VIEW")
         d = db.images.find_one({"_id": image_id, "org_id": u.org_id, "status": "ingested"},
-                               {"source": 1, "device": 1, "eye": 1, "width": 1, "height": 1, "case_id": 1, "labels.unified": 1, "qc.flags": 1})
+                               {"source": 1, "device": 1, "eye": 1, "width": 1, "height": 1, "case_id": 1, "labels.unified": 1, "qc.flags": 1, "dup_group": 1, "also_seen_at.org_id": 1, "also_seen_at.source": 1})
         if d is None:
             raise HTTPException(404, "not_found")
         label = (d.get("labels") or {}).get("unified") or {}
         d["case_id"] = None if d.get("case_id") == "case_unassigned" else d.get("case_id")
         return {"image_id": image_id, **{k: d.get(k) for k in ("source", "device", "eye", "width", "height", "case_id")},
                 "label": {k: label.get(k) for k in ("rop_binary", "rop_stage", "aggressive_rop", "plus_status", "treated")},
-                "qc_flags": (d.get("qc") or {}).get("flags") or [],
+                "qc_flags": explore.flags_of_one(db, u.org_id, d),
                 "preview": temporary(f"objects/silver/pv={PREVIEW_PV}/{image_id}.png"), "expires_in": URL_TTL}
 
     @app.get("/images/{image_id}/prediction")
@@ -439,6 +439,31 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
             {"$match": {"org_id": org, "patient_key": {"$ne": None}}},
             {"$group": {"_id": "$patient_key", "case_id": {"$min": "$_id"}, "visits": {"$sum": 1}, "ga_weeks": {"$first": "$ga_weeks"}}},
             {"$match": {"visits": {"$gte": min_visits}}}, {"$sort": {"visits": -1, "case_id": 1}}, {"$limit": limit}, {"$project": {"_id": 0}}]))
+
+    @app.get("/orgs/{org}/images")
+    def list_images(org: str, status: Literal["ingested", "excluded"] = "ingested", label: Literal[tuple(explore.LABELS)] | None = None,
+                    split: Literal[(*explore.SPLITS, "none")] | None = None, dup: Literal["near", "exact"] | None = None,
+                    flag: str | None = Query(None, max_length=60), device: str | None = Query(None, max_length=100), source: str | None = Query(None, max_length=60),
+                    page: int = Query(0, ge=0, le=1000), u: User = Depends(current_user)):
+        """Ảnh của đơn vị theo bộ lọc, kèm số ảnh của từng lựa chọn. `none` là "không có": không có cờ, không thuộc tập nào, không ghi máy chụp."""
+        guard(u, "explore", "IMAGE_VIEW", "RESULT_VIEW")
+        same_org(u, org)
+        chosen = {"status": status, "label": label, "split": split, "dup": dup, "flag": flag or None, "device": device or None, "source": source or None}
+        return explore.images(db, org, chosen, page, lambda i: temporary(f"objects/thumbs/{i}.webp"))
+
+    @app.get("/orgs/{org}/images/summary")
+    def images_summary(org: str, u: User = Depends(current_user)):
+        """Chỉ các số đếm, cho trang chính: không mở ảnh nào."""
+        guard(u, "explore", "IMAGE_VIEW", "RESULT_VIEW")
+        same_org(u, org)
+        return explore.summary(db, explore.own_of(db, org))
+
+    @app.get("/orgs/{org}/duplicates")
+    def list_duplicates(org: str, page: int = Query(0, ge=0, le=1000), u: User = Depends(current_user)):
+        """Các nhóm ảnh gần như trùng trong đơn vị và điều không khớp trong mỗi nhóm."""
+        guard(u, "explore", "IMAGE_VIEW", "RESULT_VIEW")
+        same_org(u, org)
+        return explore.duplicates(db, org, page, lambda i: temporary(f"objects/thumbs/{i}.webp"))
 
     @app.get("/orgs/{org}/dashboard")
     def dashboard(org: str, u: User = Depends(current_user)):

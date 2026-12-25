@@ -142,6 +142,7 @@ export const modelParts = (id: string) => { const [name, version = ""] = id.spli
 export type DataData = {
   version_count: number;
   sources: { source: string; title: string | null; license: string | null; declared: number | null; images: number; by_status: Record<string, number>; last: number | null }[];
+  duplicates: { sources: string[]; groups: number; images: number; conflicts: number | null }[];
   versions: { id: string; created: number; counts: Record<string, number>; commit: string | null; preprocess: string | null; split: string | null; external: string | null; checksum: string | null }[];
   sync: { collection: string; watermark: number | null; run: string | null; read: number | null; updated: number | null }[];
   bench: { experiment: string; scale: string; config: string; runs: number; median_s: number; rss_mb: number | null; wrong: number | null; last: number }[];

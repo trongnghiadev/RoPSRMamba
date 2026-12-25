@@ -40,6 +40,15 @@ export default function Data() {
               ))}</TableBody>
             </Table>
           </Card>
+          {d.duplicates.length > 0 && (
+            <Card>
+              <CardHead title="Ảnh gần như trùng" about="Máy tìm bằng cách so hình và mạch máu, vẫn có thể nhầm. Nhóm có ảnh từ hai nguồn nghĩa là một bệnh nhân có thể nằm ở cả hai bộ dữ liệu, nên cả nhóm phải nằm cùng một phía khi chia tập." />
+              <Table label="Ảnh gần như trùng theo nguồn">
+                <TableHeader><tr><TableHead>Nguồn của các ảnh trong nhóm</TableHead><TableHead num>Số nhóm</TableHead><TableHead num>Số ảnh</TableHead><TableHead num>Nhóm khác nhãn</TableHead></tr></TableHeader>
+                <TableBody>{d.duplicates.map((x) => <TableRow key={x.sources.join()}><TableCell className="font-medium">{x.sources.length > 1 ? x.sources.join(" và ") : `Chỉ trong ${x.sources[0]}`}</TableCell><TableCell num>{int(x.groups)}</TableCell><TableCell num>{int(x.images)}</TableCell><TableCell num>{x.conflicts === null ? "—" : int(x.conflicts)}</TableCell></TableRow>)}</TableBody>
+              </Table>
+            </Card>
+          )}
           <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-2">
             <Card className="space-y-4">
               <h2>Phiên bản dữ liệu mới nhất</h2>
