@@ -102,7 +102,7 @@ export function Meter({ value, top, spend = 0, label }: { value: number; top: nu
   );
 }
 
-/** Con mắt vẽ bằng công thức, chỉ để trang trí. Nơi nào dùng cũng phải ghi "Hình minh họa" bên dưới. */
+/** Con mắt nhìn thẳng, vẽ bằng công thức, chỉ để trang trí. Nơi nào dùng cũng phải ghi "Hình minh họa" bên dưới. */
 export function Eye({ className, children }: { className?: string; children?: React.ReactNode }) {
   return (
     <m.div aria-hidden="true" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7, ease: [0.2, 0.8, 0.2, 1] }} className={cn("relative aspect-square w-full max-w-[410px]", className)}>

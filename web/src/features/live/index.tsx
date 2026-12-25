@@ -44,8 +44,8 @@ function Live({ org }: { org: string }) {
         <div className={cn("space-y-4", still && "still", error ? "opacity-85" : null)}>
           <div className={cn("sea grid gap-4 rounded-xl border p-3 @xl/content:p-4", busy && "@2xl/content:grid-cols-2 @min-[62rem]/content:grid-cols-[27fr_46fr_27fr]")}>
             <div className={cn("flex min-w-0 flex-col items-center", busy && "@2xl/content:col-span-2 @min-[62rem]/content:col-span-1 @min-[62rem]/content:col-start-2 @min-[62rem]/content:row-start-1")}>
-              <Eye className="-my-2 max-w-[340px]"><div className={cn("hotspot absolute top-[47%] left-[60%] size-[15%]", !idle && t.done > 0 && data.drift_now && "alert")} /></Eye>
-              <div className="relative -mt-6 flex flex-col items-center text-center">
+              <Eye className="-my-2 max-w-[340px]"><div className={cn("hotspot absolute top-[26%] left-[67%] size-[13%]", !idle && t.done > 0 && data.drift_now && "alert")} /></Eye>
+              <div className="relative mt-4 flex flex-col items-center text-center">
                 {idle
                   ? <Notice className="max-w-xl text-left">Chưa có ảnh nào trong {span} phút qua.{data.waiting > 0 && ` Còn khoảng ${int(data.waiting)} ảnh gửi trước đó đang chờ.`} Chạy <code>python -m services.ropctl replay</code> để phát lại lượt khám.</Notice>
                   : <>
