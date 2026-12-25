@@ -46,7 +46,7 @@ test("mục Component kể đủ mọi component dùng chung và không kể tê
   const part = doc.slice(doc.indexOf("## 7. Component"), doc.indexOf("## 8. "));
   const named = new Set([...part.matchAll(/^\| `([A-Z]\w+)`/gm)].map((m) => m[1]));
   const exported = (p: string) => [...read(p).matchAll(/^export (?:function|const) ([A-Z][a-z]\w*)/gm)].map((m) => m[1]);
-  const shared = ["components/Glass", "components/Common", "components/Gate", "components/DataTable", "components/Link", "components/layout/Shell", "components/layout/AppSidebar", "components/layout/Header", "features/live/LiveCards"].flatMap((f) => exported(`src/${f}.tsx`));
+  const shared = ["components/Glass", "components/Common", "components/Confirm", "components/Gate", "components/DataTable", "components/Link", "components/layout/Shell", "components/layout/AppSidebar", "components/layout/Header", "features/live/LiveCards"].flatMap((f) => exported(`src/${f}.tsx`));
   const ui = readdirSync("src/components/ui").map((f) => f.replace(".tsx", "").replace(/(^|-)(\w)/g, (_, __, c) => c.toUpperCase()));
   expect([...named].sort()).toEqual([...new Set([...shared, ...ui])].sort());
   const button = read("src/components/ui/button.tsx");

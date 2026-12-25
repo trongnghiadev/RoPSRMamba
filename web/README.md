@@ -19,6 +19,16 @@ React và TypeScript, build bằng Vite thành tệp tĩnh để đặt lên S3 
 | Dòng thời gian bệnh nhân `/timeline/` | `CASE_READ`, `RESULT_VIEW`, `COMPARE_VIEW` | `GET /orgs/{org}/patients`, `GET /cases/{id}/timeline` |
 | Chi tiết ảnh `/image/?id=`, mở từ dòng thời gian hoặc trang tải ảnh | `IMAGE_VIEW`, `RESULT_VIEW` | `GET /images/{id}` và `/prediction`, `/similar`, `/lineage`, `/gradcam` |
 | Thống kê chung `/shared/` | `CROSS_ORG_AGGREGATE` | `GET /stats/shared`, `POST /stats/shared/{template}` |
+| Hạ tầng `/admin/system/` | `SYSTEM_STATS_VIEW` | `GET /admin/system`, đọc lại mỗi 30 giây |
+| Job suy luận `/admin/jobs/` | `JOB_ADMIN` | `GET /admin/jobs`, `POST /admin/jobs/{id}/cancel` và `/retry` |
+| Dữ liệu và pipeline `/admin/data/` | `SYSTEM_STATS_VIEW` | `GET /admin/data` |
+| Mô hình `/admin/models/` | `MODEL_MANAGE`; kích hoạt cần `MODEL_ACTIVATE` | `GET /admin/models`, `POST /admin/models/{id}/activate` |
+| Tài khoản và quyền `/admin/users/` | `ORG_USER_MANAGE` (đơn vị mình) hoặc `ORG_MANAGE` | `GET /admin/users`, `PATCH /admin/users/{id}` |
+| Đơn vị `/admin/orgs/` | `ORG_MANAGE` | `GET /admin/orgs`, `PATCH /admin/orgs/{id}` |
+| Bảo mật `/admin/security/` | `AUDIT_VIEW_ALL` | `GET /admin/security` |
+| Nhật ký `/admin/audit/` | `AUDIT_VIEW_ORG` (đơn vị mình) hoặc `AUDIT_VIEW_ALL` | `GET /admin/audit` |
+
+Khu quản trị chưa làm: tạo tài khoản hay đơn vị, gán vai trò quản trị hệ thống, cấp quyền liên đơn vị có người thứ hai duyệt, mở ca theo quyền hỗ trợ, số liệu của Lambda, Glue và chi phí AWS. Xem bằng tài khoản mô phỏng `usr_sysadmin`.
 
 ## Chạy trên máy
 
@@ -68,7 +78,7 @@ npm --prefix web run dev
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
 - Component gốc ở `src/components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
 - **Mã màu chỉ nằm trong `src/styles/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
-- Kết quả ROP (`RopBadge`, lớp `.mark`) phân biệt bằng hình: đặc là có, rỗng là không, viền đứt là chưa rõ. Không dùng màu trạng thái (`Notice`) cho kết quả ROP.
+- Kết quả ROP (`Rop`, lớp `.mark`) phân biệt bằng hình: tròn là nhãn, vuông là dự đoán; đặc là có, rỗng là không, viền đứt là chưa rõ. Không dùng màu trạng thái (`Notice`) cho kết quả ROP.
 - Số giả lập, chưa hiệu chỉnh, chưa xác nhận hay có nhiễu phải có nhãn `Origin` ngay cạnh. Trang trực tiếp chưa gắn nhãn nơi đo, vì `/live` không cho biết suy luận chạy trên máy hay trên Lambda.
 - Chữ dùng Inter, đóng gói cùng web; số trong bảng và ô chỉ số thêm lớp `.num` để mọi chữ số rộng bằng nhau.
 

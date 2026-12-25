@@ -90,7 +90,7 @@ Chữ nằm thẳng trên sân khấu chỉ dùng `foreground`. Màu phụ và m
 | `primary-active` | `#2f4566` | `#a5d8ea` | nút chính khi nhấn |
 | `primary-foreground` | `#ffffff` | `#0d182c` | chữ trên nền `primary` |
 | `link` | `#064a6e` | `#a5e8fa` | liên kết trong thẻ, luôn có gạch chân; trên sân khấu liên kết dùng `foreground` |
-| `secondary` | `#dcecf4` | `#0c2739` | nút phụ, vòng tròn biểu tượng, viên trạng thái thường |
+| `secondary` | `#dcecf4` | `#0c2739` | nút phụ, vòng tròn biểu tượng |
 | `secondary-foreground` | `#061321` | `#f5fbfe` | chữ trên `secondary` |
 | `accent` | `#bfe4f0` | `#164459` | dòng đang trỏ trong menu và bảng, cột đang chọn trong biểu đồ |
 | `accent-foreground` | `#061321` | `#ffffff` | chữ trên `accent` |
@@ -222,7 +222,8 @@ Font Inter, bốn độ đậm 400, 500, 600, 700, đóng gói trong bản build
 | Chữ thường | 1rem | 400; giá trị trong `Fact` là 500 | mặc định, mỗi dòng tối đa 70 ký tự |
 | Tên của một giá trị | 0,9375rem | 500 | `.name` |
 | Ghi chú, bảng, nút, thanh bên | 0,9375rem | 400 tới 600 | `.note`, `text-sm` |
-| Nhãn kết quả ROP, viên trạng thái, tên cột, tên nhóm ở thanh bên | 0,875rem | 500 tới 600 | `text-xs` |
+| Tên cột, tên nhóm ở thanh bên | 0,875rem | 500 tới 600 | `text-xs` |
+| Trạng thái, nguồn gốc của số | 0,9375rem | 500; 400 | `Status`; `Origin` |
 | Nhãn trong biểu đồ | 13px thật trên màn hình | 400 | `.plot text`, hình vẽ theo `useWidth` |
 
 - Chữ nhỏ nhất là 14px, riêng nhãn trong biểu đồ là 13px. `text-xs` và `text-sm` đã đổi thành 14px và 15px, lớn hơn mặc định của Tailwind.
@@ -237,9 +238,11 @@ Mọi thẻ đọc từ trên xuống, chữ sát lề trái:
 1. Tên của thẻ hoặc của giá trị. Có biểu tượng thì đứng cùng dòng, bên trái tên.
 2. Con số hoặc câu trả lời, to và đậm nhất thẻ.
 3. Đơn vị hoặc giải thích, màu phụ, nằm ở dòng riêng dưới con số.
-4. Trạng thái (`Pill`), rồi tới hình hoặc thanh.
+4. Trạng thái (`Status`), rồi tới hình hoặc thanh.
 
-Không đặt tên ở dưới số, không để hai cụm chữ kéo về hai mép thẻ, không lặp một ý bằng cả câu lẫn nhãn. Ngoại lệ: cung tròn đặt số trong lòng và căn giữa; danh sách tỉ lệ đặt phần trăm ở mép phải để so theo cột; thẻ trạng thái drift đặt viên trạng thái ở góc.
+Nguồn gốc của số (`Origin`) đứng ngay sau con số, trên cùng dòng, như một đơn vị đo. Không đóng khung, không tô nền quanh một hai chữ: khung chỉ dành cho thứ bấm được.
+
+Không đặt tên ở dưới số, không để hai cụm chữ kéo về hai mép thẻ, không lặp một ý bằng cả câu lẫn nhãn. Ngoại lệ: cung tròn đặt số trong lòng và căn giữa; danh sách tỉ lệ đặt phần trăm ở mép phải để so theo cột; thẻ trạng thái drift đặt trạng thái ở góc.
 
 ## 4. Khoảng cách, bo góc, bóng
 
@@ -353,13 +356,15 @@ Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 18px trong `C
 |---|---|---|
 | `PageHead` | tên trang | `about`: một đoạn ngắn. `back`: đường về trang trước. `side`: bộ chọn áp dụng cho cả trang |
 | `Notice` | trạng thái của hệ thống | `neutral`, `success`, `warning`, `error`; đặt cạnh phần bị ảnh hưởng. Chỉ `error` được đọc lên ngay |
-| `Pill` | trạng thái viết ngắn | nền màu nhạt, luôn có biểu tượng; `busy` thì xoay. Câu dài hoặc cần làm gì tiếp thì dùng `Notice` |
+| `Status` | trạng thái viết ngắn | dấu hiệu rồi tới chữ, không khung không nền. Bình thường là chấm đặc, chưa có gì là vòng rỗng, cần xem là tam giác, lỗi là bát giác; `busy` thì xoay. Câu dài hoặc cần làm gì tiếp thì dùng `Notice` |
 | `Segments` | khung của nhóm nút chọn một | chứa các `Button` `segment`; bắt buộc có `aria-label` |
 | `Problem` | lỗi từ API | tự đổi mã lỗi thành câu tiếng Việt; hết phiên thì có đường tới trang đăng nhập |
-| `RopBadge` | nhãn hoặc dự đoán | xem mục 9 |
-| `Origin` | nguồn gốc của con số | "Giả lập", "Chưa hiệu chỉnh", "Chưa xác nhận", "Có nhiễu" |
+| `Rop` | kết quả ROP | hình rồi tới chữ; `of` là `label` (tròn) hoặc `prediction` (vuông); xem mục 9 |
+| `RopShape` | riêng phần hình của `Rop` | chú thích của dòng thời gian |
+| `Origin` | nguồn gốc của con số | "Giả lập", "Chưa hiệu chỉnh", "Chưa xác nhận", "Có nhiễu". Chữ thường màu phụ, gạch chân chấm, trỏ vào thì hiện giải thích |
 | `Fact` | một điều đã biết và tên của nó | ô nhỏ trong thẻ, nằm trong `dl` |
 | `Loading` | đang tải | đặt chiều cao gần với khối đầu tiên sẽ hiện; người dùng trình đọc màn hình nghe "Đang tải…" |
+| `Confirm` | nút của việc có hậu quả | nằm ở `Confirm.tsx`. Hỏi lại, giữ nguyên câu hỏi dù số trên trang đổi, nói rõ điều gì sẽ đổi rồi mới làm; lỗi thì hộp vẫn mở và nói lý do; xong thì tiêu điểm về đầu nội dung |
 | `Gate` | bọc mọi trang trừ trang đầu | lo việc chưa đăng nhập, không có quyền và đang kiểm tra phiên |
 
 ### Bảng và liên kết
@@ -381,7 +386,8 @@ Biểu tượng lấy từ Lucide, 16px trong nút và thanh bên, 18px trong `C
 | `Button` `segment` | chọn một trong vài cách xem | đặt trong `Segments`, cỡ `segment`; đang chọn thì nền `primary` |
 | `NativeSelect` | chọn một trong nhiều mục | luôn có nhãn; dùng ô chọn của trình duyệt nên chạy tốt trên điện thoại |
 | `Table` | bảng ngắn, không cần sắp xếp | bắt buộc có `label`; cao tối đa 560px rồi cuộn trong khung, giữ hàng tiêu đề; cột số thêm `num` |
-| `Badge` | nền của `RopBadge` và `Origin` | không dùng trực tiếp |
+| `Input` | ô gõ chữ | luôn có nhãn |
+| `AlertDialog` | nền của `Confirm` | không dùng trực tiếp |
 | `Alert` | nền của `Notice` | không dùng trực tiếp |
 | `Skeleton` | nền của `Loading` | không dùng trực tiếp |
 | `Sidebar` | nền của `AppSidebar` | Ctrl+B để thu gọn hay mở, nhớ trên máy |
@@ -434,7 +440,7 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 | Không | rỗng, viền liền | "Không ROP" |
 | Chưa rõ | rỗng, viền đứt | "Chưa rõ" |
 
-Trong dòng thời gian, hình tròn là nhãn của bộ dữ liệu, hình vuông là dự đoán của mô hình. Cùng quy tắc đặc, rỗng, viền đứt.
+Ở mọi trang, hình tròn là nhãn của bộ dữ liệu, hình vuông là dự đoán của mô hình. Cùng quy tắc đặc, rỗng, viền đứt.
 
 - "Dự đoán" là của mô hình, "Nhãn" là của bộ dữ liệu. Không trộn hai từ này và không viết "chẩn đoán" cho cả hai.
 - Ở trang ảnh, điểm có ROP đi kèm ngưỡng; nhãn "Chưa hiệu chỉnh" và "Giả lập" nằm ngay dưới số. Trong bảng của dòng thời gian, các chữ này nằm ở tiêu đề cột.
@@ -505,13 +511,23 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 
 | Trang | Bố cục khi đủ rộng |
 |---|---|
-| Trang chính `/` | mỗi trang một thẻ: biểu tượng, tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi viên trạng thái; cả thẻ bấm được. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì viên trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. Khi chưa đăng nhập là bảng chọn tài khoản mô phỏng ở giữa |
+| Trang chính `/` | mỗi trang một thẻ: biểu tượng, tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi trạng thái; cả thẻ bấm được. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. Khi chưa đăng nhập là bảng chọn tài khoản mô phỏng ở giữa |
 | Tải ảnh `/upload/` | hai khối chồng nhau: chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi) và ảnh đã tải, có nhóm nút lọc theo tình trạng kèm số ảnh của từng nhóm |
 | Phát lại trực tiếp `/live/` | khối nền biển có ba cột: nhịp và tỉ lệ; con mắt, số chính và ba ô; vận hành. Bên dưới là biểu đồ theo phút chiếm cả hàng, đổi được sang bảng |
 | Drift `/drift/` | hàng đầu: trạng thái viết to bên trái; bên phải là PSI so với ngưỡng của mọi đặc trưng. Hàng dưới: cửa sổ đang gom. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |
 | Dòng thời gian `/timeline/` | bộ chọn bệnh nhân ngay dưới tên trang; hình các lượt chiếm cả hàng; dưới: lượt đang chọn bên trái, ảnh của lượt đó bên phải, hai nút để sang lượt trước và lượt sau |
 | Chi tiết ảnh `/image/` | trái: ảnh, đứng yên khi cuộn; phải: dự đoán, thông tin ảnh, chuỗi truy vết với điều còn thiếu nằm đúng ở mắt xích của nó, mã băm thu gọn. Dưới cùng là tám ảnh tương tự, bốn ảnh một hàng |
 | Thống kê chung `/shared/` | trái: ngân sách ε; phải: danh sách bảng, mỗi bảng một dòng có nút ghi giá. Bảng kết quả chiếm cả hàng bên dưới |
+| Hạ tầng `/admin/system/` | mỗi phần của hệ thống một thẻ; dưới: dung lượng MongoDB theo bảng, thông tin API và khóa đang giữ |
+| Job suy luận `/admin/jobs/` | bộ chọn đơn vị và khoảng ngày cạnh tên trang; bốn con số; biểu đồ theo ngày, phần lỗi kẻ sọc; theo đơn vị và lỗi hay gặp; job gần đây có nút hủy, chạy lại |
+| Dữ liệu và pipeline `/admin/data/` | ảnh theo nguồn; phiên bản dữ liệu cạnh lần đồng bộ; các lần đo tốc độ, cách nào trả lời sai thì ghi rõ |
+| Mô hình `/admin/models/` | mô hình đang dùng, rồi bảng các mô hình với nút kích hoạt |
+| Tài khoản và quyền `/admin/users/` | bảng tài khoản có tìm và lọc, rồi bảng quyền theo vai trò. `?id=` mở một tài khoản: trạng thái cạnh vai trò, dưới là từng quyền với kết quả tính lại ngay khi sửa |
+| Đơn vị `/admin/orgs/` | mỗi đơn vị một thẻ. `?id=` mở một đơn vị: thông tin và nút khóa bên trái, tính năng bên phải |
+| Bảo mật `/admin/security/` | ba con số; các điều đã kiểm, cần sửa đứng đầu; quyền hỗ trợ đang mở |
+| Nhật ký `/admin/audit/` | bộ lọc, rồi bảng: lúc nào, ai, việc gì, đổi gì |
+
+Trang quản trị dùng khung `Board` (`src/features/admin/Board.tsx`): kiểm quyền, đọc lại định kỳ, lỗi thì giữ số cũ và nói rõ. Trang sửa giữ phần đang sửa khi số mới về; có người khác vừa sửa thì không cho lưu đè.
 
 ## 15. Thêm một trang mới
 
@@ -532,6 +548,6 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 | Tương phản, mù màu, màu viết ngoài token, tên màu không có thật, font ngoài, thang Grad-CAM | `tests/tokens.test.ts` |
 | Tệp này khớp với token, tương phản và component | `tests/design-system.test.ts` |
 | Cấu trúc trang bằng axe, các trạng thái đang tải, lỗi, không có quyền, chuyển trang, tìm nhanh, đổi nền, menu | `tests/a11y.test.tsx` |
-| Hành vi từng trang | `tests/pages.test.tsx`, `tests/upload.test.tsx` |
+| Hành vi từng trang | `tests/pages.test.tsx`, `tests/upload.test.tsx`, `tests/admin.test.tsx` |
 
 Test chạy trong jsdom nên không thấy trang được vẽ ra sao. Tràn ngang, chữ chồng nhau và màu thật trên kính phải xem bằng trình duyệt, ở cả hai nền.

@@ -1,6 +1,6 @@
 import { Link } from "@/components/Link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loading, Notice, Pill, Segments } from "@/components/Common";
+import { Loading, Notice, Status, Segments } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Card } from "@/components/Glass";
@@ -11,7 +11,7 @@ import { clock, date, int } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
 import { pending, predictionLook, type Stage, stage, stateLook, type Upload } from "@/lib/upload";
 
-const State = ({ look }: { look: ReturnType<typeof stateLook> | null }) => (look ? <Pill kind={look.kind} busy={look.busy}>{look.text}</Pill> : <>—</>);
+const State = ({ look }: { look: ReturnType<typeof stateLook> | null }) => (look ? <Status kind={look.kind} busy={look.busy}>{look.text}</Status> : <>—</>);
 
 const SHOW: [Stage | "all", string][] = [["all", "Tất cả"], ["wait", "Đang chờ"], ["look", "Cần xem lại"], ["done", "Đã xong"]];
 

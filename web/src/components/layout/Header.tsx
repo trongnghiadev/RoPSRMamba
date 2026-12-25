@@ -4,7 +4,7 @@ import { ChevronDown, House, LogOut, Monitor, Moon, SearchIcon, Sun } from "luci
 import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { initials } from "@/lib/format";
+import { initials, plain } from "@/lib/format";
 import { groups } from "@/lib/pages";
 import type { Me } from "@/lib/session";
 import { setTheme, type Theme, THEMES, useTheme } from "@/lib/theme";
@@ -51,8 +51,6 @@ export function Account({ me, signOut }: { me: Me; signOut: () => void }) {
   );
 }
 
-/** Gõ "tai anh" cũng ra "Tải ảnh". */
-const plain = (s: string) => [s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D")];
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** Tìm nhanh bằng Ctrl+K: mở một trang hoặc đổi nền mà không cần chuột. */
@@ -75,12 +73,12 @@ export function QuickSearch({ me, signOut }: { me: Me; signOut: () => void }) {
         <CommandInput placeholder="Gõ tên trang hoặc thao tác" />
         <CommandList>
           <CommandEmpty>Không có trang hay thao tác nào khớp.</CommandEmpty>
-          <CommandGroup heading="Bắt đầu"><CommandItem keywords={plain("Trang chính")} onSelect={run(() => go({ to: "/" }))}><House aria-hidden="true" />Trang chính</CommandItem></CommandGroup>
+          <CommandGroup heading="Bắt đầu"><CommandItem keywords={[plain("Trang chính")]} onSelect={run(() => go({ to: "/" }))}><House aria-hidden="true" />Trang chính</CommandItem></CommandGroup>
           {groups(me.permissions).map((g) => (
-            <CommandGroup key={g.name} heading={g.name}>{g.pages.map((p) => <CommandItem key={p.href} keywords={plain(p.name)} onSelect={run(() => go({ to: p.href }))}><p.icon aria-hidden="true" />{p.name}</CommandItem>)}</CommandGroup>
+            <CommandGroup key={g.name} heading={g.name}>{g.pages.map((p) => <CommandItem key={p.href} keywords={[plain(p.name)]} onSelect={run(() => go({ to: p.href }))}><p.icon aria-hidden="true" />{p.name}</CommandItem>)}</CommandGroup>
           ))}
-          <CommandGroup heading="Giao diện">{EACH.map((t) => { const Icon = ICONS[t]; return <CommandItem key={t} keywords={plain(THEMES[t])} onSelect={run(() => setTheme(t))}><Icon aria-hidden="true" />{THEMES[t]}</CommandItem>; })}</CommandGroup>
-          <CommandGroup heading="Tài khoản"><CommandItem keywords={plain("Đăng xuất")} onSelect={run(signOut)}><LogOut aria-hidden="true" />Đăng xuất</CommandItem></CommandGroup>
+          <CommandGroup heading="Giao diện">{EACH.map((t) => { const Icon = ICONS[t]; return <CommandItem key={t} keywords={[plain(THEMES[t])]} onSelect={run(() => setTheme(t))}><Icon aria-hidden="true" />{THEMES[t]}</CommandItem>; })}</CommandGroup>
+          <CommandGroup heading="Tài khoản"><CommandItem keywords={[plain("Đăng xuất")]} onSelect={run(signOut)}><LogOut aria-hidden="true" />Đăng xuất</CommandItem></CommandGroup>
         </CommandList>
       </CommandDialog>
     </>

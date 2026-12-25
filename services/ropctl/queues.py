@@ -28,6 +28,10 @@ class LocalQueue:
             self.peak = max(self.peak, len(self.items))
             self.cond.notify_all()
 
+    def stats(self):
+        with self.cond:
+            return {"kind": "local", "waiting": len(self.items), "running": self.active, "dead": len(self.dead)}
+
     def _work(self):
         while True:
             with self.cond:

@@ -90,16 +90,20 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   try {
     return await go(s.token);
   } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 401 || e.code === "user_disabled") throw e;
+    if (!(e instanceof ApiError) || e.status !== 401 || e.code === "user_disabled" || e.code === "org_locked") throw e;
     return go((await renew(s)).token);
   }
 }
+
+/** Gửi một thay đổi kèm nội dung JSON. */
+export const send = <T,>(method: "POST" | "PATCH", path: string, body: unknown = {}) => request<T>(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 const MESSAGES: Record<string, string> = {
   network: "Không kết nối được API. Kiểm tra API đang chạy ở cổng 8000.",
   signed_out: "Bạn chưa đăng nhập.",
   invalid_token: "Phiên đăng nhập không hợp lệ. Hãy đăng nhập lại.",
   user_disabled: "Tài khoản này đã bị khóa.",
+  org_locked: "Đơn vị của tài khoản này đang bị khóa.",
   missing_permission: "Tài khoản này không có quyền xem mục này.",
   rate_limited: "Bạn gọi quá nhiều lần trong một phút. Chờ một chút rồi thử lại.",
   not_found: "Không tìm thấy trong đơn vị của bạn.",
@@ -114,6 +118,21 @@ const MESSAGES: Record<string, string> = {
   no_vector: "Ảnh này chưa có vector đặc trưng nên không tìm được ảnh tương tự.",
   search_busy: "Đang có nhiều lượt tìm cùng lúc. Chờ vài giây rồi thử lại.",
   query_in_progress: "Một câu hỏi khác của bạn đang chạy. Chờ xong rồi thử lại.",
+  self_change: "Bạn không đổi được quyền hay trạng thái của chính mình.",
+  role_not_assignable: "Vai trò này không gán được ở đây. Mỗi tài khoản cần ít nhất một vai trò của đơn vị.",
+  grant_outside_org_grantable: "Quyền này không cấp thêm hay gỡ được ở đây.",
+  grant_bits_not_held: "Bạn chỉ cấp thêm được quyền mà chính bạn đang có.",
+  system_account: "Quyền của quản trị hệ thống không đổi được trên trang web.",
+  feature_not_allowed: "Tính năng này chỉ dành cho quản trị hệ thống, không bật cho đơn vị được.",
+  concurrent_change: "Vừa có người khác sửa mục này. Tải lại trang để xem số mới rồi sửa lại.",
+  account_invited: "Tài khoản này chưa được chủ của nó kích hoạt, nên chưa khóa hay mở được.",
+  job_changed: "Job đã chuyển sang trạng thái khác nên không làm được việc này nữa.",
+  simulated_job: "Job giả lập không hủy hay chạy lại được.",
+  same_person: "Người tải mô hình lên không được tự kích hoạt. Cần một quản trị khác.",
+  uploader_unknown: "Không biết ai đã tải mô hình này lên nên không kích hoạt được.",
+  registry_changed: "Vừa có người khác đổi mô hình đang dùng. Tải lại trang rồi xem lại.",
+  already_active: "Mô hình này đang được dùng rồi.",
+  activation_in_progress: "Một người khác đang kích hoạt mô hình. Chờ một chút rồi thử lại.",
   not_enough_orgs: "Chưa đủ 3 đơn vị đồng ý chia sẻ số liệu gộp.",
 };
 

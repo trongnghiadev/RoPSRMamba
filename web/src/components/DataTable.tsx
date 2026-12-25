@@ -51,7 +51,7 @@ export function DataTable<T>({ label, columns, data, rowId, page = 20 }: { label
       {last > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="note" aria-live="polite">Dòng {int(pageIndex * page + 1)} đến {int(Math.min(data.length, (pageIndex + 1) * page))} trên {int(data.length)}</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" className={END} aria-disabled={pageIndex === 0} onClick={() => pageIndex > 0 && t.previousPage()}><ChevronLeft aria-hidden="true" />Trang trước</Button>
             <Button variant="outline" size="sm" className={END} aria-disabled={pageIndex === last} onClick={() => pageIndex < last && t.nextPage()}>Trang sau<ChevronRight aria-hidden="true" /></Button>
           </div>

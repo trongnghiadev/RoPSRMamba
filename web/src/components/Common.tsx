@@ -1,7 +1,6 @@
-import { CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, Info, LoaderCircle, OctagonX, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** `side`: bộ chọn áp dụng cho cả trang, nằm bên phải tiêu đề. */
@@ -26,20 +25,35 @@ export function Notice({ kind = "neutral", className, children }: { kind?: keyof
   return <Alert variant={kind} className={className}><Icon aria-hidden="true" /><div className="min-w-0">{children}</div></Alert>;
 }
 
-const TONES = { neutral: "bg-secondary text-secondary-foreground", success: "bg-success-soft text-success", warning: "bg-warning-soft text-warning", error: "bg-error-soft text-error" };
-
-/** Trạng thái viết ngắn trong một viên màu, có biểu tượng đi kèm. `busy`: việc đang chạy. */
-export function Pill({ kind = "neutral", busy = false, children }: { kind?: keyof typeof ICONS; busy?: boolean; children: React.ReactNode }) {
-  const Icon = busy ? LoaderCircle : ICONS[kind];
-  return <span className={cn("inline-flex w-fit max-w-full items-start gap-1.5 rounded-lg px-2.5 py-1 text-left text-xs leading-snug font-semibold", TONES[kind])}><Icon aria-hidden="true" className={cn("mt-px size-4 shrink-0", busy && "animate-spin")} /><span className="min-w-0">{children}</span></span>;
+/** Trạng thái viết ngắn: dấu hiệu nhỏ rồi tới chữ, không khung không nền. Bình thường chỉ là một chấm; cần để ý mới có hình riêng. `busy`: việc đang chạy. */
+export function Status({ kind = "neutral", busy = false, children }: { kind?: keyof typeof ICONS; busy?: boolean; children: React.ReactNode }) {
+  return (
+    <span data-slot="status" className="inline-flex max-w-full items-start gap-1.5 text-left text-sm leading-snug font-medium">
+      <span className="flex h-[1.375em] shrink-0 items-center">
+        {busy ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : kind === "warning" ? <TriangleAlert aria-hidden="true" className="size-4 text-warning" /> : kind === "error" ? <OctagonX aria-hidden="true" className="size-4 text-error" />
+          : <span aria-hidden="true" className={cn("mr-2 size-2 rounded-full border-[1.5px]", kind === "success" ? "border-success bg-success" : "border-muted-foreground")} />}
+      </span>
+      <span className="min-w-0">{children}</span>
+    </span>
+  );
 }
 
 /** Khung của một nhóm nút chọn một. */
 export const Segments = ({ className, ...props }: React.ComponentProps<"div">) => <div role="group" className={cn("solid flex w-fit max-w-full flex-wrap gap-1 rounded-3xl bg-muted p-1 text-foreground", className)} {...props} />;
 
-/** Nhãn hoặc dự đoán. `null` là chưa rõ, có hình riêng để không lẫn với "Không ROP". */
-export function RopBadge({ value, children }: { value: boolean | null; children?: React.ReactNode }) {
-  return <Badge variant={value === null ? "unknown" : value ? "rop" : "clear"}>{children ?? (value === null ? "Chưa rõ" : value ? "Có ROP" : "Không ROP")}</Badge>;
+/** Hình của kết quả ROP, dùng chung với dòng thời gian: tròn là nhãn, vuông là dự đoán; đặc là có ROP, rỗng là không, nét đứt là chưa rõ. */
+export const RopShape = ({ value, of }: { value: boolean | null; of: "label" | "prediction" }) => {
+  const kind = cn("mark", value === null ? "unknown" : !value && "clear");
+  return <svg width="16" height="16" aria-hidden="true" className="shrink-0">{of === "label" ? <circle cx="8" cy="8" r="6" className={kind} /> : <rect x="2" y="2" width="12" height="12" rx="2" className={kind} />}</svg>;
+};
+
+/** Kết quả ROP: hình rồi tới chữ. `null` là chưa rõ, có hình riêng để không lẫn với "Không ROP". */
+export function Rop({ value, of, className, children }: { value: boolean | null; of: "label" | "prediction"; className?: string; children?: React.ReactNode }) {
+  return (
+    <span data-slot="rop" data-value={value === null ? "unknown" : value ? "rop" : "clear"} className={cn("inline-flex max-w-full items-center gap-2 font-medium", className)}>
+      <RopShape value={value} of={of} /><span className="min-w-0">{children ?? (value === null ? "Chưa rõ" : value ? "Có ROP" : "Không ROP")}</span>
+    </span>
+  );
 }
 
 const ORIGINS = {
@@ -49,9 +63,9 @@ const ORIGINS = {
   noisy: ["Có nhiễu", "Số đã thêm nhiễu để bảo vệ riêng tư"],
 } as const;
 
-/** Nguồn gốc của con số, đặt ngay cạnh con số đó. */
+/** Nguồn gốc của con số: chú thích bằng chữ, gạch chân chấm, đứng ngay sau con số trên cùng dòng. Trỏ vào thì hiện giải thích. */
 export function Origin({ of }: { of: keyof typeof ORIGINS }) {
-  return <Badge variant="origin" title={ORIGINS[of][1]}>{ORIGINS[of][0]}</Badge>;
+  return <span data-slot="origin" title={ORIGINS[of][1]} className="note cursor-help font-normal tracking-normal whitespace-nowrap lowercase underline decoration-dotted decoration-1 underline-offset-4">{ORIGINS[of][0]}</span>;
 }
 
 /** Khung chờ có kích thước gần với nội dung sẽ hiện. */

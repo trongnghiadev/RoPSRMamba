@@ -33,6 +33,14 @@ const routes = [
   page("/live", () => import("@/features/live")),
   page("/drift", () => import("@/features/drift")),
   page("/shared", () => import("@/features/shared")),
+  page("/admin/system", () => import("@/features/admin/System")),
+  page("/admin/jobs", () => import("@/features/admin/Jobs")),
+  page("/admin/data", () => import("@/features/admin/Data")),
+  page("/admin/models", () => import("@/features/admin/Models")),
+  page("/admin/users", () => import("@/features/admin/Users")),
+  page("/admin/orgs", () => import("@/features/admin/Orgs")),
+  page("/admin/security", () => import("@/features/admin/Security")),
+  page("/admin/audit", () => import("@/features/admin/Audit")),
 ];
 
 /** Tham số trên địa chỉ luôn là chữ: mã ảnh hay mã ca toàn chữ số không bị đổi thành số. */

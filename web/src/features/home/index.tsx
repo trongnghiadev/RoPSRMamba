@@ -5,13 +5,12 @@ import { Card, Chip } from "@/components/Glass";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { roleNames } from "@/lib/admin";
 import { initials } from "@/lib/format";
 import { ApiError, devUsers, type DevUser } from "@/lib/api";
 import { allowed, groups, PAGES } from "@/lib/pages";
 import { useSession } from "@/lib/session";
 import { Glance } from "./Glance";
-
-const ROLES: Record<string, string> = { doctor: "bác sĩ", technician: "kỹ thuật viên", org_admin: "quản trị đơn vị", sys_admin: "quản trị hệ thống" };
 
 export default function Home() {
   const { me, ready, error } = useSession();
@@ -68,7 +67,7 @@ function SignIn({ before }: { before: unknown }) {
               {users.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell className="font-medium"><span className="flex items-center gap-3"><Chip className="size-10 text-xs font-semibold uppercase">{initials(u.id)}</Chip>{u.id}</span></TableCell>
-                  <TableCell>{u.roles.map((r) => ROLES[r] ?? r).join(", ") || "—"}</TableCell>
+                  <TableCell>{roleNames(u.roles) || "—"}</TableCell>
                   <TableCell>{PAGES.filter((p) => allowed(p.needs, u.permissions)).map((p) => p.name).join(", ") || "—"}</TableCell>
                   <TableCell className="text-right"><Button size="sm" disabled={busy !== ""} onClick={() => enter(u.id)} aria-label={`Đăng nhập bằng ${u.id}`}>{busy === u.id ? "Đang vào…" : "Đăng nhập"}</Button></TableCell>
                 </TableRow>
