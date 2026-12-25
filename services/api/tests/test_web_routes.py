@@ -567,3 +567,28 @@ def test_data_overview(adm):
         ("s1", 3, {"ingested": 2, "excluded": 1}, None), ("s2", 0, {}, 9), ("s3", 5, {"ingested": 4, "excluded": 1}, None), ("s4", 3, {"ingested": 2, "deleted": 1}, None)]
     assert r["duplicates"] == [{"sources": ["s3", "s4"], "groups": 2, "images": 4, "conflicts": 1}, {"sources": ["s3"], "groups": 1, "images": 2, "conflicts": None}]          # nhóm còn một ảnh thì không tính
     assert [(b["config"], b["runs"], b["median_s"], b["rss_mb"]) for b in r["bench"]] == [("duckdb", 3, 2.0, 90.0)]
+
+
+def test_pipeline_history(adm):
+    call = web(adm)
+    adm.pipeline_runs.insert_one({"kind": "bench", "experiment": "E3", "seconds": 1.0, "at": NOW})
+    assert call("sys", "GET", "/admin/pipeline").json() == {"total": 0, "steps": 0, "bad": 0, "first": None, "copied": None, "versions": 0, "older_versions": 0, "runs": []}
+
+    def step(run, name, minute, status="succeeded", attempt=1, snap=1, **o):
+        at = NOW + timedelta(minutes=minute)
+        return {"_id": f"{run}/{name}/{minute}", "kind": "step", "run_id": run, "step": name, "attempt": attempt, "engine": "local", "status": status, "error": None, "started_at": at, "ended_at": at + timedelta(seconds=30),
+                "seconds": 30.0, "cores": 8, "vcpu_hours": 0.5, "output_table": "local.t", "output_rows": 7, "output_snapshot": Int64(snap), "code_commit": "abc", "copied_at": NOW + timedelta(days=1), **o}
+    adm.pipeline_runs.insert_many([
+        step("a", "j6", 0, "failed", error="Py4JJavaError"), step("a", "j6", 1, attempt=2, snap=2**62 + 1), step("a", "j8", 2, code_commit="def"),
+        step("b", "j6", 10, snap=5), step("b", "j7", 11, "stopped"), step("c", "j6", 20, snap=6), step("c", "j8", 21), step("d", "j8", 30),
+        step("e", "j6", 40, snap=7), step("e", "j8", 41, "failed"), step("e", "j8", 42, attempt=2), step("e", "j6", 50, snap=8, engine="ec2"), step("e", "j8", 51, engine="ec2", vcpu_hours=None), step("e", "j6", 60, snap=9)])
+    adm.data_versions.insert_many([{"_id": i, "created_at": NOW + timedelta(minutes=m, seconds=5), "manifest_snapshot": Int64(s)}
+                                   for i, m, s in (("dv-cu", -60, 1), ("dv-a", 2, 2**62 + 1), ("dv-khac", 21, 99), ("dv-d", 30, 6), ("dv-e1", 41, 7), ("dv-e2", 51, 8))])
+    r = call("sys", "GET", "/admin/pipeline").json()
+    assert (r["total"], r["steps"], r["bad"], r["versions"], r["older_versions"]) == (5, 14, 3, 6, 1)
+    assert [(x["id"], x["versions"], len(x["steps"])) for x in r["runs"]] == [("e", ["dv-e1", "dv-e2"], 6), ("d", ["dv-d"], 1), ("c", [], 2), ("b", [], 2), ("a", ["dv-a"], 3)]          # snapshot khác J6 của lần đó thì không nhận
+    a, e = r["runs"][-1], r["runs"][0]
+    assert e["engines"] == ["local", "ec2"] and e["vcpu_hours"] is None and a["engines"] == ["local"]
+    assert a["commits"] == ["abc", "def"] and a["vcpu_hours"] == 1.5 and a["ended"] - a["started"] == 150
+    assert [(s["step"], s["attempt"], s["status"], s["error"]) for s in a["steps"]] == [("j6", 1, "failed", "Py4JJavaError"), ("j6", 2, "succeeded", None), ("j8", 1, "succeeded", None)]
+    assert "snapshot" not in str(r) and call("doc", "GET", "/admin/pipeline").status_code == 403
