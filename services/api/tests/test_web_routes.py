@@ -557,8 +557,13 @@ def test_audit_pages_and_filters(adm):
 def test_data_overview(adm):
     adm.images.insert_many([{"_id": f"x{i}", "source": "s1", "status": s, "ingested_at": NOW} for i, s in enumerate(["ingested", "ingested", "excluded"])])
     adm.datasets.insert_one({"_id": "d", "name": "s2", "num_images": 9})
+    adm.images.insert_many([{"_id": f"y{i}", "source": s, "status": t, "ingested_at": NOW, "dup_group": g, **({} if c is None else {"dup_summary": {"label_conflict": c}})}
+                            for i, (s, t, g, c) in enumerate([("s4", "ingested", "g1", True), ("s3", "ingested", "g1", True), ("s3", "ingested", "g2", False), ("s4", "ingested", "g2", False),
+                                                              ("s3", "ingested", "g3", None), ("s3", "excluded", "g3", None), ("s3", "ingested", "g4", False), ("s4", "deleted", "g4", False)])])
     adm.pipeline_runs.insert_many([{"kind": "bench", "experiment": "E3", "scale": "1x", "config": "duckdb", "seconds": s, "peak_rss_mb": 10 * s, "at": NOW, "batch": "b2"} for s in (1.0, 2.0, 9.0)]
                                   + [{"kind": "bench", "experiment": "E3", "scale": "1x", "config": "duckdb", "seconds": 50.0, "peak_rss_mb": 999, "wrong": 3, "at": NOW - timedelta(days=1), "batch": "b1"}])
     r = web(adm)("sys", "GET", "/admin/data").json()
-    assert [(s["source"], s["images"], s["by_status"], s["declared"]) for s in r["sources"]] == [("s1", 3, {"ingested": 2, "excluded": 1}, None), ("s2", 0, {}, 9)]
+    assert [(s["source"], s["images"], s["by_status"], s["declared"]) for s in r["sources"]] == [
+        ("s1", 3, {"ingested": 2, "excluded": 1}, None), ("s2", 0, {}, 9), ("s3", 5, {"ingested": 4, "excluded": 1}, None), ("s4", 3, {"ingested": 2, "deleted": 1}, None)]
+    assert r["duplicates"] == [{"sources": ["s3", "s4"], "groups": 2, "images": 4, "conflicts": 1}, {"sources": ["s3"], "groups": 1, "images": 2, "conflicts": None}]          # nhóm còn một ảnh thì không tính
     assert [(b["config"], b["runs"], b["median_s"], b["rss_mb"]) for b in r["bench"]] == [("duckdb", 3, 2.0, 90.0)]
