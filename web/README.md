@@ -74,7 +74,8 @@ npm --prefix web run dev
 - Nền trắng và thang xám của shadcn-admin; xanh nước biển cho nút, liên kết và biểu đồ; có nền sáng và nền tối. Màu xếp thành ba cặp đối nhau và giữ một nghĩa ở mọi trang: vàng là chưa xong, xanh biển là máy đã làm; đỏ là hỏng hoặc vượt ngưỡng, xanh lục là đã kiểm và ổn; xanh biển là máy, xanh đêm là con người. Thẻ một con số (`Stat` ở `src/components/Card.tsx`) chọn màu bằng `tone`, biểu đồ và biểu tượng dùng bậc đậm của cùng năm họ màu đó. Trang trực tiếp có thêm nền biển sáng và hình con mắt. Chữ trên thẻ sáng luôn là màu `ink`, trên thẻ xanh đêm là trắng.
 - Không lồng khung trong khung: bảng và biểu đồ nằm trong thẻ thì không có viền riêng.
 - Thanh bên thu gọn được (Ctrl+B), tìm nhanh bằng Ctrl+K. Xếp cột theo bề rộng phần nội dung (`@4xl/content:`), không theo màn hình.
-- Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.
+- Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp chỉ có ở trang trực tiếp và ảnh mô phỏng ở trang đăng nhập, đều có nút dừng; mọi trang theo cài đặt giảm chuyển động của máy.
+- `public/scan.webp` (ảnh động ở trang đăng nhập) và `public/scan-still.webp` do `python -m tools.draw_scan web/public/scan.webp web/public/scan-still.webp` vẽ, cũng không lấy từ ảnh bệnh nhân. Đổi `eye.webp` thì chạy lại lệnh này. Lệnh cần Pillow, và `npm ci` trong `web/` để có phông Inter.
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
 - Component gốc ở `src/components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
 - **Mã màu chỉ nằm trong `src/styles/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { Building2, Eye as EyeIcon, LoaderCircle, LogIn, Microscope, Server, Stethoscope, type LucideIcon } from "lucide-react";
-import { Card, Eye, TONES } from "@/components/Card";
+import { Building2, Eye, LoaderCircle, LogIn, Microscope, Pause, Play, Server, Stethoscope, type LucideIcon } from "lucide-react";
+import { Card, TONES } from "@/components/Card";
 import { Loading, Notice } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { Go } from "@/components/Link";
@@ -59,7 +59,7 @@ function SignIn({ before, wanted }: { before: unknown; wanted?: string }) {
   const quick = Object.keys(ROLES).flatMap((role) => { const u = users?.find((x) => mainRole(x) === role); return u ? [{ role, id: u.id }] : []; });
   return (
     <div className="mx-auto max-w-4xl @2xl/content:pt-6">
-      <p className="mb-6 flex items-center justify-center gap-2.5 text-xl font-medium"><span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><EyeIcon className="size-5" /></span>ROP</p>
+      <p className="mb-6 flex items-center justify-center gap-2.5 text-xl font-medium"><span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Eye className="size-5" /></span>ROP</p>
       <Card className="grid overflow-hidden !p-0 @3xl/content:min-h-[33rem] @3xl/content:grid-cols-2">
         <div className="min-w-0 p-6 @3xl/content:p-8">
           <h1 className="text-lg">Đăng nhập</h1>
@@ -114,12 +114,31 @@ function SignIn({ before, wanted }: { before: unknown; wanted?: string }) {
           {chosen ? <Opens user={chosen} /> : (
             <>
               <p className="mt-2 max-w-[36ch] text-sm text-muted-foreground">Chọn một tài khoản để xem trước những trang nó mở được. Bác sĩ thấy bệnh nhân của đơn vị mình, quản trị hệ thống thấy hạ tầng nhưng không thấy bệnh nhân.</p>
-              <div className="m-auto flex flex-col items-center gap-3 pt-6 @max-3xl/content:hidden"><Eye className="w-56" /><p className="note">Hình minh họa</p></div>
+              <Scan />
             </>
           )}
         </section>
       </Card>
     </div>
+  );
+}
+
+const CALM = "(prefers-reduced-motion: reduce)";
+
+/** Ảnh động mô phỏng các bước nhận diện, vẽ bằng `tools/draw_scan.py`. Máy đặt giảm chuyển động thì đứng yên ở bước kết quả cho tới khi bấm chạy. */
+function Scan() {
+  const [play, setPlay] = useState(() => !window.matchMedia?.(CALM).matches);
+  useEffect(() => {
+    const calm = window.matchMedia?.(CALM), follow = () => setPlay(!calm.matches);
+    calm?.addEventListener("change", follow);
+    return () => calm?.removeEventListener("change", follow);
+  }, []);
+  return (
+    <figure className="m-auto flex flex-col items-center pt-6 @max-3xl/content:hidden">
+      <img src={play ? "/scan.webp" : "/scan-still.webp"} width={448} height={512} loading="lazy" className="h-auto w-72 max-w-full" alt={play ? "Mô phỏng các bước nhận diện ROP: chụp đáy mắt, cắt vùng võng mạc, tăng tương phản, mô hình chấm điểm, ra dự đoán, rồi tô vùng mô hình chú ý như khi người dùng bấm xem." : "Mô phỏng nhận diện ROP, dừng ở bước kết quả: dự đoán có ROP."} />
+      <figcaption className="note max-w-[40ch] text-center">Mô phỏng bằng hình vẽ, không phải ảnh bệnh nhân. Kết quả và vùng chú ý là dựng sẵn.</figcaption>
+      <Button variant="ghost" size="sm" className="mt-2" onClick={() => setPlay(!play)}>{play ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{play ? "Dừng" : "Chạy mô phỏng"}</Button>
+    </figure>
   );
 }
 
