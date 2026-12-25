@@ -3,6 +3,7 @@ import { Card, Num, type Tone, TONES, alarm, verdict } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { type AuditData, type DataData, type JobsData, type ModelsData, type OrgsData, type SecurityData, type SystemData, troubled, type UsersData } from "@/lib/admin";
 import { type DriftData, staleDays, status } from "@/lib/drift";
+import type { Summary } from "@/lib/explore";
 import { int } from "@/lib/format";
 import { useGet } from "@/lib/image";
 import type { PAGES } from "@/lib/pages";
@@ -53,6 +54,8 @@ const uploads = (list: Upload[]): Pick => {
   return { value: waiting, unit: "ảnh đang chờ", pill: look ? { kind: "warning", text: `${int(look)} ảnh cần xem lại` } : undefined };
 };
 
+const explore = (s: Summary): Pick => (s.used ? { value: s.used, tone: "good", unit: "ảnh đang dùng của đơn vị", pill: s.unknown ? { kind: "neutral", text: `${int(s.unknown)} ảnh chưa rõ có ROP hay không` } : undefined } : "Đơn vị chưa có ảnh nào.");
+
 const live = (d: LiveData): Pick => ({ value: d.total.done, unit: `ảnh có dự đoán trong ${d.minutes.length} phút`, pill: d.total.failed ? { kind: "error", text: `${int(d.total.failed)} ảnh lỗi` } : undefined });
 
 const drift = (d: DriftData): Pick => {
@@ -94,6 +97,7 @@ export function Glance({ page, org }: { page: Page; org: string | null }) {
     case "/admin/audit/": return <Read page={page} path="/admin/audit" pick={audit} />;
     case "/shared/": return <Read page={page} path="/stats/shared" pick={shared} />;
     case "/upload/": if (at) return <Read page={page} path="/uploads" pick={uploads} />; break;
+    case "/explore/": if (at) return <Read page={page} path={`${at}/images/summary`} pick={explore} />; break;
     case "/live/": if (at) return <Read page={page} path={`${at}/live?minutes=15`} pick={live} />; break;
     case "/drift/": if (at) return <Read page={page} path={`${at}/drift`} pick={drift} />; break;
   }

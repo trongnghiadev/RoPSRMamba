@@ -29,6 +29,7 @@ const routes = [
   page("/", () => import("@/features/home")),
   page("/sign-in", () => import("@/features/sign-in")),
   page("/upload", () => import("@/features/upload")),
+  page("/explore", () => import("@/features/explore")),
   page("/timeline", () => import("@/features/timeline")),
   page("/image", () => import("@/features/image")),
   page("/live", () => import("@/features/live")),

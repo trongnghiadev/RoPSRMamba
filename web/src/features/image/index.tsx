@@ -24,7 +24,7 @@ export default function Page() {
 
 function Pick({ timeline, user }: { timeline: boolean; user: string }) {
   const { id } = useSearch({ strict: false }) as { id?: string };
-  if (!id) return <><PageHead title={TITLE} /><Notice>Chưa chọn ảnh. Mở một ảnh từ dòng thời gian bệnh nhân hoặc từ trang tải ảnh.</Notice></>;
+  if (!id) return <><PageHead title={TITLE} /><Notice>Chưa chọn ảnh. Mở một ảnh từ trang tra cứu ảnh, dòng thời gian bệnh nhân hoặc trang tải ảnh.</Notice></>;
   return <Detail key={`${user} ${id}`} id={encodeURIComponent(id)} timeline={timeline} />;
 }
 

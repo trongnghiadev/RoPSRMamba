@@ -10,6 +10,7 @@ import "@/features/admin/Security";
 import "@/features/admin/System";
 import "@/features/admin/Users";
 import "@/features/drift";
+import "@/features/explore";
 import "@/features/home";
 import "@/features/sign-in";
 import "@/features/image";
@@ -30,7 +31,13 @@ const label = { rop: true, max_stage: 2, aggressive_rop: null, plus_status: "plu
 const visit = (id: string, l: object, images: object[]) => ({ case_id: id, case_code: id, device: null, exam_date: "2020-01-01T00:00:00", exam_date_simulated: true, pma_weeks: 30, pma_simulated: true, label: l,
   prediction: { rop: true, images: 1, images_rop: 1, simulated: true }, images });
 const one = { image_id: "i1", eye: null, rop_binary: 1, rop_stage: 2, pred: "no_rop", confidence: 0.9, low_confidence: true };
+const shot = (id: string, o = {}) => ({ image_id: id, source: "s", device: null, eye: "OD", width: 640, height: 480, split: "train", status: "ingested", exclude_reason: null, label: { rop_binary: 1, rop_stage: 2, aggressive_rop: null, plus_status: null, treated: null },
+  qc_flags: ["too_dark"], near: 1, exact: 0, thumb: "/files/a.png", ...o });
 const API: Record<string, unknown> = {
+  "/orgs/o/images/summary": { used: 60, excluded: 1, unknown: 2, groups: 1 },
+  "/orgs/o/images": { summary: { used: 60, excluded: 1, unknown: 2, groups: 1 }, page: 0, page_size: 24, total: 60, rows: [shot("i1"), shot("i3", { status: "excluded", exclude_reason: "x", split: null })],
+    facets: { label: { rop: 3, no_rop: 2 }, split: { train: 4, none: 1 }, flag: { none: 1, too_dark: 2 }, dup: { near: 2, exact: 0 }, device: { none: 5 }, source: { s: 5 }, status: { ingested: 60, excluded: 1 } } },
+  "/orgs/o/duplicates": { page: 0, page_size: 10, total: 2, differ: { label: 1, split: 0, eye: 0, patient: 0 }, compared: { label: 2, split: 2, eye: 0, patient: 1 }, groups: [{ differ: ["label"], unknown: ["eye"], images: [shot("i1"), shot("i2")] }, { differ: [], unknown: ["eye", "patient"], images: [shot("i4"), shot("i5")] }] },
   ...ADMIN_API,
   "/dev/users": [{ id: "u1", name: "Nguyễn Văn An", org_id: "o", roles: ["doctor"], permissions: ALL }],
   "/orgs/o/live": { minutes: Array.from({ length: 15 }, (_, i) => ({ ...row, minute: row.minute + 60 * i })), total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
@@ -269,7 +276,7 @@ test("trang chính: chưa so được cửa sổ nào thì không hiện số 0;
   await waitFor(async () => expect((await card("Drift ảnh đầu vào")).textContent).toBe("Drift ảnh đầu vào1trên 2 đặc trưng đang báoĐang báo"));
 });
 
-const EACH = [["trực tiếp", "/live/"], ["dòng thời gian", "/timeline/"], ["thống kê", "/shared/"], ["ảnh", "/image/"], ["tải ảnh", "/upload/"]];
+const EACH = [["trực tiếp", "/live/"], ["dòng thời gian", "/timeline/"], ["thống kê", "/shared/"], ["ảnh", "/image/"], ["tải ảnh", "/upload/"], ["tra cứu ảnh", "/explore/"]];
 
 test.each(EACH)("%s: có trạng thái đang tải, lỗi và không có quyền", async (_, path) => {
   open(path, { answer: () => new Promise<Response>(() => {}) });
