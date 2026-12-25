@@ -31,7 +31,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `POST /orgs/{org}/users/{uid}/permissions` | `ORG_USER_MANAGE` | ghi MongoDB + audit, rồi xóa `perm:{uid}` |
 | `GET /admin/models` | `MODEL_MANAGE` | không cache; trả `registry_version` và mô hình đang dùng |
 | `POST /admin/models/{id}/activate` | `MODEL_ACTIVATE` | xóa `model:active` sau khi MongoDB commit |
-| `GET /admin/system`, `GET /admin/data` | `SYSTEM_STATS_VIEW` | không cache |
+| `GET /admin/system`, `GET /admin/data`, `GET /admin/pipeline` | `SYSTEM_STATS_VIEW` | không cache |
 | `GET /admin/jobs` | `JOB_ADMIN` | không cache; `?days=` 1–90, `?org=`, `?status=` |
 | `POST /admin/jobs/{id}/cancel`, `/retry` | `JOB_ADMIN` | xóa `job:{id}:v1` |
 | `GET /admin/users`, `PATCH /admin/users/{uid}` | `ORG_USER_MANAGE` trong đơn vị mình, hoặc `ORG_MANAGE` | xóa `perm:{uid}` sau khi commit |

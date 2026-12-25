@@ -199,3 +199,38 @@ def data(db):
                  for s in db.sync_state.find().sort("_id", 1)],
         "bench": [{**b["_id"], "runs": b["runs"], "median_s": b["median_s"], "rss_mb": b["rss_mb"], "wrong": b["wrong"], "last": ts(b["last"])} for b in bench],
     }
+
+
+RUNS = 50
+
+
+def _run(r, versions):
+    """Một lần chạy pipeline. Phiên bản là của lần này khi nó được tạo trong lúc J8 chạy và trỏ đúng snapshot mà J6 gần nhất trước đó ghi ra.
+    Cùng một mã lần chạy có thể chạy tiếp nhiều đợt nên có thể có nhiều J8. J8 lỗi vẫn tính: nó có thể lỗi sau khi đã tạo phiên bản."""
+    steps, made, split = r["steps"], [], None
+    for s in steps:
+        if s["step"] == "j6" and s["status"] == "succeeded":
+            split = s["output_snapshot"]
+        elif s["step"] == "j8":
+            made += [v["_id"] for v in versions if s["started_at"] <= v["created_at"] <= s["ended_at"] and split in (None, v["manifest_snapshot"])]
+    hours = [s["vcpu_hours"] for s in steps]
+    return {
+        "id": r["_id"], "engines": list(dict.fromkeys(s["engine"] for s in steps)), "started": ts(steps[0]["started_at"]), "ended": ts(max(s["ended_at"] for s in steps)),
+        "commits": list(dict.fromkeys(s["code_commit"] for s in steps if s.get("code_commit"))), "vcpu_hours": None if None in hours else sum(hours),
+        "versions": made,
+        "steps": [{"step": s["step"], "attempt": s["attempt"], "status": s["status"], "error": s.get("error"), "started": ts(s["started_at"]), "seconds": s["seconds"],
+                   "table": s["output_table"], "rows": s["output_rows"]} for s in steps],
+    }
+
+
+def pipeline(db):
+    """Các lần chạy pipeline đã chép từ kho phân tích sang, mới nhất đứng trước. Số tổng tính trên mọi lần, không chỉ những lần được trả."""
+    step = {"$match": {"kind": "step"}}
+    whole = next(db.pipeline_runs.aggregate([step, {"$group": {"_id": None, "runs": {"$addToSet": "$run_id"}, "steps": {"$sum": 1}, "first": {"$min": "$started_at"}, "copied": {"$max": "$copied_at"},
+                                                               "bad": {"$sum": {"$cond": [{"$eq": ["$status", "succeeded"]}, 0, 1]}}}}]), None)
+    if whole is None:
+        return {"total": 0, "steps": 0, "bad": 0, "first": None, "copied": None, "versions": db.data_versions.count_documents({}), "older_versions": 0, "runs": []}
+    versions = list(db.data_versions.find({}, {"created_at": 1, "manifest_snapshot": 1}))
+    runs = db.pipeline_runs.aggregate([step, {"$sort": {"started_at": 1}}, {"$group": {"_id": "$run_id", "steps": {"$push": "$$ROOT"}, "at": {"$min": "$started_at"}}}, {"$sort": {"at": -1, "_id": 1}}, {"$limit": RUNS}])
+    return {"total": len(whole["runs"]), "steps": whole["steps"], "bad": whole["bad"], "first": ts(whole["first"]), "copied": ts(whole["copied"]),
+            "versions": len(versions), "older_versions": sum(v["created_at"] < whole["first"] for v in versions), "runs": [_run(r, versions) for r in runs]}

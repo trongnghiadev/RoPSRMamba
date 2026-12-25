@@ -6,6 +6,7 @@ import "@/features/admin/Data";
 import "@/features/admin/Jobs";
 import "@/features/admin/Models";
 import "@/features/admin/Orgs";
+import "@/features/admin/Pipeline";
 import "@/features/admin/Security";
 import "@/features/admin/System";
 import "@/features/admin/Users";

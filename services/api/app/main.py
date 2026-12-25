@@ -581,6 +581,11 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         guard(u, "admin", "SYSTEM_STATS_VIEW")
         return ops.data(db)
 
+    @app.get("/admin/pipeline")
+    def admin_pipeline(u: User = Depends(current_user)):
+        guard(u, "admin", "SYSTEM_STATS_VIEW")
+        return ops.pipeline(db)
+
     @app.get("/admin/jobs")
     def admin_jobs(days: int = Query(30, ge=1, le=90), org: str | None = None, status: Literal["queued", "running", "succeeded", "failed", "cancelled"] | None = None,
                    u: User = Depends(current_user)):

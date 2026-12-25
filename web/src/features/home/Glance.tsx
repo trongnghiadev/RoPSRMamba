@@ -8,6 +8,7 @@ import { int } from "@/lib/format";
 import { useGet } from "@/lib/image";
 import type { PAGES } from "@/lib/pages";
 import type { LiveData } from "@/lib/live";
+import { outcome, type PipelineData } from "@/lib/pipeline";
 import { enough, eps, type Menu } from "@/lib/shared";
 import { stage, type Upload } from "@/lib/upload";
 
@@ -15,7 +16,7 @@ type Page = (typeof PAGES)[number];
 type Pick = { value: number; tone?: Tone; show?: (n: number) => string; unit: string; fake?: boolean; pill?: { kind: "neutral" | "success" | "warning" | "error"; text: string } } | string;
 
 /** Màu của những trang có chủ đề cố định. Trang không có ở đây thì màu nói kết quả, nên phải đọc được số mới có màu. */
-const THEMES: Partial<Record<Page["href"], Tone>> = { "/upload/": "flow", "/live/": "model", "/timeline/": "people", "/admin/jobs/": "model", "/admin/models/": "model", "/admin/users/": "people", "/admin/orgs/": "people", "/admin/audit/": "people" };
+const THEMES: Partial<Record<Page["href"], Tone>> = { "/upload/": "flow", "/live/": "model", "/timeline/": "people", "/admin/jobs/": "model", "/admin/pipeline/": "model", "/admin/models/": "model", "/admin/users/": "people", "/admin/orgs/": "people", "/admin/audit/": "people" };
 
 /** Thẻ dẫn vào một trang; cả thẻ bấm được. */
 function Way({ page, tone = THEMES[page.href], children }: { page: Page; tone?: Tone; children: React.ReactNode }) {
@@ -74,6 +75,7 @@ const system = (d: SystemData): Pick => {
 };
 const jobs = (d: JobsData): Pick => ({ value: d.total, unit: "job trong 7 ngày", fake: d.simulated > 0, pill: d.by_status.failed ? { kind: "error", text: `${int(d.by_status.failed)} job lỗi` } : undefined });
 const data = (d: DataData): Pick => { const used = d.sources.reduce((n, s) => n + (s.by_status.ingested ?? 0), 0); return { value: used, tone: used ? "good" : "flow", unit: `ảnh đang dùng, từ ${int(d.sources.length)} nguồn` }; };
+const pipeline = (d: PipelineData): Pick => (d.runs.length ? { value: d.total, unit: "lần chạy đã ghi", pill: outcome(d.runs[0]) } : "Chưa có lịch sử lần chạy nào.");
 const models = (d: ModelsData): Pick => ({ value: d.models.length, unit: "mô hình đã đăng ký", fake: d.models.some((m) => m.simulated), pill: d.models.find((m) => m._id === d.active)?.simulated ? { kind: "warning", text: "Đang dùng bản giả lập" } : undefined });
 const users = (d: UsersData): Pick => { const off = d.users.filter((u) => u.status === "disabled").length; return { value: d.users.filter((u) => u.status === "active").length, unit: "tài khoản đang dùng", fake: d.users.some((u) => u.simulated), pill: off ? { kind: "neutral", text: `${int(off)} tài khoản đã khóa` } : undefined }; };
 const orgs = (d: OrgsData): Pick => { const off = d.orgs.filter((o) => o.status === "locked").length; return { value: d.orgs.length - off, unit: "đơn vị đang mở", fake: d.orgs.some((o) => o.simulated), pill: off ? { kind: "neutral", text: `${int(off)} đơn vị đã khóa` } : undefined }; };
@@ -90,6 +92,7 @@ export function Glance({ page, org }: { page: Page; org: string | null }) {
     case "/admin/system/": return <Read page={page} path="/admin/system" pick={system} />;
     case "/admin/jobs/": return <Read page={page} path="/admin/jobs?days=7" pick={jobs} />;
     case "/admin/data/": return <Read page={page} path="/admin/data" pick={data} />;
+    case "/admin/pipeline/": return <Read page={page} path="/admin/pipeline" pick={pipeline} />;
     case "/admin/models/": return <Read page={page} path="/admin/models" pick={models} />;
     case "/admin/users/": return <Read page={page} path="/admin/users" pick={users} />;
     case "/admin/orgs/": return <Read page={page} path="/admin/orgs" pick={orgs} />;

@@ -1,4 +1,4 @@
-import { Activity, Boxes, Building2, CalendarDays, ChartColumn, Database, Gauge, Images, ListChecks, ScrollText, Server, ShieldCheck, Upload, UsersRound } from "lucide-react";
+import { Activity, Boxes, Building2, CalendarDays, ChartColumn, Database, Gauge, History, Images, ListChecks, ScrollText, Server, ShieldCheck, Upload, UsersRound } from "lucide-react";
 
 /** `group`: nhóm trong thanh bên. `needs`: phải có đủ mọi mục; mục viết `A|B` thì có một trong hai là được. */
 export const PAGES = [
@@ -11,6 +11,7 @@ export const PAGES = [
   { href: "/admin/system/", icon: Server, group: "Quản trị", name: "Hạ tầng", about: "MongoDB, Redis, hàng đợi, kho tệp và mô hình có đang chạy không.", needs: ["SYSTEM_STATS_VIEW"], who: "quản trị hệ thống" },
   { href: "/admin/jobs/", icon: ListChecks, group: "Quản trị", name: "Job suy luận", about: "Số job theo ngày, thời gian chạy, job lỗi; hủy hoặc chạy lại job.", needs: ["JOB_ADMIN"], who: "quản trị hệ thống" },
   { href: "/admin/data/", icon: Database, group: "Quản trị", name: "Dữ liệu và pipeline", about: "Ảnh theo nguồn, phiên bản dữ liệu huấn luyện, lần đồng bộ và các lần đo tốc độ.", needs: ["SYSTEM_STATS_VIEW"], who: "quản trị hệ thống" },
+  { href: "/admin/pipeline/", icon: History, group: "Quản trị", name: "Lịch sử pipeline", about: "Mỗi lần chạy pipeline dữ liệu: từng bước mất bao lâu, dừng ở đâu, tạo ra phiên bản nào.", needs: ["SYSTEM_STATS_VIEW"], who: "quản trị hệ thống" },
   { href: "/admin/models/", icon: Boxes, group: "Quản trị", name: "Mô hình", about: "Các mô hình đã đăng ký và mô hình đang dùng. Kích hoạt cần hai người.", needs: ["MODEL_MANAGE"], who: "quản trị hệ thống" },
   { href: "/admin/users/", icon: UsersRound, group: "Quản trị", name: "Tài khoản và quyền", about: "Ai có quyền gì, vì sao có; cấp thêm, chặn quyền hoặc khóa tài khoản.", needs: ["ORG_USER_MANAGE|ORG_MANAGE"], who: "quản trị đơn vị và quản trị hệ thống" },
   { href: "/admin/orgs/", icon: Building2, group: "Quản trị", name: "Đơn vị", about: "Tính năng từng đơn vị được bật; khóa hoặc mở đơn vị.", needs: ["ORG_MANAGE"], who: "quản trị hệ thống" },

@@ -23,6 +23,7 @@ React và TypeScript, build bằng Vite thành tệp tĩnh để đặt lên S3 
 | Hạ tầng `/admin/system/` | `SYSTEM_STATS_VIEW` | `GET /admin/system`, đọc lại mỗi 30 giây |
 | Job suy luận `/admin/jobs/` | `JOB_ADMIN` | `GET /admin/jobs`, `POST /admin/jobs/{id}/cancel` và `/retry` |
 | Dữ liệu và pipeline `/admin/data/` | `SYSTEM_STATS_VIEW` | `GET /admin/data` |
+| Lịch sử pipeline `/admin/pipeline/` | `SYSTEM_STATS_VIEW` | `GET /admin/pipeline` |
 | Mô hình `/admin/models/` | `MODEL_MANAGE`; kích hoạt cần `MODEL_ACTIVATE` | `GET /admin/models`, `POST /admin/models/{id}/activate` |
 | Tài khoản và quyền `/admin/users/` | `ORG_USER_MANAGE` (đơn vị mình) hoặc `ORG_MANAGE` | `GET /admin/users`, `PATCH /admin/users/{id}` |
 | Đơn vị `/admin/orgs/` | `ORG_MANAGE` | `GET /admin/orgs`, `PATCH /admin/orgs/{id}` |

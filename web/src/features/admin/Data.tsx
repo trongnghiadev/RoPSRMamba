@@ -1,7 +1,8 @@
 import { cn } from "cn";
 import { Database, GitCommitVertical, Hourglass, Images } from "lucide-react";
-import { Fact, Notice, Status } from "@/components/Common";
+import { Fact, Status } from "@/components/Common";
 import { Card, CardHead, Grid, Rows, Stat } from "@/components/Card";
+import { Link } from "@/components/Link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type DataData, since } from "@/lib/admin";
 import { int, moment, seconds, size } from "@/lib/format";
@@ -65,7 +66,7 @@ export default function Data() {
                 <TableHeader><tr><TableHead>Bảng</TableHead><TableHead>Đồng bộ tới</TableHead><TableHead num>Dòng đọc lần cuối</TableHead></tr></TableHeader>
                 <TableBody>{d.sync.map((s) => <TableRow key={s.collection}><TableCell className="font-medium">{s.collection}</TableCell><TableCell className="num">{s.watermark === null ? <Status kind="waiting">Chưa đồng bộ</Status> : moment(s.watermark)}</TableCell><TableCell num>{s.read === null ? "—" : int(s.read)}</TableCell></TableRow>)}</TableBody>
               </Table>
-              <Notice>Lịch sử từng lần chạy của pipeline nằm ở bảng <code>ops.pipeline_runs</code> trong kho phân tích. API chưa đọc được bảng đó nên trang này chưa hiện.</Notice>
+              <p><Link href="/admin/pipeline/" className="link">Xem từng lần chạy pipeline</Link></p>
             </Card>
           </div>
           {sets.length > 0 && (
