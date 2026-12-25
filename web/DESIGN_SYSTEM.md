@@ -463,7 +463,8 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 - Grad-CAM chỉ hiện khi người dùng bấm, kèm thang "ít" tới "nhiều" và câu: "Đây là cách mô hình nhìn ảnh, không phải vị trí tổn thương."
 - Bản đồ nhiệt của mô hình khác với mô hình đã dự đoán thì không được hiện.
 - Ảnh tương tự luôn kèm câu: "Giống về hình ảnh không có nghĩa là cùng chẩn đoán."
-- Con mắt nhìn thẳng ở trang trực tiếp, trang đăng nhập và biểu tượng của tab do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân. Điểm sáng nói về cảnh báo drift, không chỉ vị trí tổn thương.
+- Mô phỏng ở trang đăng nhập do `tools/draw_scan.py` vẽ: đáy mắt vẽ bằng công thức, đi qua đúng hàm tiền xử lý và hàm tô Grad-CAM của hệ thống; kết quả và vùng chú ý là dựng sẵn. Bên dưới luôn ghi đây là hình vẽ, kết quả và vùng chú ý là dựng sẵn.
+- Con mắt nhìn thẳng ở trang trực tiếp, biểu tượng của tab và đầu ảnh mô phỏng do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân. Điểm sáng nói về cảnh báo drift, không chỉ vị trí tổn thương.
 
 ## 10. Trạng thái của trang
 
@@ -494,6 +495,7 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 | Đổi giữa ảnh và Grad-CAM | ảnh mới hiện dần trong 0,3 giây |
 | Thanh bên thu gọn hay mở, menu, hộp tìm nhanh | 0,2 tới 0,3 giây |
 | Điểm sáng, vệt quét | lặp để trang trí; chỉ ở trang trực tiếp và có nút tạm dừng |
+| Mô phỏng các bước nhận diện ở trang đăng nhập | ảnh động lặp khoảng 12 giây, có nút dừng; máy đặt giảm chuyển động thì hiện ảnh tĩnh ở bước kết quả |
 | Vòng xoay "Đang xử lý", "Đang chạy" | lặp tới khi xong; báo việc đang chạy nên không có nút tạm dừng |
 
 Hình được phép dài ra từ 0, còn chữ số thì không chạy từ 0 lên: giữa chừng nó sẽ hiện những con số không có thật, và ở trang này một con số sai trong nửa giây vẫn là sai.
@@ -526,7 +528,7 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 | Trang | Bố cục khi đủ rộng |
 |---|---|
 | Trang chính `/` | mỗi trang một thẻ: tên, số mới nhất đọc từ API của chính trang đó, đơn vị, rồi trạng thái; cả thẻ bấm được. Hàng dưới, tùy quyền: job mỗi ngày hoặc drift của đơn vị, cạnh bốn việc vừa ghi trong nhật ký. Chưa đo được thì là một câu, không phải số 0; số đã cũ thì trạng thái ghi rõ. Dòng thời gian chỉ có mô tả, vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. |
-| Đăng nhập `/sign-in/` | một thẻ ở giữa, chia đôi: trái là ô chọn tài khoản, nút đăng nhập, rồi mỗi vai trò một nút vào ngay; phải là mặt xanh đêm liệt kê những trang tài khoản đang chọn mở được. Màn hẹp thì hai nửa xếp dọc. Không có ô mật khẩu, vì API trên máy không kiểm mật khẩu |
+| Đăng nhập `/sign-in/` | một thẻ ở giữa, chia đôi: trái là ô chọn tài khoản, nút đăng nhập, rồi mỗi vai trò một nút vào ngay; phải là mặt xanh đêm, lúc đầu là ảnh mô phỏng các bước nhận diện, chọn tài khoản rồi thì liệt kê những trang tài khoản đó mở được. Màn hẹp thì hai nửa xếp dọc và bỏ ảnh mô phỏng. Không có ô mật khẩu, vì API trên máy không kiểm mật khẩu |
 | Tải ảnh `/upload/` | thẻ chọn ảnh (ca khám bên trái, vùng thả tệp bên phải, rồi bảng ảnh sắp gửi); dưới là ba con số theo tình trạng, rồi bảng ảnh đã tải có nhóm nút lọc |
 | Phát lại trực tiếp `/live/` | khối nền biển có ba cột: nhịp và tỉ lệ; con mắt, số chính và ba ô; vận hành. Bên dưới là biểu đồ theo phút chiếm cả hàng, đổi được sang bảng |
 | Drift `/drift/` | hàng đầu: trạng thái viết to bên trái; bên phải là PSI so với ngưỡng của mọi đặc trưng. Hàng dưới: ba thẻ số về cửa sổ. Dưới: ô chọn cửa sổ, rồi các đặc trưng, đang báo đứng trước; đặc trưng đầu chiếm cả hàng, hai đặc trưng sau chia đôi. Cuối: cách tính |

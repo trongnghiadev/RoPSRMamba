@@ -108,6 +108,28 @@ test("vào ngay với vai trò", async () => {
   expect(location.pathname).toBe("/");
 });
 
+test("mô phỏng nhận diện: dừng được, và đứng yên khi máy đặt giảm chuyển động", async () => {
+  const shown = () => screen.getByRole("img", { name: /Mô phỏng .*nhận diện ROP/ }).getAttribute("src");
+  open("/sign-in/", { signedIn: false });
+  fireEvent.click(await screen.findByRole("button", { name: "Dừng" }));
+  expect(shown()).toBe("/scan-still.webp");
+  fireEvent.click(screen.getByRole("button", { name: "Chạy mô phỏng" }));
+  expect(shown()).toBe("/scan.webp");
+  expect(screen.getByText(/không phải ảnh bệnh nhân/)).toBeTruthy();
+  cleanup();
+  let calm = true;
+  const heard = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (q: string) => ({ get matches() { return q.includes("reduced-motion") && calm; }, addEventListener: (_: string, f: () => void) => { if (q.includes("reduced-motion")) heard.add(f); }, removeEventListener: (_: string, f: () => void) => { heard.delete(f); } }));
+  open("/sign-in/", { signedIn: false });
+  await screen.findByRole("button", { name: "Chạy mô phỏng" });
+  expect(shown()).toBe("/scan-still.webp");
+  for (const [now, src] of [[false, "/scan.webp"], [true, "/scan-still.webp"]] as const) {          // đổi cài đặt lúc trang đang mở
+    calm = now;
+    act(() => heard.forEach((f) => f()));
+    expect(shown()).toBe(src);
+  }
+});
+
 test("đăng nhập bị từ chối thì ở lại trang và nói lý do", async () => {
   open("/sign-in/", { signedIn: false, answer: (p) => (p === "/dev/login" ? reply({ detail: "not_found" }, 404) : undefined) });
   fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
