@@ -434,6 +434,27 @@ Giới hạn:
 - Một seed. Tỉ lệ dương 31 % và 68 % không phải tỉ lệ khi sàng lọc, nên "% ảnh không cần đọc" không chuyển thẳng sang thực tế.
 - Test đã mở. Mọi thay đổi mô hình hay ngưỡng về sau cần dữ liệu khác để đánh giá.
 
+### Ở mức bệnh nhân (R, 25/12/2026)
+
+`reports/_a6_model.qmd`, một phần của `reports/rop_stats.qmd`, tính từ cùng dự đoán. Bệnh nhân có ROP nếu bất kỳ ảnh nào có ROP; điểm là xác suất cao nhất
+trong các ảnh, kèm cách lấy trung bình để đối chiếu. Quy tắc gộp ghi trước khi tính, nhưng sau khi đã biết kết quả mức ảnh ở trên. Không có HVDROPDB vì bộ này
+không có mã bệnh nhân.
+
+| AUC (CI 95 %) | Test (239 bệnh nhân, 133 có ROP) | Test, điểm trung bình | Shenzhen (397 bệnh nhân, 281 có ROP) |
+|---|---|---|---|
+| **DenseNet-121 (chọn)** | 0,959 (0,936–0,979) | 0,980 (0,965–0,991) | 0,993 (0,987–0,997) |
+| Xception | 0,985 (0,971–0,995) | 0,990 (0,976–0,998) | 0,996 (0,992–0,999) |
+| EfficientNet-B0 | 0,941 (0,910–0,967) | 0,978 (0,961–0,991) | 0,957 (0,939–0,973) |
+| MobileNetV3-Large | 0,955 (0,929–0,977) | 0,978 (0,961–0,992) | 0,960 (0,941–0,975) |
+| Trung bình bốn mô hình | 0,984 (0,970–0,994) | 0,993 (0,984–0,998) | 0,996 (0,992–0,998) |
+
+- **Trên test, trung bình bốn mô hình hơn DenseNet-121 0,024 (0,006 đến 0,042; DeLong theo cụm, p sau Holm 0,029).** Lấy điểm trung bình thì hiệu còn 0,013
+  (p 0,151), ở mức ảnh 0,006 (p 0,361). Xception cũng hơn 0,025, p sát ngưỡng
+  (0,0498), và cũng không còn khi lấy điểm trung bình hay ở mức ảnh. Kết luận phụ thuộc cách gộp và được tính sau khi đã mở test, nên không đổi mô hình; đây là lý do
+  để kiểm lại trên dữ liệu mới.
+- Ở ngưỡng 0,5, DenseNet-121 báo nhầm 17/106 bệnh nhân không ROP và bỏ sót 8/133 bệnh nhân có ROP; trung bình bốn mô hình là 5 và 13. Chỉ chênh lệch báo nhầm
+  có ý nghĩa thống kê (McNemar chính xác, p sau Holm 0,025).
+
 ## Drift trực tuyến: báo nhầm và độ trễ (mô phỏng cục bộ, 24/12/2026)
 
 `e14_online_drift.py`, bộ phát hiện ở `spark/drift/online.py`. Phát lại số đo QC đã có (độ sáng, độ nét, cỡ ảnh) theo cửa sổ 100 hoặc 200
