@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import axe from "axe-core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -6,6 +7,7 @@ import "@/features/admin/Data";
 import "@/features/admin/Jobs";
 import "@/features/admin/Models";
 import "@/features/admin/Orgs";
+import "@/features/admin/Pipeline";
 import "@/features/admin/Security";
 import "@/features/admin/System";
 import "@/features/admin/Users";
@@ -15,6 +17,7 @@ import { Daily } from "@/features/admin/Jobs";
 import { CHECKS, rightsOf } from "@/lib/admin";
 import { saveSession } from "@/lib/api";
 import { allowed, PAGES } from "@/lib/pages";
+import { codeOf, full, layout, outcome, type Run, runNames, type Step, STEPS, stepName, took } from "@/lib/pipeline";
 import { ADMIN, ADMIN_API, ADMIN_PERMISSIONS } from "./admin-data";
 import { renderApp } from "./app";
 
@@ -65,7 +68,7 @@ test("trang quản trị nào cũng chặn người không có quyền và khôn
 });
 
 test("trang quản trị nào cũng đọc được bằng trình đọc màn hình", async () => {
-  for (const [path, text] of [["/admin/system/", "MongoDB"], ["/admin/jobs/", "Job gần đây"], ["/admin/data/", "Ảnh theo nguồn"], ["/admin/models/", "Các mô hình đã đăng ký"], ["/admin/users/", "4 tài khoản"], ["/admin/users/?id=ktv", "Vai trò"],
+  for (const [path, text] of [["/admin/system/", "MongoDB"], ["/admin/jobs/", "Job gần đây"], ["/admin/data/", "Ảnh theo nguồn"], ["/admin/pipeline/", "Từng bước của lần chạy"], ["/admin/models/", "Các mô hình đã đăng ký"], ["/admin/users/", "4 tài khoản"], ["/admin/users/?id=ktv", "Vai trò"],
     ["/admin/orgs/", "o"], ["/admin/orgs/?id=o", "Tính năng"], ["/admin/security/", "Các điều đã kiểm"], ["/admin/audit/", "Việc đã ghi"]]) {
     open(path);
     await screen.findAllByText(text);
@@ -370,6 +373,54 @@ test("dữ liệu: cách nhanh hơn mà trả lời sai thì ghi rõ", async () 
   open("/admin/data/");
   await screen.findByText("Sai 11 con số so với đáp án chuẩn");
   expect(screen.getByText("Đúng hết so với đáp án chuẩn")).toBeTruthy();
+});
+
+test("lịch sử pipeline: kết quả theo bước cuối, bước lỗi có lý do, đổi được lần chạy", async () => {
+  const pick = async () => (await screen.findByRole("combobox", { name: "Lần chạy đang xem" })) as HTMLSelectElement;
+  open("/admin/pipeline/");
+  const box = await pick(), steps = () => document.querySelector("section[aria-labelledby=steps]")!;
+  expect(steps().textContent).toContain("Xong, ghi nhận 3 trên 11 bước");          // lần thử đầu lỗi, lần sau đạt nên chuỗi vẫn xong
+  expect(steps().textContent).toContain("Lỗi Py4JJavaError, chi tiết nằm trong kho phân tích");
+  expect(steps().textContent).toContain("Đóng gói và gắn phiên bản lâu nhất: 6,7 phút, bằng 73% thời gian các bước.");
+  expect([...steps().querySelectorAll(".grow-x")].map((b) => b.className.match(/stripes|bg-\S+/)![0])).toEqual(["stripes", "bg-chart-1", "bg-success", "bg-chart-1"]);
+  expect(document.body.textContent).toContain("2 lần mới nhất trên 60.");
+  expect(document.body.textContent).toContain("không có trong 2 lần mới nhất");
+  expect(document.body.textContent).toContain("< 0,01");
+  fireEvent.change(box, { target: { value: "bdv-1" } });
+  await waitFor(() => expect(steps().textContent).toContain("Tự dừng: dữ liệu không đạt điều kiện kiểm tra"));
+  expect(steps().querySelector(".bg-success")).toBeNull();
+  await clean();
+  cleanup();
+  open("/admin/pipeline/", () => ({ total: 0, steps: 0, bad: 0, first: null, copied: null, versions: 0, older_versions: 0, runs: [] }));
+  await screen.findByText(/Chưa có lịch sử lần chạy nào/);
+});
+
+const chain = (...steps: [string, Step["status"], number][]): Run => ({ id: "r", engines: ["local"], started: 0, ended: 0, commits: [], vcpu_hours: 1, versions: [],
+  steps: steps.map(([step, status, started]) => ({ step, status, started, attempt: 1, error: null, seconds: 60, table: null, rows: null })) });
+const whole = Object.keys(STEPS).map((k, i): [string, Step["status"], number] => [k, "succeeded", i * 70]);
+
+test("lịch sử pipeline: chỉ báo đạt khi mọi bước đều đạt", () => {
+  expect(outcome(chain(...whole))).toEqual({ kind: "success", text: "Đạt mọi bước" });
+  const skipped = chain(...whole.map(([k, , at]): [string, Step["status"], number] => [k, k === "j6" ? "failed" : "succeeded", at]));          // J6 lỗi, sau đó chạy tiếp từ J7 trên bảng cũ
+  expect([outcome(skipped), full(skipped)]).toEqual([{ kind: "warning", text: "Bước Chia tập chưa đạt" }, false]);
+  expect(full(chain(...whole, ["j6", "failed", 900], ["j6", "succeeded", 1000]))).toBe(true);
+  expect(outcome(chain(["raw_files", "succeeded", 0])).text).toBe("Chỉ ghi nhận bước Ghi danh tệp gốc");
+  expect(outcome(chain(["raw_files", "succeeded", 0], ["j1", "succeeded", 70]))).toEqual({ kind: "neutral", text: "Mới ghi nhận tới bước Đồng bộ ảnh từ MongoDB" });
+});
+
+test("lịch sử pipeline: chạy tiếp sau một ngày thì khoảng nghỉ được thu ngắn, các bước chạy cùng lúc vẫn đúng chỗ", () => {
+  const r = chain(["j6", "failed", 0], ["j6", "succeeded", 86_460], ["j7", "succeeded", 86_530]);
+  expect(layout(r)).toEqual({ at: [{ from: 0, pause: null }, { from: 120, pause: 86_400 }, { from: 190, pause: null }], total: 250 });
+  expect(took(r)).toBe(180);
+  expect(layout(chain(["j3", "succeeded", 0], ["j4", "succeeded", 10])).at.map((x) => x.from)).toEqual([0, 10]);
+  expect(runNames([r, { ...r, id: "s" }, chain(["j1", "failed", 0])], () => "8:00")).toEqual(["8:00, mới ghi nhận tới bước Kiểm tra dữ liệu (r)", "8:00, mới ghi nhận tới bước Kiểm tra dữ liệu (s)", "8:00, lỗi ở bước Đồng bộ ảnh từ MongoDB"]);
+});
+
+test("lịch sử pipeline: danh sách bước khớp với pipeline thật", () => {
+  const source = readFileSync("../spark/pipeline/steps.py", "utf8");
+  expect(Object.keys(STEPS)).toEqual([...source.matchAll(/^    "(\w+)": Step\(/gm)].map((m) => m[1]));
+  expect(["raw_files", "j1_colab", "j7"].map(codeOf)).toEqual(["", "J1 Colab", "J7"]);
+  expect(stepName("constructor")).toBe("constructor");
 });
 
 test("người hiện bằng tên, mã tài khoản còn ở nhật ký; hồ sơ không ghi tên thì hiện mã", async () => {

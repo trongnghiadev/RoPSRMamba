@@ -17,6 +17,13 @@ export const ADMIN = {
     versions: [{ id: "dv-2", created: 1.7e9, counts: { train: 5 }, commit: null, preprocess: "p", split: "s", external: null, checksum: "a" }, { id: "dv-1", created: 1.6e9, counts: {}, commit: "abc", preprocess: "p", split: "s", external: null, checksum: "a" }],
     sync: [{ collection: "images", watermark: null, run: null, read: null, updated: null }],
     bench: [{ experiment: "E19", scale: "1x", config: "A_khong_pipeline", runs: 5, median_s: 0.6, rss_mb: 300, wrong: 11, last: 1.7e9 }, { experiment: "E19", scale: "1x", config: "B_pipeline", runs: 5, median_s: 3, rss_mb: null, wrong: 0, last: 1.7e9 }] },
+  pipeline: { total: 60, steps: 70, bad: 1, first: 1.6e9, copied: 1.7e9, versions: 3, older_versions: 1, runs: [
+    { id: "bdv-2", engines: ["local"], started: 1.7e9, ended: 1.7e9 + 600, commits: ["abcdef012", "1234567aa"], vcpu_hours: 1.25, versions: ["dv-2"], steps: [
+      { step: "j6", attempt: 1, status: "failed", error: "Py4JJavaError", started: 1.7e9, seconds: 30, table: "local.gold.manifest", rows: null },
+      { step: "j6", attempt: 2, status: "succeeded", error: null, started: 1.7e9 + 60, seconds: 90, table: "local.gold.manifest", rows: 8003 },
+      { step: "j7", attempt: 1, status: "succeeded", error: null, started: 1.7e9 + 160, seconds: 30, table: "local.dq.results", rows: 13 },
+      { step: "j8", attempt: 1, status: "succeeded", error: null, started: 1.7e9 + 200, seconds: 400, table: "local.gold.data_versions", rows: 1 }] },
+    { id: "bdv-1", engines: ["local"], started: 1.6e9, ended: 1.6e9 + 40, commits: [], vcpu_hours: 0.001, versions: [], steps: [{ step: "j7", attempt: 1, status: "stopped", error: null, started: 1.6e9, seconds: 40, table: "local.dq.results", rows: 13 }] }] },
   models: { registry_version: 3, active: "m.x:1-sim", names: { a: "Trần Thị Bình" }, models: [
     { _id: "m.x:1-sim", status: "active", simulated: true, onnx_sha256: "a", data_version: "dv", uploaded_by: "a", activated_by: "b", metrics: { auc_ensemble: 0.9, n_eval: 10 } },
     { _id: "net.y:2", status: "candidate", onnx_file: "m.onnx", onnx_sha256: "b", data_version: "dv", uploaded_by: "a", activated_by: null, metrics: { auc_val: 0.92, auc_val_ci95: [0.8, 0.95], n_val: 10 } },

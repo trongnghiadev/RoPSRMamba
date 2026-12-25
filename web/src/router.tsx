@@ -38,6 +38,7 @@ const routes = [
   page("/admin/system", () => import("@/features/admin/System")),
   page("/admin/jobs", () => import("@/features/admin/Jobs")),
   page("/admin/data", () => import("@/features/admin/Data")),
+  page("/admin/pipeline", () => import("@/features/admin/Pipeline")),
   page("/admin/models", () => import("@/features/admin/Models")),
   page("/admin/users", () => import("@/features/admin/Users")),
   page("/admin/orgs", () => import("@/features/admin/Orgs")),

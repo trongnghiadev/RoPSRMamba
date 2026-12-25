@@ -280,7 +280,7 @@ Chỉ ảnh đại diện tài khoản và thanh tỉ lệ được bo tròn h�
 | `.tile .tile-coral` | dải đỏ san hô | `tone="alert"` |
 | `.tile .tile-deep` | dải xanh đêm, chữ trắng | `tone="people"` |
 | `.tile-wave` | biển sâu, chữ trắng | biểu đồ theo phút |
-| `.stripes` | màu `warning` có sọc trắng | phần lỗi trong biểu đồ job |
+| `.stripes` | màu `warning` có sọc trắng | phần lỗi trong biểu đồ job, bước lỗi hoặc tự dừng trong lịch sử pipeline |
 | `.spend` | sọc chéo đậm | phần ngân sách sắp bị trừ, khi xem trước |
 
 Nền biển và thẻ trong chỉ có ở trang trực tiếp.
@@ -540,6 +540,7 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 | Hạ tầng `/admin/system/` | mỗi phần của hệ thống một thẻ; dưới: dung lượng MongoDB theo bảng, thông tin API và khóa đang giữ |
 | Job suy luận `/admin/jobs/` | bộ chọn đơn vị và khoảng ngày cạnh tên trang; bốn con số; biểu đồ theo ngày, phần lỗi kẻ sọc; theo đơn vị và lỗi hay gặp; job gần đây có nút hủy, chạy lại |
 | Dữ liệu và pipeline `/admin/data/` | bốn con số; ảnh theo nguồn; ảnh gần trùng theo nguồn; phiên bản dữ liệu cạnh lần đồng bộ; các lần đo tốc độ, cách nào trả lời sai thì ghi rõ |
+| Lịch sử pipeline `/admin/pipeline/` | bốn con số; các bước của một lần chạy trên cùng trục thời gian, có ô chọn lần chạy; rồi bảng các lần chạy. Thanh xanh biển là bước đã xong, xanh lục là bước kiểm tra đã đạt, đỏ có sọc là lỗi hoặc tự dừng |
 | Mô hình `/admin/models/` | ba con số, đầu tiên là mô hình đang dùng; rồi bảng các mô hình với nút kích hoạt |
 | Tài khoản và quyền `/admin/users/` | bốn con số; bảng tài khoản có tìm và lọc, rồi bảng quyền theo vai trò. `?id=` mở một tài khoản: trạng thái cạnh vai trò, dưới là từng quyền với kết quả tính lại ngay khi sửa |
 | Đơn vị `/admin/orgs/` | ba con số; rồi mỗi đơn vị một thẻ. `?id=` mở một đơn vị: thông tin và nút khóa bên trái, tính năng bên phải |
