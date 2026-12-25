@@ -78,7 +78,7 @@ npm --prefix web run dev
 - Thanh bên thu gọn được (Ctrl+B), tìm nhanh bằng Ctrl+K. Xếp cột theo bề rộng phần nội dung (`@4xl/content:`), không theo màn hình.
 - Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp chỉ có ở trang trực tiếp và ảnh mô phỏng ở trang đăng nhập, đều có nút dừng; mọi trang theo cài đặt giảm chuyển động của máy.
 - `public/scan.webp` (ảnh động ở trang đăng nhập) và `public/scan-still.webp` do `python -m tools.draw_scan web/public/scan.webp web/public/scan-still.webp` vẽ, cũng không lấy từ ảnh bệnh nhân. Đổi `eye.webp` thì chạy lại lệnh này. Lệnh cần Pillow, và `npm ci` trong `web/` để có phông Inter.
-- `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân. `public/icon.webp` (biểu tượng trên tab) là bản thu nhỏ 64 px của nó.
+- `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân. `public/icon.webp` (biểu tượng trên tab) là bản thu nhỏ 64 px của nó; đổi `eye.webp` thì thu nhỏ lại: `python -c "from PIL import Image; Image.open('web/public/eye.webp').resize((64, 64), Image.LANCZOS).save('web/public/icon.webp', quality=85, method=6)"`.
 - Component gốc ở `src/components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
 - **Mã màu chỉ nằm trong `src/styles/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
 - Kết quả ROP (`Rop`, lớp `.mark`) phân biệt bằng hình: tròn là nhãn, vuông là dự đoán; đặc là có, rỗng là không, viền đứt là chưa rõ. Không dùng màu trạng thái (`Notice`) cho kết quả ROP.
