@@ -1,5 +1,5 @@
 ---
-title: "Thống kê bộ dữ liệu ROP (A1–A5, A8)"
+title: "Thống kê bộ dữ liệu ROP (A1–A6, A8)"
 lang: vi
 format:
   html:
@@ -9,6 +9,7 @@ format:
 params:
   data_version: "local"
   stats_dir: "../work/stats"
+  lake_dir: "../work/lake"
 execute:
   echo: false
   warning: false
@@ -28,6 +29,15 @@ shift <- read_parquet(file.path(d, "r", "label_shift.parquet"))
 pairs <- read_parquet(file.path(d, "r", "pairs.parquet"))
 visits <- read_parquet(file.path(d, "r", "visits.parquet"))
 repairs <- read.csv(file.path(d, "repair_report.csv"))
+eval_csv <- file.path(d, "final_eval", "predictions.csv")
+eval_json <- file.path(d, "final_eval", "final_eval.json")
+lodo_json <- file.path(d, "lodo", "lodo.json")
+lodo_files <- Sys.glob(file.path(params$lake_dir, "landing/_colab/kind=lodo/dv=*/model=*/run=*/held=*.csv"))
+# chưa có gì thì bỏ qua A6; có mà không đủ 4 mô hình × 3 nguồn, mỗi cặp một lần chạy thì dừng
+model_inputs <- c(file.exists(eval_csv, eval_json, lodo_json), length(lodo_files) > 0)
+has_models <- all(model_inputs)
+if (any(model_inputs) && !has_models) stop("A6: chỉ có một phần kết quả của các mô hình")
+if (has_models && length(lodo_files) != 12) stop("A6: cần đúng 12 tệp bỏ nguồn, đang có ", length(lodo_files))
 fmt_p <- function(p) ifelse(p < 0.001, "< 0,001", formatC(p, format = "f", digits = 3, decimal.mark = ","))
 ```
 
@@ -169,6 +179,13 @@ table(Shenzhen = pairs$stage_shz, `ROP-VL` = pairs$stage_ropvl)
 ```
 
 Cỡ mẫu chỉ 22 cặp, khoảng tin cậy rộng; kết quả dùng để minh họa mức nhiễu nhãn giữa nguồn, không để kết luận chung.
+
+```{r a6, child = if (has_models) "_a6_model.qmd"}
+```
+
+```{r a6-missing, eval = !has_models, results = "asis"}
+cat("## A6. Đánh giá mô hình\n\nChưa có dự đoán của các mô hình (`experiments/final_eval.py`, `experiments/leave_one_out.py`), phần này được bỏ qua.\n")
+```
 
 ## A8. Thời điểm thấy ROP theo tuổi thai hiệu chỉnh (Ostrava)
 

@@ -1,0 +1,261 @@
+## A6. Đánh giá mô hình
+
+```{r a6-setup}
+source("roc.R")
+seed_before <- .Random.seed   # trả lại ở cuối, để có hay không có A6 thì A8 vẫn ra cùng số
+set.seed(20261225)
+main <- "p_densenet121"
+model_names <- c(p_densenet121 = "DenseNet-121 (đang dùng)", p_legacy_xception = "Xception", p_efficientnet_b0 = "EfficientNet-B0",
+                 p_mobilenetv3_large_100 = "MobileNetV3-Large", p_mean4 = "Trung bình bốn mô hình")
+set_names <- c(test = "Test", test_external = "Shenzhen (test ngoài)")
+source_names <- c(ostrava = "Ostrava", rop_vl = "ROP-VL", hvdropdb = "HVDROPDB", shenzhen = "Shenzhen", farfum = "FARFUM-RoP")
+cols <- names(model_names); others <- setdiff(cols, main)
+known <- jsonlite::fromJSON(eval_json, simplifyVector = FALSE)
+pred <- read.csv(eval_csv) |> left_join(select(images, image_id, patient_key), by = "image_id")
+stopifnot(!anyDuplicated(pred$image_id), !anyNA(pred[c("rop_binary", "split_group", cols)]), !anyNA(pred$patient_key[pred$source != "hvdropdb"]),
+          grepl(paste0("dv=", known$lineage$train_data[[1]], "/"), lodo_files, fixed = TRUE))
+
+# gộp về bệnh nhân: có ROP nếu bất kỳ ảnh nào có ROP
+to_patients <- function(x, columns, how = max) {
+  x <- filter(x, source != "hvdropdb")
+  stopifnot(all(tapply(x$split_group, x$patient_key, n_distinct) == 1))
+  x |> group_by(patient_key, split_group, source) |> summarise(rop_binary = max(rop_binary), across(all_of(columns), how), .groups = "drop")
+}
+n3 <- function(x) sub("^-", "−", formatC(x, format = "f", digits = 3, decimal.mark = ","))
+n1 <- function(x) formatC(x, format = "f", digits = 1, decimal.mark = ",")
+with_ci <- function(x, ci) if (is.na(x)) "–" else if (anyNA(ci)) n3(x) else
+  sprintf(if (min(ci) < 0) "%s (%s đến %s)" else "%s (%s–%s)", n3(x), n3(ci[1]), n3(ci[2]))
+# chạy song song; các lần lấy mẫu đã rút sẵn nên kết quả không phụ thuộc số nhân
+over_rows <- function(rows, f) {
+  out <- unlist(parallel::mclapply(split(rows, cut(seq_along(rows), 4)), \(part) vapply(part, f, 0), mc.cores = min(4, parallel::detectCores())), use.names = FALSE)
+  stopifnot(length(out) == length(rows))
+  out
+}
+# số nhóm ít hơn của hai lớp: dưới 5 thì không báo AUC, dưới 10 thì không báo CI
+fewest <- function(x) min(n_distinct(x$split_group[x$rop_binary == 1]), n_distinct(x$split_group[x$rop_binary == 0]))
+auc_ci <- function(x, columns, rows = draws(x$split_group)) {
+  k <- fewest(x)
+  bind_rows(lapply(columns, \(m) {
+    ci <- if (k >= 10) ci95(boot_auc(x$rop_binary, x[[m]], rows)) else c(NA, NA)
+    tibble(col = m, auc = if (k >= 5) auc(x$rop_binary, x[[m]]) else NA_real_, lo = ci[1], hi = ci[2])
+  }))
+}
+sets <- lapply(setNames(names(set_names), names(set_names)), \(s) {
+  image <- filter(pred, split == s)
+  list(image = image, patient = to_patients(image, cols), patient_mean = to_patients(image, cols, mean))
+})
+# phải khớp số đã tính bằng Python từ cùng dự đoán
+for (s in names(sets)) for (m in cols) {
+  x <- sets[[s]]$image; ref <- known[[s]]$methods[[sub("^p_", "", m)]]
+  stopifnot(abs(auc(x$rop_binary, x[[m]]) - ref$auc) < 1e-6, abs(mean(x[[m]][x$rop_binary == 1] >= 0.5) - ref$sens) < 1e-9,
+            abs(mean(x[[m]][x$rop_binary == 0] < 0.5) - ref$spec) < 1e-9, abs(ece(x$rop_binary, x[[m]]) - ref$ece) < 1e-6)
+}
+```
+
+Phần này dùng dự đoán từng ảnh của các mô hình đã khóa trước khi mở test, huấn luyện trên `r known$lineage$train_data[[1]]`. Không có mô hình, nhiệt độ hay ngưỡng nào được khớp lại, và kết quả ở đây không dùng để chọn lại mô hình. AUC, độ nhạy, độ đặc hiệu, ECE ở mức ảnh và AUC khi bỏ một nguồn được tính lại bằng R và phải khớp số của Python, lệch thì báo cáo dừng.
+
+**Số chính ở mức bệnh nhân.** Một bệnh nhân có ROP nếu bất kỳ ảnh nào có ROP, và điểm của bệnh nhân là xác suất cao nhất trong các ảnh. HVDROPDB không có mã bệnh nhân nên chỉ có ở mức ảnh. Cách gộp được ghi trước khi tính số mức bệnh nhân, nhưng sau khi đã biết kết quả mức ảnh trên test.
+
+CI 95 % từ bootstrap 2.000 lần theo nhóm chia tập (bệnh nhân, gộp cả trẻ nghi là sinh đôi hay có ảnh trùng), nên có thể khác vài phần nghìn so với CI của lần tính bằng Python. Hai ngoại lệ có thể làm CI hẹp hơn thực tế: HVDROPDB không có mã bệnh nhân nên mỗi ảnh là một nhóm, và ở FARFUM-RoP các cặp nghi sinh đôi chưa được gộp.
+
+```{r a6-size}
+bind_rows(lapply(names(sets), \(s) {
+  x <- sets[[s]]
+  tibble(tập = set_names[[s]], ảnh = nrow(x$image), `ảnh có ROP` = sum(x$image$rop_binary), `bệnh nhân` = nrow(x$patient),
+         `bệnh nhân có ROP` = sum(x$patient$rop_binary), `số ảnh mỗi bệnh nhân, trung vị (lớn nhất)` = with(filter(x$image, source != "hvdropdb"), {
+           k <- table(patient_key); sprintf("%s (%s)", median(k), max(k)) }))
+}))
+```
+
+### AUC
+
+```{r a6-auc}
+rows <- lapply(sets, \(x) lapply(x, \(d) draws(d$split_group)))
+aucs <- bind_rows(lapply(names(sets), \(s) bind_rows(lapply(names(sets[[s]]), \(u)
+  auc_ci(sets[[s]][[u]], cols, rows[[s]][[u]]) |> mutate(set = s, unit = u)))))
+cell <- aucs |> rowwise() |> mutate(text = with_ci(auc, c(lo, hi))) |> ungroup()
+cell |> select(set, col, unit, text) |> pivot_wider(names_from = unit, values_from = text) |>
+  transmute(tập = set_names[set], `mô hình` = model_names[col], `bệnh nhân, điểm cao nhất` = patient, `bệnh nhân, điểm trung bình` = patient_mean, ảnh = image)
+```
+
+```{r a6-forest, fig.height=3.8, fig.width=8}
+sea <- "#0069a8"; grey <- "#5b6675"
+aucs |> filter(unit %in% c("patient", "image")) |>
+  mutate(model = factor(model_names[col], rev(model_names)), used = col == main,
+         unit = factor(unit, c("patient", "image"), c("Bệnh nhân", "Ảnh")), set = factor(set_names[set], set_names)) |>
+  ggplot(aes(auc, model, colour = used, shape = unit, group = unit)) +
+  geom_linerange(aes(xmin = lo, xmax = hi), position = position_dodge(width = -0.6), linewidth = 0.7) +
+  geom_point(position = position_dodge(width = -0.6), size = 2.6, fill = "white") +
+  facet_wrap(~set) + scale_shape_manual(values = c(19, 21)) + scale_x_continuous(breaks = c(0.9, 0.95, 1), labels = \(v) formatC(v, format = "f", digits = 2, decimal.mark = ",")) +
+  scale_colour_manual(values = c(`TRUE` = sea, `FALSE` = grey), guide = "none") +
+  labs(x = "AUC và CI 95 %", y = NULL, shape = NULL) + theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom", panel.grid.major.y = element_blank(), panel.spacing.x = unit(1.5, "lines"))
+```
+
+### So DenseNet-121 với các cách khác
+
+DeLong thông thường coi mọi ảnh là độc lập. Ở đây dùng bản cho dữ liệu theo cụm (Obuchowski 1997), với cụm là nhóm chia tập; khi mỗi nhóm một bệnh nhân thì nó trùng với DeLong thông thường. Giá trị p hiệu chỉnh Holm cho bốn so sánh trong từng tập và từng mức.
+
+```{r a6-delong}
+# sát 0,05 thì in bốn chữ số, để không đọc nhầm phía nào của ngưỡng
+p_text <- function(p) ifelse(p < 0.001, "< 0,001", paste("=", ifelse(abs(p - 0.05) < 5e-4, formatC(p, format = "f", digits = 4, decimal.mark = ","), n3(p))))
+fits <- lapply(sets, \(x) lapply(x, \(d) clustered_delong(d$rop_binary, d[cols], d$split_group)))
+naive <- with(sets$test$image, clustered_delong(rop_binary, sets$test$image[cols], seq_along(rop_binary)))
+delong <- bind_rows(lapply(names(sets), \(s) bind_rows(lapply(names(sets[[s]]), \(u)
+  bind_rows(lapply(others, \(m) as_tibble(as.list(delong_diff(fits[[s]][[u]], m, main))) |> mutate(set = s, unit = u, col = m))) |>
+    mutate(p_holm = p.adjust(p, "holm"))))))
+delong |> mutate(text = sprintf("%s (%s đến %s); p %s", n3(diff), n3(lo), n3(hi), p_text(p_holm))) |>
+  select(set, col, unit, text) |> pivot_wider(names_from = unit, values_from = text) |>
+  transmute(tập = set_names[set], `so với DenseNet-121` = model_names[col], `hiệu AUC, bệnh nhân (điểm cao nhất)` = patient,
+            `bệnh nhân (điểm trung bình)` = patient_mean, ảnh = image)
+```
+
+Hiệu dương nghĩa là cách đó có AUC cao hơn DenseNet-121. Nếu coi `r nrow(sets$test$image)` ảnh test là độc lập thì sai số chuẩn của AUC DenseNet-121 chỉ còn `r n3(sqrt(naive$vcov[main, main]))` thay vì `r n3(sqrt(fits$test$image$vcov[main, main]))`, tức là chắc chắn quá mức.
+
+**McNemar** so quyết định ở ngưỡng 0,5 trên cùng bệnh nhân. Tách người có ROP (độ nhạy) và không có ROP (độ đặc hiệu), vì gộp lại sẽ để hai loại lỗi bù nhau. p chính xác, Holm cho tám phép so trong từng tập. Phép này coi các bệnh nhân là độc lập, không tính đến việc có `r sum(sapply(sets, \(x) nrow(x$patient) - n_distinct(x$patient$split_group)))` bệnh nhân chung nhóm với một bệnh nhân khác.
+
+```{r a6-mcnemar}
+mcnemar <- bind_rows(lapply(names(sets), \(s) {
+  x <- sets[[s]]$patient
+  bind_rows(lapply(others, \(m) bind_rows(lapply(1:0, \(y) {
+    x <- x[x$rop_binary == y, ]; right <- function(k) (x[[k]] >= 0.5) == (y == 1)
+    tibble(set = s, col = m, rop = y, n = nrow(x), base = mean(right(main)), other = mean(right(m)),
+           only_base = sum(right(main) & !right(m)), only_other = sum(!right(main) & right(m)))
+  })))) |> mutate(p = mapply(mcnemar_p, only_base, only_other), p_holm = p.adjust(p, "holm"))
+}))
+mcnemar |> arrange(match(set, names(sets)), -rop) |>
+  transmute(tập = set_names[set], `bệnh nhân` = sprintf("%s (%d)", ifelse(rop == 1, "có ROP", "không ROP"), n), `so với` = model_names[col],
+            `DenseNet-121 đúng` = paste(n1(100 * base), "%"), `cách kia đúng` = paste(n1(100 * other), "%"),
+            `chỉ DenseNet-121 đúng` = only_base, `chỉ cách kia đúng` = only_other, `p (Holm)` = fmt_p(p_holm))
+```
+
+### Theo nguồn
+
+AUC trên toàn test tính cả những cặp ảnh khác nguồn, mà tỉ lệ có ROP của các nguồn khác hẳn nhau, nên cần đọc kèm số trong từng nguồn. Chỉ DenseNet-121. Nguồn có dưới 5 nhóm ở một lớp thì không báo AUC, dưới 10 nhóm thì không báo CI.
+
+```{r a6-source}
+# mọi đơn vị đều đúng thì bootstrap cho khoảng rỗng: báo tỉ lệ, không báo CI
+rate <- function(ok, cluster, few) with_ci(mean(ok), if (few || all(ok)) c(NA, NA) else ci95(vapply(draws(cluster), \(i) mean(ok[i]), 0)))
+by_source <- function(x, label) bind_rows(lapply(split(x, x$source), \(d) {
+  a <- auc_ci(d, main); pos <- d$rop_binary == 1; hit <- d[[main]] >= 0.5
+  tibble(nguồn = source_names[[d$source[1]]], mức = label, n = nrow(d), `có ROP` = sum(pos), `nhóm có ROP` = n_distinct(d$split_group[pos]),
+         AUC = with_ci(a$auc, c(a$lo, a$hi)),
+         `độ nhạy` = rate(hit[pos], d$split_group[pos], n_distinct(d$split_group[pos]) < 10),
+         `độ đặc hiệu` = if (all(pos)) "–" else rate(!hit[!pos], d$split_group[!pos], n_distinct(d$split_group[!pos]) < 10))
+}))
+farfum <- filter(pred, split == "farfum"); farfum_patients <- to_patients(farfum, cols); farfum_hit <- sum(farfum_patients[[main]] >= 0.5)
+src <- bind_rows(by_source(sets$test$patient, "bệnh nhân"), by_source(sets$test$image, "ảnh"), by_source(sets$test_external$patient, "bệnh nhân"),
+                 by_source(sets$test_external$image, "ảnh"), by_source(farfum_patients, "bệnh nhân"), by_source(farfum, "ảnh"))
+arrange(src, match(nguồn, source_names), mức != "bệnh nhân")
+```
+
+FARFUM-RoP chỉ gồm ảnh mà ít nhất hai chuyên gia ghi giai đoạn, tức toàn bộ có ROP, nên chỉ đo được độ nhạy. Ở mức bệnh nhân, `r farfum_hit` trong `r nrow(farfum_patients)` trẻ được phát hiện (cận dưới CI 95 % chính xác `r n3(binom.test(farfum_hit, nrow(farfum_patients))$conf.int[1])`). Con số này cao vì mỗi trẻ có nhiều ảnh (trung vị `r median(table(farfum$patient_key))`) và chỉ cần một ảnh bị báo; không có trẻ không ROP nên không biết phải đổi lấy bao nhiêu báo nhầm.
+
+### Hiệu chỉnh xác suất
+
+Ở mức ảnh, vì nhiệt độ được khớp trên ảnh. Mỗi điểm là một phần mười số ảnh, xếp theo xác suất dự đoán; thanh dọc là CI 95 % theo nhóm. Đường chéo là hiệu chỉnh hoàn hảo.
+
+```{r a6-calibration}
+deciles <- bind_rows(lapply(names(sets), \(s) {
+  x <- sets[[s]]$image; x$bin <- ntile(x[[main]], 10)
+  bind_rows(lapply(split(x, x$bin), \(d) {
+    ci <- ci95(vapply(draws(d$split_group), \(i) mean(d$rop_binary[i]), 0))
+    tibble(set = s, bin = d$bin[1], n = nrow(d), p = mean(d[[main]]), seen = mean(d$rop_binary), lo = ci[1], hi = ci[2])
+  }))
+}))
+```
+
+```{r a6-calibration-plot, fig.height=4, fig.width=8}
+percent <- function(v) paste(100 * v, "%")
+deciles |> mutate(set = factor(set_names[set], set_names)) |> ggplot(aes(p, seen)) +
+  geom_abline(colour = grey, linetype = 2) + geom_line(colour = sea, linewidth = 0.6) +
+  geom_linerange(aes(ymin = lo, ymax = hi), colour = sea, linewidth = 0.7) + geom_point(colour = sea, size = 2.6) +
+  facet_wrap(~set) + coord_equal(xlim = c(0, 1), ylim = c(0, 1)) + scale_x_continuous(labels = percent) + scale_y_continuous(labels = percent) +
+  labs(x = "Xác suất dự đoán trung bình", y = "Tỉ lệ thật sự có ROP") + theme_minimal(base_size = 12) + theme(panel.spacing.x = unit(1.5, "lines"))
+```
+
+Phần mười nào toàn ảnh có ROP hoặc toàn ảnh không ROP thì không vẽ thanh CI, vì bootstrap không ước lượng được.
+
+```{r a6-slope}
+logit <- function(p) qlogis(pmin(pmax(p, 1e-8), 1 - 1e-8))
+slope_of <- function(y, z) unname(coef(suppressWarnings(glm.fit(cbind(1, z), y, family = binomial()))))
+shift_of <- function(y, z) unname(coef(suppressWarnings(glm.fit(rep(1, length(y)), y, offset = z, family = binomial()))))
+calibrate <- function(name, x, r) {
+  y <- x$rop_binary; z <- logit(x[[main]]); few <- fewest(x) < 10; ci95 <- function(v) if (few) c(NA, NA) else quantile(v, c(0.025, 0.975), names = FALSE)
+  tibble(set = name, slope = slope_of(y, z)[2], slope_ci = list(ci95(over_rows(r, \(i) slope_of(y[i], z[i])[2]))),
+         shift = shift_of(y, z), shift_ci = list(ci95(over_rows(r, \(i) shift_of(y[i], z[i])))),
+         ece = ece(y, x[[main]]), ece_ci = list(ci95(over_rows(r, \(i) ece(y[i], x[[main]][i])))), seen = mean(y), p = mean(x[[main]]))
+}
+in_test <- function(s) filter(sets$test$image, source == s)
+calibration <- bind_rows(calibrate(set_names[["test"]], sets$test$image, rows$test$image),
+                         bind_rows(lapply(c("ostrava", "rop_vl"), \(s) calibrate(paste("– riêng", source_names[[s]]), in_test(s), draws(in_test(s)$split_group)))),
+                         calibrate(set_names[["test_external"]], sets$test_external$image, rows$test_external$image))
+calibration |> rowwise() |> transmute(`tập ảnh` = set, `tỉ lệ có ROP` = paste(n1(100 * seen), "%"), `xác suất trung bình` = paste(n1(100 * p), "%"),
+  `độ lệch chung (0 là đúng)` = with_ci(shift, shift_ci), `hệ số dốc (1 là đúng)` = with_ci(slope, slope_ci), ECE = with_ci(ece, ece_ci)) |> ungroup()
+```
+
+Độ lệch chung trên 0 nghĩa là mô hình đoán xác suất thấp hơn thực tế; hệ số dốc dưới 1 nghĩa là mô hình tự tin quá mức, trên 1 là quá dè dặt. Hai tập có tỉ lệ ROP cao hơn nhiều so với khi sàng lọc thật, nên các xác suất này không dùng thẳng được ở bệnh viện khác.
+
+### Bỏ hẳn một nguồn khi huấn luyện
+
+Mỗi lần bỏ một nguồn khỏi train và val, huấn luyện lại rồi đo trên chính nguồn đó. Đây là các lần huấn luyện riêng, không phải mô hình đang dùng. Cột cuối lấy từ kết quả tính bằng Python: hiệu AUC mức ảnh so với mô hình có học nguồn đó (dự đoán out-of-fold), trên cùng ảnh train.
+
+```{r a6-lodo}
+lodo_names <- c(densenet121.ra_in1k = "DenseNet-121", legacy_xception.tf_in1k = "Xception", efficientnet_b0.ra_in1k = "EfficientNet-B0",
+                mobilenetv3_large_100.ra_in1k = "MobileNetV3-Large", `trung bình` = "Trung bình bốn mô hình")
+held <- bind_rows(lapply(lodo_files, \(f) read.csv(f) |> filter(part == "held") |> mutate(model = sub(".*/model=([^/]+)/.*", "\\1", f)))) |>
+  select(image_id, split_group, source, rop_binary, model, logit) |>
+  pivot_wider(names_from = model, values_from = logit) |> left_join(select(images, image_id, patient_key), by = "image_id")
+# xếp hạng bằng logit: đổi sang xác suất thì các logit lớn dồn về đúng 1 và thành đồng hạng
+held[["trung bình"]] <- rowMeans(plogis(as.matrix(held[setdiff(names(lodo_names), "trung bình")])))
+stopifnot(!anyDuplicated(held$image_id), !anyNA(held[names(lodo_names)]), !anyNA(held$patient_key[held$source != "hvdropdb"]))
+ref <- bind_rows(lapply(jsonlite::fromJSON(lodo_json, simplifyVector = FALSE), \(r)
+  tibble(source = r$held, col = r$model, known = r$auc, drop_lo = r$diff_ci[[1]], drop_hi = r$diff_ci[[2]], change = with_ci(r$diff, unlist(r$diff_ci)))))
+lodo <- bind_rows(lapply(c("rop_vl", "ostrava", "hvdropdb"), \(s) {
+  image <- filter(held, source == s)
+  bind_rows(auc_ci(image, names(lodo_names)) |> mutate(unit = "image"),
+            if (s != "hvdropdb") auc_ci(to_patients(image, names(lodo_names)), names(lodo_names)) |> mutate(unit = "patient")) |>
+    mutate(source = s, n = nrow(image), groups = n_distinct(image$split_group[image$rop_binary == 1]))
+}))
+check <- inner_join(filter(lodo, unit == "image"), ref, by = c("source", "col"))
+stopifnot(nrow(check) == nrow(ref), max(abs(check$auc - check$known)) < 1e-6)
+lodo |> rowwise() |> mutate(text = with_ci(auc, c(lo, hi))) |> ungroup() |> select(source, col, n, groups, unit, text) |>
+  pivot_wider(names_from = unit, values_from = text, values_fill = "–") |> left_join(ref, by = c("source", "col")) |>
+  transmute(`nguồn bị bỏ` = source_names[source], ảnh = n, `nhóm có ROP` = groups, `mô hình` = lodo_names[col], `AUC, bệnh nhân` = patient, `AUC, ảnh` = image,
+            `thay đổi so với có học nguồn đó, ảnh` = change)
+```
+
+### Đọc kết quả
+
+```{r a6-reading}
+gap <- function(s, u, m) filter(delong, set == s, unit == u, col == m)
+wrong <- function(s, m, y, src = names(source_names)) { x <- filter(sets[[s]]$patient, source %in% src, rop_binary == y); sum((x[[m]] >= 0.5) != (y == 1)) }
+specificity <- function(u) with(filter(sets$test[[u]], source == "ostrava", rop_binary == 0), mean(p_densenet121 < 0.5))
+diff_text <- function(g) sprintf("%s, p %s", n3(g$diff), p_text(g$p_holm))
+ens <- "p_mean4"; xce <- "p_legacy_xception"; auc_at <- function(s, u, m) n3(filter(aucs, set == s, unit == u, col == m)$auc)
+patients_of <- function(s, y) sum(sets$test$patient$source == s & sets$test$patient$rop_binary == y)
+slope_at <- function(name) filter(calibration, set == name)
+dropped <- function(s) filter(ref, source == s)
+# lời văn dưới đây chỉ đúng khi các kết luận này còn đúng
+stopifnot(
+  sapply(c(ens, xce), \(m) gap("test", "patient", m)$p_holm < 0.05 && gap("test", "patient", m)$diff > 0 && gap("test", "patient_mean", m)$p_holm > 0.05 &&
+           gap("test", "image", m)$p_holm > 0.05 && gap("test_external", "patient", m)$p_holm > 0.05 && gap("test_external", "image", m)$p_holm < 0.05),
+  filter(mcnemar, set == "test", col == ens, rop == 0)$p_holm < 0.05, filter(mcnemar, set == "test", col == ens, rop == 1)$p_holm > 0.05,
+  wrong("test", ens, 1) > wrong("test", main, 1),
+  slope_at("Shenzhen (test ngoài)")$slope_ci[[1]][1] > 1, slope_at("– riêng ROP-VL")$slope_ci[[1]][1] > 1, slope_at("– riêng Ostrava")$slope < 1,
+  slope_at("Test")$p > slope_at("Test")$seen, slope_at("Test")$shift_ci[[1]][2] > 0,
+  dropped("rop_vl")$drop_hi < 0, setequal(slice_min(filter(lodo, source == "rop_vl", unit == "image"), auc, n = 2)$col, c("efficientnet_b0.ra_in1k", "mobilenetv3_large_100.ra_in1k")),
+  filter(dropped("ostrava"), col == "densenet121.ra_in1k")$drop_hi > 0, filter(dropped("hvdropdb"), col == "densenet121.ra_in1k")$drop_hi < 0)
+```
+
+- **DenseNet-121 phân biệt tốt ở mức bệnh nhân:** AUC `r auc_at("test", "patient", main)` trên test và `r auc_at("test_external", "patient", main)` ở Shenzhen. Số trên test tính cả cặp bệnh nhân khác nguồn, nên thấp hơn AUC trong từng nguồn. Shenzhen cùng bệnh viện với ROP-VL, vốn có trong train, nên chưa chứng minh được mô hình dùng tốt ở bệnh viện khác.
+- **Ở mức bệnh nhân trên test, hai cách khác có AUC cao hơn DenseNet-121:** trung bình bốn mô hình (`r diff_text(gap("test", "patient", ens))`) và Xception (`r diff_text(gap("test", "patient", xce))`, sát ngưỡng). Trung bình bốn mô hình hơn chủ yếu vì ít báo nhầm: `r wrong("test", ens, 0)` so với `r wrong("test", main, 0)` trong `r sum(sets$test$patient$rop_binary == 0)` bệnh nhân không ROP. Đổi lại, nó bỏ sót `r wrong("test", ens, 1)` so với `r wrong("test", main, 1)` bệnh nhân có ROP; chênh lệch này chưa có ý nghĩa thống kê.
+- **Kết luận đó phụ thuộc cách gộp.** Với điểm trung bình thì không còn ý nghĩa thống kê (`r diff_text(gap("test", "patient_mean", ens))` và `r diff_text(gap("test", "patient_mean", xce))`), ở mức ảnh cũng vậy. Ở Shenzhen thì ngược lại, chỉ mức ảnh có ý nghĩa thống kê và hiệu rất nhỏ (`r n3(gap("test_external", "image", ens)$diff)` và `r n3(gap("test_external", "image", xce)$diff)`). Quy tắc chọn mô hình đã ghi trước khi mở test, ở mức ảnh, chỉ so trung bình bốn mô hình với DenseNet-121 và không đạt; kết quả ở đây không đổi lựa chọn đó. Muốn đổi thì cần kiểm lại trên dữ liệu mới.
+- **Càng nhiều ảnh càng dễ báo nhầm,** vì chỉ cần một ảnh vượt ngưỡng. Ở Ostrava, nơi mỗi trẻ trong test có trung vị `r median(table(in_test("ostrava")$patient_key))` ảnh, độ đặc hiệu của DenseNet-121 giảm từ `r n3(specificity("image"))` theo ảnh xuống `r n3(specificity("patient"))` theo trẻ: báo nhầm `r wrong("test", main, 0, "ostrava")` trong `r patients_of("ostrava", 0)` trẻ không ROP. Ngưỡng 0,5 đặt cho từng ảnh nên chưa phải ngưỡng phù hợp cho từng trẻ.
+- **Ostrava chỉ có `r patients_of("ostrava", 1)` bệnh nhân có ROP trong test,** nên con số riêng của nguồn này chỉ để tham khảo.
+- **Hiệu chỉnh khác nhau theo nguồn.** Hệ số dốc trên toàn test gần 1 (`r n3(slope_at("Test")$slope)`) nhưng là do hai nguồn lệch ngược chiều: Ostrava `r n3(slope_at("– riêng Ostrava")$slope)`, ROP-VL `r n3(slope_at("– riêng ROP-VL")$slope)`. Shenzhen, cùng bệnh viện với ROP-VL, còn dè dặt hơn (`r n3(slope_at("Shenzhen (test ngoài)")$slope)`): ảnh có xác suất thấp gần như không có ROP, ảnh có xác suất cao gần như chắc chắn có. Trên test, xác suất trung bình cao hơn tỉ lệ thật, rõ nhất ở khoảng giữa, dù độ lệch chung chưa có ý nghĩa thống kê. Mỗi bệnh viện cần hiệu chỉnh lại bằng dữ liệu của mình.
+- **Bỏ ROP-VL khỏi huấn luyện làm AUC giảm rõ ở mọi mô hình,** và EfficientNet-B0, MobileNetV3-Large còn thấp nhất. Bỏ HVDROPDB thì AUC của DenseNet-121 thay đổi `r filter(dropped("hvdropdb"), col == "densenet121.ra_in1k")$change`. Bỏ Ostrava thì DenseNet-121 chưa thấy giảm rõ, nhưng khoảng tin cậy của nguồn này rộng vì chỉ có `r filter(lodo, source == "ostrava")$groups[1]` nhóm có ROP. Bỏ một nguồn cũng làm ít ảnh huấn luyện hơn, nên mức giảm không chỉ do khác bệnh viện.
+
+```{r a6-end, include=FALSE}
+assign(".Random.seed", seed_before, envir = globalenv())
+```
