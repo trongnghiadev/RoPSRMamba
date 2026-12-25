@@ -21,7 +21,7 @@ export default function Security() {
           <Grid>
             <Stat tone={n("bad") > 0 && "alert"} name="Cần sửa" icon={ShieldAlert} value={int(n("bad"))} unit={n("bad") ? "điều sai với quy tắc phân quyền" : "không có gì sai với quy tắc phân quyền"} />
             <Stat name="Nên xem" icon={TriangleAlert} value={int(n("warn"))} unit="điều chưa sai nhưng làm hệ thống yếu đi" />
-            <Stat name="Tài khoản đang dùng" icon={UsersRound} value={int(d.accounts.active)} unit={`trên ${int(d.accounts.total)} tài khoản, ${int(d.accounts.system)} người là quản trị hệ thống`} />
+            <Stat tone="people" name="Tài khoản đang dùng" icon={UsersRound} value={int(d.accounts.active)} unit={`trên ${int(d.accounts.total)} tài khoản, ${int(d.accounts.system)} người là quản trị hệ thống`} />
           </Grid>
           <Card>
             <CardHead title="Các điều đã kiểm" about="Chỉ kiểm được những gì có trong database. Khóa truy cập AWS, mạng, sao lưu và lỗ hổng phần mềm chưa được kiểm ở đây." />

@@ -11,7 +11,7 @@ Phong cách là **trang quản trị sáng, phẳng, ít khung**, theo hệ thi�
 1. **Không lồng khung trong khung.** Trong thẻ, các phần tách nhau bằng khoảng trống và đường kẻ mảnh.
 2. **Mỗi thẻ có một thứ nổi nhất**: con số hoặc câu trả lời, đậm 700. Những thứ khác lùi lại.
 3. **Các thẻ cùng một hàng rộng bằng nhau.**
-4. **Màu có nghĩa.** Bốn màu thẻ có nghĩa cố định trên mọi trang (mục 2, "Màu của thẻ"). Con số không thuộc chủ đề nào thì thẻ trắng, biểu tượng xám. Xanh lá, cam, đỏ chỉ có ở biểu tượng trạng thái.
+4. **Màu có nghĩa.** Năm màu thẻ, lấy từ biển, có nghĩa cố định trên mọi trang (mục 2, "Màu của thẻ"). Con số không thuộc chủ đề nào thì thẻ trắng, biểu tượng xám. Xanh lá, cam, đỏ chỉ có ở biểu tượng trạng thái.
 
 Trang trực tiếp là trang trình diễn nên giữ phong cách riêng ở phần nội dung: nền biển sáng, hình con mắt và biểu đồ sóng; khung bên ngoài giống mọi trang.
 
@@ -64,17 +64,21 @@ Thẻ một con số được tô theo **chủ đề của con số đó**, qua 
 
 | `tone` | Màu | Nghĩa | Ví dụ |
 |---|---|---|---|
-| `flow` | xanh lơ | việc đang chờ, đang chạy, đang gom | job đang chờ, hàng đợi, ảnh của cửa sổ đang gom |
-| `model` | xanh dương | mô hình và việc mô hình đã làm | tổng số job, ảnh có dự đoán, mô hình đang dùng |
-| `resource` | xanh nhạt | tài nguyên và mức dùng | thời gian một job, chi phí, dung lượng, MongoDB, ngân sách ε |
+| `model` | xanh biển, mặt nước | khối lượng việc và mô hình | tổng số job, ảnh có dự đoán, mô hình đang dùng |
+| `flow` | vàng cát, như đồng hồ cát | việc đang chờ, đang chạy, đang gom | job đang chờ, hàng đợi, ảnh của cửa sổ đang gom |
+| `resource` | xanh ngọc, rong biển | tài nguyên nuôi hệ thống và mức dùng | thời gian một job, chi phí, dung lượng, MongoDB, ngân sách ε |
 | `alert` | san hô | đang có lỗi hoặc cảnh báo thật | job lỗi, drift đang báo, phần hạ tầng bị hỏng |
-| bỏ trống | trắng | người, quyền, đơn vị, nhật ký; số không thuộc chủ đề nào | tài khoản đang dùng, lần so cuối |
+| `people` | trắng ngọc trai | con người và thứ phải giữ gìn: tài khoản, quyền, đơn vị, bảo mật, nhật ký | tài khoản đang dùng |
+| bỏ trống | trắng trơn | số không thuộc chủ đề nào, hoặc bằng 0 | lần so cuối |
 
 - `alert` thắng chủ đề, và chỉ dùng khi số lớn hơn 0. Không có lỗi thì thẻ lỗi màu trắng: màu san hô luôn đáng để nhìn.
-- Số bằng 0 của `flow`, thẻ chưa đọc được số và thẻ chỉ có mô tả cũng để trắng. Riêng thẻ ở trang Hạ tầng nói về một phần của hệ thống nên giữ màu chừng nào phần đó còn chạy.
+- Số bằng 0 của `flow`, thẻ chưa đọc được số và thẻ chỉ có mô tả cũng để trắng. Ở trang Hạ tầng, phần chưa bật và hàng đợi trống để trắng.
 - Màu luôn đi cùng tên thẻ, biểu tượng và chữ trạng thái, không thay cho chúng.
 - Không tô thẻ chứa bảng, biểu đồ hay biểu mẫu. Ngoại lệ: thẻ kết luận ở trang drift chuyển san hô khi đang báo.
+- Năm màu phân biệt được từng đôi cả với người mù màu đỏ hoặc xanh lá; `tests/tokens.test.ts` tính lại khi đổi màu.
+- Vàng cát là chờ, không phải cảnh báo. Cảnh báo có tam giác, chữ và, nếu là con số chính của thẻ, màu san hô.
 - Không màu nào nói về bệnh. "Dự đoán có ROP" ở trang trực tiếp là số việc của mô hình nên mang màu `model`.
+- `people` dùng lớp `.pearl`: giữ viền và màu chữ thường, đổi theo nền sáng hay tối.
 - Lớp `.tile` đổi chữ, biểu tượng, đường kẻ và thanh bên trong sang `ink`, nên component đặt trong thẻ màu không cần sửa gì.
 
 ### Thẻ màu và trang trực tiếp
@@ -86,14 +90,18 @@ Mỗi ô chuyển sắc đi từ màu 1 tới màu 2. Chữ trên các ô sáng 
 | `sea-1` | `#d9eefa` | `#12344c` | nền biển của trang trực tiếp, trên cùng |
 | `sea-2` | `#f4fafe` | `#0c1f30` | nền biển, dưới cùng |
 | `ink` | `#030a16` | như sáng | chữ trên mọi ô chuyển sắc và bốn bậc nhạt của bảng nhiệt, ở cả hai nền |
-| `cyan-1` | `#38bdf8` | như sáng | thẻ `flow`, cung tròn, thanh ngang |
+| `cyan-1` | `#38bdf8` | như sáng | cung tròn và thanh ngang ở trang trực tiếp |
 | `cyan-2` | `#22d3ee` | như sáng | cuối dải |
-| `ocean-1` | `#93c5fd` | như sáng | thẻ `model` |
-| `ocean-2` | `#60a5fa` | như sáng | cuối dải |
-| `sky-1` | `#bae6fd` | như sáng | thẻ `resource` |
-| `sky-2` | `#7dd3fc` | như sáng | cuối dải |
+| `ocean-1` | `#7dc4fb` | như sáng | thẻ `model` |
+| `ocean-2` | `#4ba3f2` | như sáng | cuối dải |
+| `sand-1` | `#fde68a` | như sáng | thẻ `flow` |
+| `sand-2` | `#fbbf24` | như sáng | cuối dải |
+| `kelp-1` | `#99f6e4` | như sáng | thẻ `resource` |
+| `kelp-2` | `#2dd4bf` | như sáng | cuối dải |
 | `coral-1` | `#fb7185` | như sáng | thẻ `alert`, khi có lỗi hoặc cảnh báo thật; không bao giờ là kết quả ROP |
 | `coral-2` | `#f97316` | như sáng | cuối dải, điểm sáng khi có cảnh báo |
+| `pearl-1` | `#ffffff` | `#1d293d` | thẻ `people` |
+| `pearl-2` | `#e8edf4` | `#0f172b` | cuối dải |
 | `wave-1` | `#072a42` | như sáng | biểu đồ theo phút, góc đậm |
 | `wave-2` | `#0a3f5f` | như sáng | biểu đồ theo phút, góc nhạt |
 | `wave-foreground` | `#ffffff` | như sáng | chữ trên biểu đồ theo phút |
@@ -153,9 +161,11 @@ Chữ cần từ **7 lần** (mức AAA của WCAG), hình, biểu tượng và 
 | `primary-foreground` | `primary` | 7,1 | 10,0 |
 | `primary-foreground` | `primary-active` | 10,7 | 13,2 |
 | `ink` | `cyan-1` | 9,2 | 9,2 |
-| `ink` | `ocean-2` | 7,8 | 7,8 |
-| `ink` | `sky-2` | 11,8 | 11,8 |
-| `ink` | `coral-1` | 7,3 | 7,3 |
+| `ink` | `ocean-2` | 7,3 | 7,3 |
+| `ink` | `sand-2` | 11,8 | 11,8 |
+| `ink` | `kelp-2` | 10,6 | 10,6 |
+| `ink` | `coral-2` | 7,0 | 7,0 |
+| `muted-foreground` | `pearl-2` | 7,3 | 9,6 |
 | `wave-foreground` | `wave-2` | 11,1 | 11,1 |
 | `wave-queued` | `wave-2` | 7,1 | 7,1 |
 | `wave-done` | `wave-2` | 7,6 | 7,6 |
@@ -249,9 +259,10 @@ Chỉ ảnh đại diện tài khoản và thanh tỉ lệ được bo tròn h�
 | `.topbar` | nền tấm nội dung, dính trên cùng | đường kẻ dưới chỉ hiện khi đã cuộn |
 | `.sea` | dải xanh biển nhạt từ trên xuống | nền của khối chính ở trang trực tiếp |
 | `.glass` | `card` 65%, bóng mỏng | thẻ nằm trên `.sea` |
-| `.tile .tile-cyan` | dải xanh lơ | `tone="flow"` |
-| `.tile .tile-ocean` | dải xanh dương | `tone="model"` |
-| `.tile .tile-sky` | dải xanh nhạt | `tone="resource"` |
+| `.tile .tile-sand` | dải vàng cát | `tone="flow"` |
+| `.tile .tile-ocean` | dải xanh biển | `tone="model"` |
+| `.tile .tile-kelp` | dải xanh ngọc | `tone="resource"` |
+| `.pearl` | dải trắng ngọc, có viền | `tone="people"` |
 | `.tile .tile-coral` | dải san hô | `tone="alert"`; bằng 0 thì thẻ trắng, ở trang trực tiếp là `.glass` |
 | `.tile-wave` | biển sâu, chữ trắng | biểu đồ theo phút |
 | `.part-cyan`, `.part-coral`, `.part-ocean` | dải ngang | phần đã đầy của thanh tỉ lệ ở trang trực tiếp |

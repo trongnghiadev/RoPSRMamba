@@ -30,17 +30,22 @@
   --color-sea-1: #d9eefa;
   --color-sea-2: #f4fafe;
 
-  /* thẻ số, màu theo chủ đề: cyan việc đang chờ hoặc chạy, ocean mô hình, sky tài nguyên, coral có lỗi hay cảnh báo.
+  /* thẻ số, màu theo chủ đề: ocean khối lượng việc và mô hình, sand (cát) việc đang chờ hoặc chạy,
+     kelp (rong biển) tài nguyên, coral (san hô) có lỗi hay cảnh báo, pearl (ngọc trai) con người và quyền.
      Chữ trên các ô này luôn là ink, ở cả nền sáng và nền tối */
   --color-ink: #030a16;
   --color-cyan-1: #38bdf8;
   --color-cyan-2: #22d3ee;
-  --color-ocean-1: #93c5fd;
-  --color-ocean-2: #60a5fa;
-  --color-sky-1: #bae6fd;
-  --color-sky-2: #7dd3fc;
+  --color-ocean-1: #7dc4fb;
+  --color-ocean-2: #4ba3f2;
+  --color-sand-1: #fde68a;
+  --color-sand-2: #fbbf24;
+  --color-kelp-1: #99f6e4;
+  --color-kelp-2: #2dd4bf;
   --color-coral-1: #fb7185;
   --color-coral-2: #f97316;
+  --color-pearl-1: #ffffff;
+  --color-pearl-2: #e8edf4;
 
   /* thẻ sóng: nền biển sâu, chữ trắng */
   --color-wave-1: #072a42;
@@ -120,6 +125,9 @@
   --color-link: #7dd3fc;
   --color-accent: #1d293d;
   --color-accent-foreground: #f8fafc;
+
+  --color-pearl-1: #1d293d;
+  --color-pearl-2: #0f172b;
 
   --color-sea-1: #12344c;
   --color-sea-2: #0c1f30;

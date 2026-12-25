@@ -12,13 +12,13 @@ const light = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * 
 const color = (name: string, of = token) => { if (!of[name]) throw new Error(`không có token ${name}`); return of[name]; };
 const contrast = (a: string, b: string, of = token) => { const [x, y] = [light(color(a, of)), light(color(b, of))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-const PLAIN = ["sidebar", "background", "card", "popover", "muted", "accent", "sea-1", "sea-2"], SOFT = ["success-soft", "warning-soft", "error-soft"];
+const PLAIN = ["sidebar", "background", "card", "popover", "muted", "accent", "sea-1", "sea-2", "pearl-1", "pearl-2"], SOFT = ["success-soft", "warning-soft", "error-soft"];
 const TEXT = [
   ...["foreground", "muted-foreground", "link"].flatMap((n) => [...PLAIN, ...SOFT].map((b) => [n, b])),
   ...["primary", "primary-hover", "primary-active"].map((b) => ["primary-foreground", b]),
   ...["card", "popover", "accent"].map((n) => [`${n}-foreground`, n]),
   ...["error-soft", "card", "background"].map((b) => ["error", b]),
-  ...["cyan", "ocean", "sky", "coral"].flatMap((n) => [["ink", `${n}-1`], ["ink", `${n}-2`]]),
+  ...["cyan", "ocean", "sand", "kelp", "coral"].flatMap((n) => [["ink", `${n}-1`], ["ink", `${n}-2`]]),
   ...["foreground", "queued", "done"].flatMap((n) => [[`wave-${n}`, "wave-1"], [`wave-${n}`, "wave-2"]]),
   ["photo-foreground", "photo"],
   ...[1, 2, 3, 4].map((i) => ["ink", `heat-${i}`]), ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],
@@ -70,6 +70,12 @@ function apart(a: string, b: string, kind: keyof typeof SEEN) {
 test("hai đường của biểu đồ theo phút phân biệt được, kể cả khi mù màu đỏ hoặc xanh lá", () => {
   for (const kind of ["protan", "deutan"] as const) expect(apart("wave-queued", "wave-done", kind)).toBeGreaterThanOrEqual(8);
   expect(apart("wave-queued", "wave-done", "normal")).toBeGreaterThanOrEqual(15);
+});
+
+test("năm màu thẻ phân biệt được từng đôi, kể cả khi mù màu đỏ hoặc xanh lá", () => {
+  const tones = ["ocean", "sand", "kelp", "coral", "pearl"], close: string[] = [];
+  for (const kind of ["normal", "protan", "deutan"] as const) for (const [i, a] of tones.entries()) for (const b of tones.slice(i + 1)) if (apart(`${a}-2`, `${b}-2`, kind) < 8) close.push(`${a}/${b} ${kind}`);
+  expect(close).toEqual([]);
 });
 
 test("thang màu Grad-CAM trên trang giống thang tô lên ảnh, và sáng dần", () => {

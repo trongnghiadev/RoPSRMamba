@@ -12,8 +12,8 @@ const NAMES: Record<string, string> = { mongo: "MongoDB", redis: "Redis", queue:
 
 const THEMES: Record<string, Tone> = { queue: "flow", model: "model" };
 
-/** Phần đang hỏng thì báo động, phần chưa bật thì để trắng, còn lại theo chủ đề. */
-const tone = (p: Part): Tone | false => p.state === "down" ? "alert" : p.state !== "off" && (THEMES[p.id] ?? "resource");
+/** Phần đang hỏng thì báo động; phần chưa bật và hàng đợi trống thì để trắng; còn lại theo chủ đề. */
+const tone = (p: Part): Tone | false => p.state === "down" ? "alert" : p.state !== "off" && !(p.id === "queue" && !p.waiting && !p.running) && (THEMES[p.id] ?? "resource");
 
 /** [câu trả lời, giải thích] của một phần. */
 function look(p: Part): [string, string] {

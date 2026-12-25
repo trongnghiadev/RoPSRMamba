@@ -46,7 +46,7 @@ function Drift({ org }: { org: string }) {
             {count > 0 && <Ratios d={d} order={order} newest={d.closed} />}
           </div>
           <Grid>
-            <Stat tone="flow" name="Ảnh đã gom" icon={Images} value={`${int(d.images)} / ${int(d.window)}`} unit="ảnh của cửa sổ đang gom">
+            <Stat tone={d.images > 0 && "flow"} name="Ảnh đã gom" icon={Images} value={`${int(d.images)} / ${int(d.window)}`} unit="ảnh của cửa sổ đang gom">
               <Meter value={d.images} top={d.window} label={`${int(d.images)} trên ${int(d.window)} ảnh của cửa sổ đang gom`} />
             </Stat>
             <Stat name="Cửa sổ đã xong" icon={Layers} value={int(d.closed)} unit={`mỗi cửa sổ ${int(d.window)} ảnh`} />

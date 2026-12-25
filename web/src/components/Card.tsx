@@ -11,7 +11,7 @@ const enter = (turn: number) => ({ initial: { opacity: 0, y: 10 }, animate: { op
 type CardProps = { turn?: number; kind?: string; className?: string; children: React.ReactNode } & Pick<React.ComponentProps<"section">, "id" | "aria-label" | "aria-labelledby">;
 
 /** Màu của thẻ số nói con số thuộc chủ đề nào. `alert` chỉ dùng khi đang có lỗi hoặc cảnh báo thật; không màu nào nói về kết quả ROP. */
-export const TONES = { flow: "tile tile-cyan", model: "tile tile-ocean", resource: "tile tile-sky", alert: "tile tile-coral" } as const;
+export const TONES = { model: "tile tile-ocean", flow: "tile tile-sand", resource: "tile tile-kelp", alert: "tile tile-coral", people: "pearl" } as const;
 export type Tone = keyof typeof TONES;
 
 /** Thẻ của mọi trang: nền trắng, viền mảnh. `kind`: chất liệu khác, là `glass` hoặc một màu trong `TONES`. `turn`: thứ tự hiện ra, chỉ dùng ở trang trực tiếp. */

@@ -68,13 +68,13 @@ const system = (d: SystemData): Pick => {
 const jobs = (d: JobsData): Pick => ({ value: d.total, tone: "model", unit: "job trong 7 ngày", fake: d.simulated > 0, pill: d.by_status.failed ? { kind: "error", text: `${int(d.by_status.failed)} job lỗi` } : undefined });
 const data = (d: DataData): Pick => ({ value: d.sources.reduce((n, s) => n + (s.by_status.ingested ?? 0), 0), tone: "resource", unit: `ảnh đang dùng, từ ${int(d.sources.length)} nguồn` });
 const models = (d: ModelsData): Pick => ({ value: d.models.length, tone: "model", unit: "mô hình đã đăng ký", pill: d.models.find((m) => m._id === d.active)?.simulated ? { kind: "warning", text: "Đang dùng bản giả lập" } : undefined });
-const users = (d: UsersData): Pick => { const off = d.users.filter((u) => u.status === "disabled").length; return { value: d.users.filter((u) => u.status === "active").length, unit: "tài khoản đang dùng", fake: d.users.some((u) => u.simulated), pill: off ? { kind: "neutral", text: `${int(off)} tài khoản đã khóa` } : undefined }; };
-const orgs = (d: OrgsData): Pick => { const off = d.orgs.filter((o) => o.status === "locked").length; return { value: d.orgs.length - off, unit: "đơn vị đang mở", fake: d.orgs.some((o) => o.simulated), pill: off ? { kind: "neutral", text: `${int(off)} đơn vị đã khóa` } : undefined }; };
+const users = (d: UsersData): Pick => { const off = d.users.filter((u) => u.status === "disabled").length; return { value: d.users.filter((u) => u.status === "active").length, tone: "people", unit: "tài khoản đang dùng", fake: d.users.some((u) => u.simulated), pill: off ? { kind: "neutral", text: `${int(off)} tài khoản đã khóa` } : undefined }; };
+const orgs = (d: OrgsData): Pick => { const off = d.orgs.filter((o) => o.status === "locked").length; return { value: d.orgs.length - off, tone: "people", unit: "đơn vị đang mở", fake: d.orgs.some((o) => o.simulated), pill: off ? { kind: "neutral", text: `${int(off)} đơn vị đã khóa` } : undefined }; };
 const security = (d: SecurityData): Pick => {
   const bad = d.checks.filter((c) => c.state === "bad").length;
-  return { value: d.checks.filter((c) => c.state === "ok").length, tone: bad > 0 && "alert", unit: `trên ${d.checks.length} điều kiểm đạt`, pill: bad ? { kind: "error", text: `${int(bad)} điều cần sửa` } : undefined };
+  return { value: d.checks.filter((c) => c.state === "ok").length, tone: bad > 0 ? "alert" : "people", unit: `trên ${d.checks.length} điều kiểm đạt`, pill: bad ? { kind: "error", text: `${int(bad)} điều cần sửa` } : undefined };
 };
-const audit = (d: AuditData): Pick => ({ value: d.total, unit: "việc đã ghi" });
+const audit = (d: AuditData): Pick => ({ value: d.total, tone: "people", unit: "việc đã ghi" });
 
 /** Màu thẻ theo chủ đề của con số (`TONES`). Trang không có số thì hiện mô tả; dòng thời gian không có số vì đọc danh sách bệnh nhân chỉ để đếm là mở dữ liệu khi chưa cần. */
 export function Glance({ page, org }: { page: Page; org: string | null }) {

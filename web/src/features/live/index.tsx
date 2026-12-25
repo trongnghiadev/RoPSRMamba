@@ -61,7 +61,7 @@ function Live({ org }: { org: string }) {
               {busy && (
                 <div className="mt-4 grid w-full gap-3 @xl/content:grid-cols-3 @min-[62rem]/content:mt-auto @min-[62rem]/content:pt-4">
                   <h2 className="sr-only">Kết quả trong {span} phút</h2>
-                  <Tile turn={3} kind={TONES.flow} name="Đang chờ" about="ước tính trong một giờ; cột: ảnh gửi vào" chart={<Bars values={busy.data.minutes.map((r) => r.queued)} />}><Num value={busy.data.waiting} still={still} /></Tile>
+                  <Tile turn={3} kind={busy.data.waiting > 0 ? TONES.flow : "glass"} name="Đang chờ" about="ước tính trong một giờ; cột: ảnh gửi vào" chart={<Bars values={busy.data.minutes.map((r) => r.queued)} />}><Num value={busy.data.waiting} still={still} /></Tile>
                   <Tile turn={4} kind={TONES.model} name="Dự đoán có ROP" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.rop)} />}><Num value={busy.t.rop} still={still} /></Tile>
                   <Tile turn={5} kind={alarm(busy.t.failed)} name="Lỗi" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.failed)} />}><Num value={busy.t.failed} still={still} /></Tile>
                 </div>
