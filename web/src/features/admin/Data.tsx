@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Database, GitCommitVertical, Hourglass, Images } from "lucide-react";
 import { Fact, Notice, Status } from "@/components/Common";
 import { Card, CardHead, Grid, Rows, Stat } from "@/components/Card";
@@ -9,6 +10,8 @@ import { Board } from "./Board";
 const PARTS: [string, string][] = [["train", "Huấn luyện"], ["val", "Kiểm định"], ["test", "Kiểm tra"], ["test_external", "Kiểm tra ngoài"]];
 const BENCH: Record<string, string> = { E3: "Cùng một việc, bốn công cụ xử lý", E10: "Truy vấn MongoDB: lọc ở đâu thì nhanh", E19: "Có và không có pipeline" };
 const CONFIGS: Record<string, string> = { A_khong_pipeline: "đọc thẳng tệp gốc", B_pipeline: "qua pipeline", parquet: "đọc bản Parquet", pushdown: "lọc trong MongoDB", spark_filter: "lọc trong Spark" };
+/** Câu truy vấn của một cách chạy; các câu khác nhau làm việc khác nhau nên không so với nhau. */
+const query = (c: string) => (c.includes(":") ? c.split(":")[0] : "");
 const config = (c: string) => { const [q, way] = c.split(":"); return way ? `${q.toUpperCase()}, ${CONFIGS[way] ?? way}` : (CONFIGS[c] ?? c); };
 
 export default function Data() {
@@ -19,9 +22,9 @@ export default function Data() {
       return (
         <>
           <Grid>
-            <Stat tone="resource" name="Ảnh đang dùng" icon={Images} value={int(used)} unit={`${int(out)} ảnh khác bị loại`} />
-            <Stat tone="resource" name="Nguồn dữ liệu" icon={Database} value={int(d.sources.length)} unit={d.sources.some((s) => s.source === "upload") ? "gồm bộ dữ liệu công khai và ảnh tải lên" : "đều là bộ dữ liệu công khai"} />
-            <Stat tone="resource" name="Phiên bản dữ liệu" icon={GitCommitVertical} value={int(d.version_count)} unit={now ? `mới nhất tạo lúc ${moment(now.created)}` : "chưa tạo phiên bản nào"} />
+            <Stat tone={used ? "good" : "flow"} name="Ảnh đang dùng" icon={Images} value={int(used)} unit={`${int(out)} ảnh khác bị loại`} />
+            <Stat tone="people" name="Nguồn dữ liệu" icon={Database} value={int(d.sources.length)} unit={d.sources.some((s) => s.source === "upload") ? "gồm bộ dữ liệu công khai và ảnh tải lên" : "đều là bộ dữ liệu công khai"} />
+            <Stat tone="people" name="Phiên bản dữ liệu" icon={GitCommitVertical} value={int(d.version_count)} unit={now ? `mới nhất tạo lúc ${moment(now.created)}` : "chưa tạo phiên bản nào"} />
             <Stat tone="flow" name="Bảng chờ đồng bộ" icon={Hourglass} value={d.sync.length ? int(late) : "—"} unit={d.sync.length ? `trên ${int(d.sync.length)} bảng chưa sang kho phân tích lần nào` : "chưa có thông tin đồng bộ"} />
           </Grid>
           <Card>
@@ -58,19 +61,21 @@ export default function Data() {
           </div>
           {sets.length > 0 && (
             <Card>
-              <CardHead title="Các lần đo tốc độ" about="Đo trên máy phát triển, không phải lần chạy phục vụ người dùng. Thanh dài là chậm, chỉ so trong cùng một nhóm." />
+              <CardHead title="Các lần đo tốc độ" about="Đo trên máy phát triển, không phải lần chạy phục vụ người dùng. Thanh dài là chậm, chỉ so trong cùng một nhóm và cùng một câu truy vấn. Đỏ là cho kết quả sai, xanh lục là đã đối chiếu và đúng hết. Nhóm chưa đối chiếu thì xanh biển là cách nhanh nhất, xám là các cách còn lại." />
               <div className="grid gap-x-10 gap-y-8 *:min-w-0 @min-[54rem]/content:grid-cols-2">
                 {sets.flatMap((e) => [...new Set(d.bench.filter((b) => b.experiment === e).map((b) => b.scale))].map((scale) => {
-                  const rows = d.bench.filter((b) => b.experiment === e && b.scale === scale), top = Math.max(...rows.map((b) => b.median_s));
+                  const rows = d.bench.filter((b) => b.experiment === e && b.scale === scale).sort((a, b) => query(a.config).localeCompare(query(b.config)) || a.median_s - b.median_s), top = Math.max(...rows.map((b) => b.median_s));
+                  /** Nhanh nhất trong các cách không sai của cùng một câu truy vấn. Chỉ còn một cách thì không có gì để so. */
+                  const best = (b: (typeof rows)[number]) => { const right = rows.filter((x) => query(x.config) === query(b.config) && !x.wrong); return !b.wrong && right.length > 1 && right.every((x) => b.median_s <= x.median_s); };
                   return (
                     <section key={e + scale} aria-label={`${BENCH[e] ?? e}, dữ liệu ${scale}`}>
                       <h3>{BENCH[e] ?? e}</h3>
                       <p className="note">Thí nghiệm {e}, dữ liệu {scale.replace("x", " lần")}</p>
                       <ul className="mt-3 space-y-3">{rows.map((b, i) => (
                         <li key={b.config}>
-                          <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm"><span className="font-medium">{config(b.config)}</span><span><b className="num">{seconds(b.median_s)}</b><span className="text-muted-foreground"> · {int(b.runs)} lần{b.rss_mb ? ` · ${size(b.rss_mb * 1024 ** 2)}` : ""}</span></span></p>
+                          <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm"><span className="font-medium">{config(b.config)}</span><span>{best(b) && "nhanh nhất, "}<b className="num">{seconds(b.median_s)}</b><span className="text-muted-foreground"> · {int(b.runs)} lần{b.rss_mb ? ` · ${size(b.rss_mb * 1024 ** 2)}` : ""}</span></span></p>
                           {b.wrong !== null && <p className="text-sm">{b.wrong ? `Sai ${int(b.wrong)} con số so với đáp án chuẩn` : "Đúng hết so với đáp án chuẩn"}</p>}
-                          <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-muted"><div className="grow-x h-full rounded-full bg-chart-1" style={{ width: `${(b.median_s / top) * 100}%`, "--turn": 3 + i } as React.CSSProperties} /></div>
+                          <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-muted"><div className={cn("grow-x h-full rounded-full", b.wrong ? "bg-warning" : b.wrong === 0 ? "bg-success" : best(b) ? "bg-chart-1" : "bg-input")} style={{ width: `${(b.median_s / top) * 100}%`, "--turn": 3 + i } as React.CSSProperties} /></div>
                         </li>
                       ))}</ul>
                     </section>

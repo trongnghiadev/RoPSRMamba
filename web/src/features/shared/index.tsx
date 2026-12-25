@@ -5,7 +5,7 @@ import { Card, CardHead, Meter, Num, Rows, TONES } from "@/components/Card";
 import { SharedTable } from "./SharedTable";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/api";
-import { eps, type Menu, type Table } from "@/lib/shared";
+import { enough, eps, type Menu, type Table } from "@/lib/shared";
 
 export default function Page() {
   return <Gate href="/shared/">{() => <Shared />}</Gate>;
@@ -46,7 +46,7 @@ function Shared() {
       {menu && (
         <div className="space-y-4">
           <div className="grid gap-4 @min-[54rem]/content:grid-cols-[34fr_66fr]">
-            <Card kind={TONES.resource}>
+            <Card kind={TONES[enough(menu) ? "good" : "flow"]}>
               <h2 className="text-sm font-medium">Ngân sách ε tháng này</h2>
               <p className="value mt-4 text-[1.75rem]"><Num value={menu.epsilon_remaining} show={eps} /></p>
               <p className="note mt-1">còn trên {eps(menu.epsilon_budget)} ε</p>

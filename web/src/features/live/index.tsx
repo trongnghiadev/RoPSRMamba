@@ -60,7 +60,7 @@ function Live({ org }: { org: string }) {
                   <h2 className="sr-only">Kết quả trong {span} phút</h2>
                   <Tile turn={3} kind={TONES.flow} name="Đang chờ" about="ước tính trong một giờ; cột: ảnh gửi vào" chart={<Bars values={busy.data.minutes.map((r) => r.queued)} />}><Num value={busy.data.waiting} still={still} /></Tile>
                   <Tile turn={4} kind={TONES.model} name="Dự đoán có ROP" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.rop)} />}><Num value={busy.t.rop} still={still} /></Tile>
-                  <Tile turn={5} kind={TONES[alarm(busy.t.failed)]} name="Lỗi" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.failed)} />}><Num value={busy.t.failed} still={still} /></Tile>
+                  <Tile turn={5} kind={TONES[alarm(busy.t.failed, busy.t.done > 0)]} name="Lỗi" about={`trong ${span} phút`} chart={<Bars values={busy.data.minutes.map((r) => r.failed)} />}><Num value={busy.t.failed} still={still} /></Tile>
                 </div>
               )}
             </div>
@@ -70,10 +70,10 @@ function Live({ org }: { org: string }) {
                 <Card turn={1} kind="glass" className="flex flex-1 flex-col">
                   <h2 className="mb-4">Tỉ lệ trong {span} phút</h2>
                   <Shares still={still} rows={[
-                    { name: "Dự đoán có ROP", part: busy.t.rop, whole: busy.t.done, fill: "part-ocean" },
-                    { name: "Có cờ chất lượng hoặc drift", part: busy.t.low_confidence, whole: busy.t.done, fill: "part-coral" },
-                    { name: "Bị báo drift", part: busy.t.drift, whole: busy.t.done, fill: "part-coral" },
-                    { name: "Xử lý lỗi", part: busy.t.failed, whole: busy.t.done + busy.t.failed, fill: "part-coral" },
+                    { name: "Dự đoán có ROP", part: busy.t.rop, whole: busy.t.done, fill: "bg-chart-1" },
+                    { name: "Có cờ chất lượng hoặc drift", part: busy.t.low_confidence, whole: busy.t.done, fill: "bg-warning" },
+                    { name: "Bị báo drift", part: busy.t.drift, whole: busy.t.done, fill: "bg-warning" },
+                    { name: "Xử lý lỗi", part: busy.t.failed, whole: busy.t.done + busy.t.failed, fill: "bg-warning" },
                   ]} />
                 </Card>
               </div>
@@ -112,7 +112,7 @@ function Speed({ data, still }: { data: LiveData; still: boolean }) {
   const { total: t, latency_s: l } = data;
   const ran = t.done + t.failed;          // chi phí gồm cả ảnh lỗi
   const wait = (name: string, about: string, s: number | null, turn: number) => (
-    <Tile turn={turn} kind={TONES.resource} name={name} about={about} chart={<DelayScale seconds={s} over={l.over_max > 0} />}><span className="whitespace-nowrap">{delay(s, l.over_max)}</span></Tile>
+    <Tile turn={turn} kind={TONES.model} name={name} about={about} chart={<DelayScale seconds={s} over={l.over_max > 0} />}><span className="whitespace-nowrap">{delay(s, l.over_max)}</span></Tile>
   );
   return (
     <div className="flex min-w-0 flex-col gap-3 @min-[62rem]/content:col-start-3 @min-[62rem]/content:row-start-1">
@@ -120,8 +120,8 @@ function Speed({ data, still }: { data: LiveData; still: boolean }) {
       <div className="grid flex-1 grid-cols-2 gap-3 @2xl/content:grid-cols-1">
         {wait("Độ trễ p50", "một nửa số ảnh", l.p50, 2)}
         {wait("Độ trễ p95", "95% số ảnh", l.p95, 3)}
-        <Tile turn={4} kind={TONES.resource} name="Chi phí ước tính" about={ran > 0 ? `USD, khoảng ${dec((data.cost_usd_estimate / ran) * 1000, 3)} cho 1.000 ảnh` : "USD"}><Num value={data.cost_usd_estimate} show={(n) => dec(n, 4)} still={still} /></Tile>
-        <Tile turn={5} kind={TONES[alarm(t.drift)]} name="Bị báo drift" about="ảnh có cờ drift" chart={<Bars values={data.minutes.map((r) => r.drift)} />}><Num value={t.drift} still={still} /></Tile>
+        <Tile turn={4} kind={TONES.model} name="Chi phí ước tính" about={ran > 0 ? `USD, khoảng ${dec((data.cost_usd_estimate / ran) * 1000, 3)} cho 1.000 ảnh` : "USD"}><Num value={data.cost_usd_estimate} show={(n) => dec(n, 4)} still={still} /></Tile>
+        <Tile turn={5} kind={TONES[alarm(t.drift, t.done > 0 && data.drift_watched)]} name="Bị báo drift" about="ảnh có cờ drift" chart={<Bars values={data.minutes.map((r) => r.drift)} />}><Num value={t.drift} still={still} /></Tile>
       </div>
     </div>
   );

@@ -46,7 +46,7 @@
   /* Thẻ số có màu. Nền luôn sáng ở cả hai chế độ, nên mọi chữ, biểu tượng và thanh bên trong đổi sang ink. */
   .tile {
     --color-foreground: var(--color-ink); --color-card-foreground: var(--color-ink); --color-muted-foreground: var(--color-ink); --color-link: var(--color-ink); --color-ring: var(--color-ink);
-    --color-waiting: var(--color-ink); --color-success: var(--color-ink); --color-warning: var(--color-ink); --color-error: var(--color-ink); --color-chart-1: var(--color-ink);
+    --color-waiting: var(--color-ink); --color-success: var(--color-ink); --color-warning: var(--color-ink); --color-error: var(--color-ink); --color-chart-1: var(--color-ink); --color-card: var(--color-deep-foreground);
     --color-border: color-mix(in srgb, var(--color-ink) 18%, transparent);
     border: 1px solid transparent; color: var(--color-ink);
   }
@@ -54,14 +54,17 @@
   .tile-coral { background: linear-gradient(165deg, var(--color-coral-1), var(--color-coral-2)); }
   .tile-ocean { background: linear-gradient(165deg, var(--color-ocean-1), var(--color-ocean-2)); }
   .tile-kelp { background: linear-gradient(165deg, var(--color-kelp-1), var(--color-kelp-2)); }
-  /* Ngọc trai nhạt nên giữ viền và màu chữ thường; ở nền tối thì đổi theo nền. */
-  .pearl { background: linear-gradient(165deg, var(--color-pearl-1), var(--color-pearl-2)); border: 1px solid var(--color-border); box-shadow: var(--shadow-card); }
+  /* Biển đêm là thẻ duy nhất nền đậm, nên chữ và biểu tượng đổi sang trắng. */
+  .tile-deep {
+    --color-foreground: var(--color-deep-foreground); --color-card-foreground: var(--color-deep-foreground); --color-muted-foreground: var(--color-deep-muted); --color-link: var(--color-deep-foreground); --color-ring: var(--color-deep-foreground);
+    --color-waiting: var(--color-deep-foreground); --color-success: var(--color-deep-foreground); --color-warning: var(--color-deep-foreground); --color-error: var(--color-deep-foreground); --color-chart-1: var(--color-deep-foreground); --color-card: var(--color-deep-2);
+    --color-border: color-mix(in srgb, var(--color-deep-foreground) 24%, transparent);
+    background: linear-gradient(165deg, var(--color-deep-1), var(--color-deep-2)); color: var(--color-deep-foreground);
+  }
   .tile-wave { background: linear-gradient(150deg, var(--color-wave-1), var(--color-wave-2)); color: var(--color-wave-foreground); }
-  .part-coral { background: linear-gradient(90deg, var(--color-coral-1), var(--color-coral-2)); }
-  .part-ocean { background: linear-gradient(90deg, var(--color-ocean-2), var(--color-chart-1)); }
 
-  /* phần sắp mất đi của thanh: sọc đậm trên nền trắng, không chỉ khác màu */
-  .stripes { border: 1px solid var(--color-error); background: repeating-linear-gradient(135deg, var(--color-error) 0 3px, var(--color-card) 3px 6px); }
+  /* `stripes`: phần lỗi của cột, đỏ có sọc; `spend`: phần sắp mất đi của thanh. Có sọc để không chỉ khác màu. */
+  .stripes { background: repeating-linear-gradient(135deg, var(--color-warning) 0 4px, var(--color-card) 4px 5.5px); }
   .spend { background: repeating-linear-gradient(135deg, var(--color-foreground) 0 2px, var(--color-card) 2px 6px); }
 
   /* Chuyển động một lần: đường được vẽ ra, thanh và cung dài ra từ mốc 0, ảnh hiện dần khi đổi cách xem. `--turn`: thứ tự trong dãy. */
@@ -83,8 +86,16 @@
   .plot text.ink { fill: var(--color-foreground); }
   .plot .grid-line { stroke: var(--color-border); }
   .plot .axis-line { stroke: var(--color-input); }
+  /* Màu của cột nói kết quả: xanh biển là đã làm, vàng là chưa xong, lục là trong ngưỡng, đỏ là hỏng hoặc vượt ngưỡng, xanh đêm là số người, xám là đã hủy. */
   .plot .bar { fill: var(--color-chart-1); }
+  .plot .bar.open { fill: var(--color-waiting); }
+  .plot .bar.good { fill: var(--color-success); }
+  .plot .bar.bad { fill: var(--color-warning); }
+  .plot .bar.who { fill: var(--color-people); }
+  .plot .bar.off { fill: var(--color-input); }
+  /* Râu sai số có viền màu thẻ ở dưới, để phần nằm trong cột đậm vẫn thấy được. */
   .plot .whisker { stroke: var(--color-foreground); stroke-width: 1.5; fill: none; }
+  .plot .whisker.under { stroke: var(--color-card); stroke-width: 5; stroke-linecap: square; }
   .plot .halo { stroke: var(--color-card); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
   .plot .trend { stroke: var(--color-muted-foreground); stroke-width: 2; opacity: 0.5; }
   .plot .event { stroke: var(--color-muted-foreground); stroke-width: 1.5; stroke-dasharray: 6 4; }
@@ -92,9 +103,10 @@
   .plot .picked { fill: var(--color-muted); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
   .plot .visit:focus-visible > .hit { stroke: var(--color-ring); stroke-width: 2; }
 
-  /* Kết quả ROP phân biệt bằng hình: đặc, rỗng, viền đứt. Dùng chung cho hình và chú giải. */
-  .mark { fill: var(--color-rop); stroke: var(--color-rop); stroke-width: 2; }
-  .mark.clear { fill: var(--color-card); stroke: var(--color-muted-foreground); }
+  /* Kết quả ROP phân biệt bằng hình: đặc, rỗng, viền đứt. Màu chỉ nói ai đưa ra: xanh đêm là nhãn của người, xanh biển (`machine`) là mô hình. */
+  .mark { --who: var(--color-people); fill: var(--who); stroke: var(--who); stroke-width: 2; }
+  .mark.machine { --who: var(--color-chart-1); }
+  .mark.clear { fill: var(--color-card); }
   .mark.unknown { fill: var(--color-card); stroke: var(--color-muted-foreground); stroke-dasharray: 3 2; }
 
   .heat-0 { color: var(--color-muted-foreground); }

@@ -84,7 +84,7 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
         <div className={error ? "space-y-4 opacity-85" : "space-y-4"}>
           <Grid>
             <Stat tone="flow" name="Đang chờ" icon={Hourglass} value={int(count("wait"))} unit={`trên ${int(data.length)} ảnh, chưa có dự đoán`} />
-            <Stat tone={alarm(count("look"))} name="Cần xem lại" icon={CircleAlert} value={int(count("look"))} unit="ảnh không nhận được, bị loại hoặc chạy lỗi" />
+            <Stat tone={alarm(count("look"), count("done") > 0)} name="Cần xem lại" icon={CircleAlert} value={int(count("look"))} unit="ảnh không nhận được, bị loại hoặc chạy lỗi" />
             <Stat tone="model" name="Đã xong" icon={CircleCheck} value={int(count("done"))} unit="ảnh đã có dự đoán, trong bảng bên dưới" />
           </Grid>
           <p role="status">{[running && `${running} ảnh đang được xử lý.`, idle && `${idle} ảnh đã nhận nhưng chưa chạy dự đoán.`].filter(Boolean).join(" ") || "Không có ảnh nào đang chờ xử lý."}</p>

@@ -95,7 +95,7 @@ export function Wave({ rows }: { rows: Minute[] }) {
               <text x={L + 4} y={y(lane, top) + 11} fontSize="13" className="text-wave-foreground" fill="currentColor" stroke="var(--color-wave-1)" strokeWidth="3" paintOrder="stroke">{name}</text>
             </g>
           ))}
-          {rows.map((row, i) => row.drift > 0 && <text key={row.minute} x={x(i)} y={H - 17} textAnchor="middle" fontSize="13" fill="currentColor">▲</text>)}
+          {rows.map((row, i) => row.drift > 0 && <text key={row.minute} x={x(i)} y={H - 17} textAnchor="middle" fontSize="13" className="text-coral-1" fill="currentColor">▲</text>)}
           <text x={L} y={H - 2} fontSize="13" fill="currentColor">{clock(rows[0].minute)}</text>
           {rows.length > 1 && <text x={W - R} y={H - 2} textAnchor="end" fontSize="13" fill="currentColor">{clock(rows[rows.length - 1].minute)}</text>}
         </svg></div>

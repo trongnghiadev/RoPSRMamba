@@ -48,6 +48,17 @@ test("live: chỉ nói không có drift khi có theo dõi", async () => {
   expect(screen.queryByText(/Không có cảnh báo drift/)).toBeNull();
 });
 
+test("live: chưa ảnh nào xong, hay chưa theo dõi drift, thì 0 lỗi không phải là ổn", async () => {
+  const look = (name: string) => screen.getByRole("heading", { name, level: 3 }).closest("section")!.className.match(/tile-\w+/)![0];
+  for (const [o, total, want] of [[{ drift_watched: true }, { queued: 5, done: 0, rop: 0, failed: 0, drift: 0 }, ["tile-sand", "tile-sand"]], [{ drift_watched: false }, { queued: 5, done: 5, failed: 0, drift: 0 }, ["tile-kelp", "tile-sand"]],
+    [{ drift_watched: true }, { queued: 5, done: 5, failed: 1, drift: 0 }, ["tile-coral", "tile-kelp"]]] as const) {
+    open(<LivePage />, { "/orgs/o/live": () => reply(live(o, total)) });
+    await screen.findByRole("heading", { name: "Lỗi", level: 3 });
+    expect(["Lỗi", "Bị báo drift"].map(look)).toEqual(want);
+    cleanup();
+  }
+});
+
 test("live: khoảng đang xem không có ảnh thì không nhắc cảnh báo cũ", async () => {
   open(<LivePage />, { "/orgs/o/live": () => reply(live({ drift_now: true }, { queued: 0, done: 0, rop: 0 })) });
   expect(await screen.findByText(/Chưa có ảnh nào trong 15 phút/)).toBeTruthy();
@@ -476,11 +487,11 @@ test("dòng thời gian: không rõ bệnh nhân hay chưa có mô hình thì th
   expect(screen.getByRole("heading", { name: "Lượt có dự đoán" }).closest("section")!.textContent).toMatch(/—chưa có mô hình đang dùng/);
 });
 
-test("trang chính: màu san hô chỉ khi đang có cảnh báo; không đọc được số thì vẫn là màu của trang", async () => {
-  for (const [body, tone] of [[drifted(), "pearl"], [drifted({ alert: ["brightness"] }), "tile-coral"]] as const) {
+test("trang chính: đỏ khi đang có cảnh báo, xanh lục khi đã kiểm và ổn, vàng khi chưa có gì để so", async () => {
+  for (const [body, tone, said] of [[drifted(), "tile-kelp", /đang báo/], [drifted({ alert: ["brightness"] }), "tile-coral", /đang báo/], [{ watched: false }, "tile-sand", /chưa có số liệu/]] as const) {
     open(<HomePage />, { "/orgs/o/drift": () => reply(body), "/orgs/o/live": () => reply({ detail: "live_unavailable" }, 503) }, ["ORG_STATS_VIEW"]);
-    await waitFor(() => expect(card("Drift ảnh đầu vào").textContent).toMatch(/đang báo/));
-    expect(card("Drift ảnh đầu vào").className.match(/tile-\w+|pearl/)?.[0]).toBe(tone);
+    await waitFor(() => expect(card("Drift ảnh đầu vào").textContent).toMatch(said));
+    expect(card("Drift ảnh đầu vào").className.match(/tile-\w+/)?.[0]).toBe(tone);
     await waitFor(() => expect(card("Phát lại trực tiếp").textContent).toMatch(/Chưa đọc được/));
     expect(card("Phát lại trực tiếp").className).toContain("tile-ocean");
     expect(card("Phát lại trực tiếp").className).toContain("has-[a:focus-visible]:-outline-offset-4");          // viền ink vẽ ra ngoài thì chìm vào nền tối

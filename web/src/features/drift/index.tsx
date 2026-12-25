@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { Loading, Notice, PageHead, Status } from "@/components/Common";
 import { DriftFeature, Ratios } from "./DriftFeature";
 import { Gate, Problem } from "@/components/Gate";
-import { Card, Grid, Meter, Stat, TONES, alarm } from "@/components/Card";
+import { Card, Grid, Meter, Stat, TONES, verdict } from "@/components/Card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { type DriftData, FEATURES, headline, nameOf, ranked, status } from "@/lib/drift";
 import { clock, date, int, moment } from "@/lib/format";
@@ -36,7 +36,7 @@ function Drift({ org }: { org: string }) {
       {d && now && (
         <div className={cn("space-y-4", error ? "opacity-85" : null)}>
           <div className={cn("grid gap-4", count > 0 && "@min-[54rem]/content:grid-cols-[42fr_58fr]")}>
-            <Card kind={TONES[alarm(d.alert.length)]}>
+            <Card kind={TONES[verdict(now.kind)]}>
               <p className="name flex items-center justify-between gap-3">Kết luận lúc này<Gauge aria-hidden="true" className="size-4" /></p>
               <h2 className="mt-3 max-w-[26ch] !text-xl !leading-snug !font-bold tracking-tight text-balance">{title}</h2>
               <div className="mt-3"><Status kind={now.kind}>{now.kind === "warning" ? "Đang báo" : now.kind === "success" ? "Không báo" : "Chưa kết luận"}</Status></div>
@@ -64,6 +64,7 @@ function Drift({ org }: { org: string }) {
                 <p className="note inline-flex flex-wrap items-center gap-x-5 gap-y-1" aria-hidden="true">
                   <span className="inline-flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-chart-1" />cửa sổ {first + picked}</span>
                   <span className="inline-flex items-center gap-2"><span className="h-4 w-0.5 bg-foreground" />ảnh huấn luyện</span>
+                  {order.some((f) => (d.windows[picked].psi[f] ?? 0) > d.features[f].threshold) && <span className="inline-flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-warning" />phần nhiều hơn, ở đặc trưng vượt ngưỡng</span>}
                 </p>
               </section>
               <div className="grid gap-4 @min-[54rem]/content:grid-cols-2">

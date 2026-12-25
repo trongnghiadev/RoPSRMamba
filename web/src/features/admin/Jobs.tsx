@@ -36,9 +36,9 @@ export default function Jobs() {
           {d.simulated > 0 && <Notice>{d.simulated === d.total ? "Mọi job" : `${int(d.simulated)} trên ${int(d.total)} job`} trong khoảng này là giả lập, nên thời gian và tỉ lệ lỗi không nói về hệ thống thật.</Notice>}
           <Grid>
             <Stat tone="model" name="Tổng số job" icon={ListChecks} mark={fake} value={int(d.total)} unit={`trong ${d.days} ngày, gồm ${int(d.images)} lượt ảnh`} />
-            <Stat tone={alarm(failed)} name="Job lỗi" icon={CircleX} mark={fake} value={int(failed)} unit={ended ? `${share(failed / ended)} số job đã chạy xong` : "chưa job nào chạy xong"} />
+            <Stat tone={alarm(failed, ended > 0)} name="Job lỗi" icon={CircleX} mark={fake} value={int(failed)} unit={ended ? `${share(failed / ended)} số job đã chạy xong` : "chưa job nào chạy xong"} />
             <Stat tone="flow" name="Đang chờ hoặc chạy" icon={Hourglass} mark={open > 0 && fake} value={int(open)} unit={open ? "job chưa xong" : "không job nào đang chờ"} />
-            <Stat tone="resource" name="Thời gian một job" icon={Timer} mark={d.p50_s !== null && fake} value={d.p50_s === null ? "—" : seconds(d.p50_s)} unit={d.p95_s === null ? "chưa có job chạy xong" : `là mức giữa, tính từ lúc gửi. 95% job chạy xong trong ${seconds(d.p95_s)}, kể cả job lỗi.`} />
+            <Stat tone="model" name="Thời gian một job" icon={Timer} mark={d.p50_s !== null && fake} value={d.p50_s === null ? "—" : seconds(d.p50_s)} unit={d.p95_s === null ? "chưa có job chạy xong" : `là mức giữa, tính từ lúc gửi. 95% job chạy xong trong ${seconds(d.p95_s)}, kể cả job lỗi.`} />
           </Grid>
           {d.total > 0 && <Daily rows={d.per_day} />}
           {d.total > 0 && (
@@ -92,7 +92,14 @@ const columns = (reload: () => void): Column<JobRow>[] => [
 
 const H = 230, L = 48, R = 12, T = 14, B = 28;
 
-/** Số job mỗi ngày. Phần lỗi nằm trên cùng, kẻ sọc để không chỉ khác màu. */
+type Day = JobsData["per_day"][number];
+/** Các phần của một cột, từ dưới lên: tên, số job, màu của cột và của chú giải. Phần lỗi nằm trên cùng, kẻ sọc để không chỉ khác màu. */
+const PARTS: [string, (d: Day) => number, string, string][] = [
+  ["xong", (d) => d.succeeded, "", "bg-chart-1"], ["đã hủy", (d) => d.cancelled, "off", "bg-input"],
+  ["chưa xong", (d) => d.queued + d.running, "open", "bg-waiting"], ["lỗi", (d) => d.failed, "bad", "stripes"],
+];
+
+/** Số job mỗi ngày, tách theo kết quả. */
 export function Daily({ rows, about, side }: { rows: JobsData["per_day"]; about?: string; side?: React.ReactNode }) {
   const [on, setOn] = useState<number | null>(null);
   const [box, W] = useWidth(300, 300);
@@ -101,27 +108,30 @@ export function Daily({ rows, about, side }: { rows: JobsData["per_day"]; about?
   const band = (W - L - R) / rows.length, wide = Math.max(2, Math.min(28, band * 0.7));
   const x = (i: number) => L + (i + 0.5) * band, y = (v: number) => H - B - (v / top) * (H - T - B);
   const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - L - R) / 64)));
-  const r = on === null ? null : rows[on], failed = rows.reduce((n, d) => n + d.failed, 0);
+  const r = on === null ? null : rows[on], parts = PARTS.filter(([, of]) => rows.some((d) => of(d) > 0));
   return (
     <Card>
       <CardHead className="!mb-4" title="Số job mỗi ngày" about={about} side={side} />
       <figure>
         <figcaption className="flex min-h-6 flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-          {r ? <span><strong>{day(r.day)}</strong>: {int(all[on!])} job{r.failed ? `, ${int(r.failed)} lỗi` : ", không lỗi"}</span> : <>
-            <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-5 rounded-sm bg-chart-1" />không lỗi</span>
-            <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="stripes h-3 w-5 rounded-sm" />lỗi</span></>}
+          {r ? <span><strong>{day(r.day)}</strong>: {int(all[on!])} job{parts.map(([name, of]) => of(r) > 0 && `, ${int(of(r))} ${name}`)}</span>
+            : parts.map(([name, , , look]) => <span key={name} className="inline-flex items-center gap-2"><span aria-hidden="true" className={cn("h-3 w-5 rounded-sm", look)} />{name}</span>)}
         </figcaption>
         <div ref={box} role="region" aria-label="Biểu đồ số job mỗi ngày" tabIndex={0} className="overflow-x-auto">
-          <svg className="plot min-w-[300px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Số job mỗi ngày từ ${day(rows[0].day)} đến ${day(rows[rows.length - 1].day)}: nhiều nhất ${int(Math.max(...all))} job một ngày, ${int(failed)} job lỗi.`} onPointerLeave={() => setOn(null)}>
-            <defs><pattern id="loi" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" className="fill-card" /><rect width="3" height="6" className="fill-error" /></pattern></defs>
+          <svg className="plot min-w-[300px]" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Số job mỗi ngày từ ${day(rows[0].day)} đến ${day(rows[rows.length - 1].day)}: nhiều nhất ${int(Math.max(...all))} job một ngày; ${parts.map(([name, of]) => `${int(rows.reduce((n, d) => n + of(d), 0))} ${name}`).join(", ")}. Số từng ngày ở bảng bên dưới.`} onPointerLeave={() => setOn(null)}>
+            <defs><pattern id="soc" width="5.5" height="5.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="5.5" className="fill-card" /></pattern></defs>
             {scale.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className={v ? "grid-line" : "axis-line"} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{int(v)}</text></g>)}
             {rows.map((d, i) => {
-              const bad = d.failed ? Math.max(3, H - B - y(d.failed)) : 0, good = all[i] - d.failed ? Math.max(2, H - B - y(all[i] - d.failed)) : 0;
+              let base = H - B;
               return (
                 <g key={d.day} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>
                   <rect x={x(i) - band / 2} y={0} width={band} height={H} className={cn(on === i ? "fill-muted" : "fill-transparent")} />
-                  {good > 0 && <rect className="bar grow-y" x={x(i) - wide / 2} y={H - B - good} width={wide} height={good} rx={Math.min(3, wide / 2)} />}
-                  {bad > 0 && <rect className="grow-y stroke-error" fill="url(#loi)" x={x(i) - wide / 2} y={H - B - good - bad - (good ? 1 : 0)} width={wide} height={bad} />}
+                  {PARTS.map(([name, of, look]) => {
+                    if (!of(d)) return null;
+                    const tall = Math.max(3, H - B - y(of(d))), at = { x: x(i) - wide / 2, y: base - tall, width: wide, height: tall - (base < H - B ? 1 : 0), rx: Math.min(2, wide / 2) };
+                    base -= tall;
+                    return <g key={name} className="grow-y"><rect className={cn("bar", look)} {...at} />{look === "bad" && <rect fill="url(#soc)" {...at} />}</g>;
+                  })}
                   {(rows.length - 1 - i) % every === 0 && <text x={Math.min(x(i), W - 20)} y={H - 8} textAnchor="middle">{day(d.day).slice(0, 5)}</text>}
                 </g>
               );

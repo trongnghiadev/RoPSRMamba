@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { animate } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "cn";
@@ -10,11 +10,13 @@ const enter = (turn: number) => ({ initial: { opacity: 0, y: 10 }, animate: { op
 
 type CardProps = { turn?: number; kind?: string; className?: string; children: React.ReactNode } & Pick<React.ComponentProps<"section">, "id" | "aria-label" | "aria-labelledby">;
 
-/** Mọi thẻ một con số có đúng một trong năm màu, theo chủ đề của số. `alert` chỉ dùng khi đang có lỗi hoặc cảnh báo thật, còn bằng 0 thì về `people`; không màu nào nói về kết quả ROP. */
-export const TONES = { model: "tile tile-ocean", flow: "tile tile-sand", resource: "tile tile-kelp", alert: "tile tile-coral", people: "pearl" } as const;
+/** Năm màu của thẻ, xếp thành cặp đối nhau: chưa xong (`flow`) và đã làm (`model`), hỏng (`alert`) và ổn (`good`), máy (`model`) và người (`people`). Không màu nào nói về kết quả ROP. */
+export const TONES = { model: "tile tile-ocean", flow: "tile tile-sand", good: "tile tile-kelp", alert: "tile tile-coral", people: "tile tile-deep" } as const;
 export type Tone = keyof typeof TONES;
-/** Màu của số đếm lỗi hoặc cảnh báo. */
-export const alarm = (n: number): Tone => (n > 0 ? "alert" : "people");
+/** Màu của số đếm lỗi hoặc cảnh báo. `known`: đã có gì để kiểm chưa; chưa có thì 0 lỗi không có nghĩa là ổn. */
+export const alarm = (n: number, known = true): Tone => (n > 0 ? "alert" : known ? "good" : "flow");
+/** Màu của một kết luận. */
+export const verdict = (kind: "warning" | "success" | "neutral"): Tone => (kind === "neutral" ? "flow" : alarm(kind === "warning" ? 1 : 0));
 
 /** Thẻ của mọi trang: nền trắng, viền mảnh. `kind`: chất liệu khác, là `glass` hoặc một màu trong `TONES`. `turn`: thứ tự hiện ra, chỉ dùng ở trang trực tiếp. */
 export function Card({ turn, kind, className, children, ...rest }: CardProps) {
@@ -75,15 +77,13 @@ const ARC = "M16 104A88 88 0 0 1 192 104";
 
 /** Nửa vòng tròn từ 0 tới `top`, số lớn nằm trong lòng. `mark`: vạch ngưỡng trên cùng thang. */
 export function Dial({ value, top, label, mark, children }: { value: number; top: number; label: string; mark?: number; children: React.ReactNode }) {
-  const id = useId();
   const part = (v: number) => (top > 0 ? Math.min(1, Math.max(0, v / top)) : 0);
   return (
     <div className="relative">
       <svg viewBox="0 0 208 114" role="img" aria-label={label} className="mx-auto block w-full max-w-60">
-        <defs><linearGradient id={id} x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="var(--color-ocean-2)" /><stop offset="1" stopColor="var(--color-chart-1)" /></linearGradient></defs>
         <path d="M4 104A100 100 0 0 1 204 104" fill="none" stroke="var(--color-border)" strokeWidth="1.5" strokeDasharray="1 7.7" strokeLinecap="round" />
         <path d={ARC} fill="none" stroke="var(--color-border)" strokeWidth="9" strokeLinecap="round" />
-        {part(value) > 0 && <path d={ARC} fill="none" stroke={`url(#${id})`} strokeWidth="9" strokeLinecap="round" pathLength={1} strokeDasharray={`${part(value)} 2`} className="arc-in transition-[stroke-dasharray] duration-700" />}
+        {part(value) > 0 && <path d={ARC} fill="none" stroke="var(--color-chart-1)" strokeWidth="9" strokeLinecap="round" pathLength={1} strokeDasharray={`${part(value)} 2`} className="arc-in transition-[stroke-dasharray] duration-700" />}
         {typeof mark === "number" && <path d="M8 104H26" stroke="var(--color-foreground)" strokeWidth="2.5" strokeLinecap="round" transform={`rotate(${part(mark) * 180} 104 104)`} />}
       </svg>
       <p className="absolute inset-x-0 bottom-0 mx-auto text-center value text-[2.5rem] !leading-none">{children}</p>

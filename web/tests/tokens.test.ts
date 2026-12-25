@@ -12,21 +12,22 @@ const light = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * 
 const color = (name: string, of = token) => { if (!of[name]) throw new Error(`không có token ${name}`); return of[name]; };
 const contrast = (a: string, b: string, of = token) => { const [x, y] = [light(color(a, of)), light(color(b, of))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-const PLAIN = ["sidebar", "background", "card", "popover", "muted", "accent", "sea-1", "sea-2", "pearl-1", "pearl-2"], SOFT = ["success-soft", "warning-soft", "error-soft"];
+const PLAIN = ["sidebar", "background", "card", "popover", "muted", "accent", "sea-1", "sea-2"], SOFT = ["success-soft", "warning-soft", "error-soft"];
 const TEXT = [
   ...["foreground", "muted-foreground", "link"].flatMap((n) => [...PLAIN, ...SOFT].map((b) => [n, b])),
   ...["primary", "primary-hover", "primary-active"].map((b) => ["primary-foreground", b]),
   ...["card", "popover", "accent"].map((n) => [`${n}-foreground`, n]),
   ...["error-soft", "card", "background"].map((b) => ["error", b]),
   ...["ocean", "sand", "kelp", "coral"].flatMap((n) => [["ink", `${n}-1`], ["ink", `${n}-2`]]),
+  ...["deep-foreground", "deep-muted"].flatMap((n) => [[n, "deep-1"], [n, "deep-2"]]),
   ["wave-foreground", "wave-1"], ["wave-foreground", "wave-2"],
   ["photo-foreground", "photo"],
   ...[1, 2, 3, 4].map((i) => ["ink", `heat-${i}`]), ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],
 ];
 const SHAPE = [
   ...["card", "background", "muted", "sea-1"].map((b) => ["input", b]), ...["card", "popover", "background", "sidebar", "muted", "accent", "sea-1"].map((b) => ["ring", b]),
-  ...["success", "warning"].flatMap((n) => [`${n}-soft`, "card", "background", "sea-1"].map((b) => [n, b])), ...["card", "background", "accent"].map((b) => ["waiting", b]), ...["sand-1", "ocean-1"].flatMap((n) => [[n, "wave-1"], [n, "wave-2"]]), ["primary", "accent"],
-  ["rop", "card"], ["rop", "background"], ["chart-1", "card"], ["chart-1", "muted"],
+  ...["success", "warning"].flatMap((n) => [`${n}-soft`, "card", "background", "sea-1"].map((b) => [n, b])), ...["card", "background", "accent", "muted"].map((b) => ["waiting", b]), ...["success", "warning"].map((n) => [n, "muted"]), ...["sand-1", "ocean-1", "coral-1"].flatMap((n) => [[n, "wave-1"], [n, "wave-2"]]), ["primary", "accent"],
+  ["people", "card"], ["people", "background"], ["chart-1", "card"], ["chart-1", "muted"],
 ];
 
 test.each(MODES)("nền %s: chữ đạt 7:1, hình đạt 3:1", (_, of) => {
@@ -62,8 +63,8 @@ function oklab(rgb: number[]) {
   const lms = mul([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], rgb).map(Math.cbrt);
   return mul([[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]], lms);
 }
-function apart(a: string, b: string, kind: keyof typeof SEEN) {
-  const [p, q] = [a, b].map((n) => oklab(SEEN[kind].map((r) => Math.min(1, Math.max(0, r.reduce((s, x, i) => s + x * linear(color(n))[i], 0))))));
+function apart(a: string, b: string, kind: keyof typeof SEEN, of = token) {
+  const [p, q] = [a, b].map((n) => oklab(SEEN[kind].map((r) => Math.min(1, Math.max(0, r.reduce((s, x, i) => s + x * linear(color(n, of))[i], 0))))));
   return 100 * Math.hypot(...p.map((x, i) => x - q[i]));
 }
 
@@ -73,14 +74,26 @@ test("hai đường của biểu đồ theo phút phân biệt được, kể c�
 });
 
 test("năm màu thẻ phân biệt được từng đôi, kể cả khi mù màu đỏ hoặc xanh lá", () => {
-  const tones = ["ocean", "sand", "kelp", "coral", "pearl"], close: string[] = [];
+  const tones = ["ocean", "sand", "kelp", "coral", "deep"], close: string[] = [];
   for (const kind of ["normal", "protan", "deutan"] as const) for (const [i, a] of tones.entries()) for (const b of tones.slice(i + 1)) if (apart(`${a}-2`, `${b}-2`, kind) < 8) close.push(`${a}/${b} ${kind}`);
   expect(close).toEqual([]);
 });
 
+test.each(MODES)("nền %s: sáu màu của biểu đồ phân biệt được từng đôi, kể cả khi mù màu đỏ hoặc xanh lá", (_, of) => {
+  const bars = ["chart-1", "waiting", "success", "warning", "people", "input"], close: string[] = [];
+  for (const kind of ["normal", "protan", "deutan"] as const) for (const [i, a] of bars.entries()) for (const b of bars.slice(i + 1)) if (apart(a, b, kind, of) < 8) close.push(`${a}/${b} ${kind}`);
+  expect(close).toEqual([]);
+});
+
+test("hai bên của mỗi cặp thẻ đối nhau: nóng và lạnh, đỏ và lục, sáng và tối", () => {
+  expect(apart("sand-2", "ocean-2", "normal")).toBeGreaterThan(25);
+  expect(apart("coral-2", "kelp-2", "normal")).toBeGreaterThan(25);
+  expect(contrast("ocean-1", "deep-1")).toBeGreaterThan(4.5);
+});
+
 test("biểu tượng, thanh và cột cùng họ màu với thẻ số", () => {
   const hue = (n: string, of: Record<string, string>) => { const [, a, b] = oklab(linear(color(n, of))); return (Math.atan2(b, a) * 180) / Math.PI; };
-  for (const [mode, of] of MODES) for (const [deep, family] of [["chart-1", "ocean-2"], ["primary", "ocean-2"], ["link", "ocean-2"], ["heat-4", "ocean-2"], ["waiting", "sand-2"], ["success", "kelp-2"], ["warning", "coral-2"], ["error", "coral-1"]]) {
+  for (const [mode, of] of MODES) for (const [deep, family] of [["chart-1", "ocean-2"], ["primary", "ocean-2"], ["link", "ocean-2"], ["heat-4", "ocean-2"], ["waiting", "sand-2"], ["success", "kelp-2"], ["warning", "coral-2"], ["error", "coral-2"], ["people", "deep-2"]]) {
     const far = Math.abs(hue(deep, of) - hue(family, of));
     expect(Math.min(far, 360 - far), `${deep}/${family}, nền ${mode}`).toBeLessThan(16);
   }

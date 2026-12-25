@@ -30,25 +30,25 @@
   --color-sea-1: #d9eefa;
   --color-sea-2: #f4fafe;
 
-  /* Năm họ màu của cả hệ thống, mỗi họ một nghĩa ở mọi nơi:
-       ocean (mặt nước)    khối lượng việc và mô hình
-       sand  (cát)         đang chờ, đang chạy, đang gom
-       kelp  (rong biển)   tài nguyên, và việc đã xong tốt
-       coral (san hô)      lỗi và cảnh báo thật
-       pearl (ngọc trai)   con người và quyền, hoặc không có gì phải lo
-     -1 tới -2 là dải của thẻ số, chữ trên đó luôn là ink. Bậc đậm của từng họ, để vẽ hình và biểu tượng trên nền trắng:
-     chart-1 (ocean), waiting (sand), success (kelp), warning và error (coral). */
+  /* Năm họ màu của cả hệ thống, xếp thành ba cặp đối nhau, mỗi họ một nghĩa ở mọi nơi:
+       sand  (nắng)          chưa xong, chưa có kết luận   đối với   ocean (biển ban ngày)   việc máy đã làm
+       coral (san hô đỏ)     hỏng, lệch, cần xem           đối với   kelp  (rong biển)       ổn, dùng được
+       ocean (biển ban ngày) máy                           đối với   deep  (biển đêm)        con người, quyền, hồ sơ
+     -1 tới -2 là dải của thẻ số: chữ là ink, riêng deep thì chữ trắng. Bậc đậm của từng họ, để vẽ hình trên nền thường:
+     waiting (sand), chart-1 (ocean), warning và error (coral), success (kelp), people (deep). */
   --color-ink: #030a16;
   --color-ocean-1: #7dc4fb;
   --color-ocean-2: #4ba3f2;
-  --color-sand-1: #fde68a;
-  --color-sand-2: #fbbf24;
-  --color-kelp-1: #99f6e4;
-  --color-kelp-2: #2dd4bf;
-  --color-coral-1: #fb7185;
-  --color-coral-2: #f97316;
-  --color-pearl-1: #ffffff;
-  --color-pearl-2: #e8edf4;
+  --color-sand-1: #ffe58a;
+  --color-sand-2: #ffc21a;
+  --color-kelp-1: #a8f7dc;
+  --color-kelp-2: #2fe0ab;
+  --color-coral-1: #ff9b98;
+  --color-coral-2: #ff6a63;
+  --color-deep-1: #2c3f86;
+  --color-deep-2: #16204f;
+  --color-deep-foreground: #ffffff;
+  --color-deep-muted: #dbe4fb;
 
   /* thẻ sóng: nền biển sâu, chữ trắng */
   --color-wave-1: #072a42;
@@ -56,15 +56,15 @@
   --color-wave-foreground: #ffffff;
 
   /* trạng thái của hệ thống, là bậc đậm của các họ trên; không dùng cho kết quả ROP. Chỉ error được tô chữ */
-  --color-waiting: #8c6500;
-  --color-success: #0f766e;
-  --color-success-soft: #effcf9;
-  --color-warning: #c2410c;
-  --color-warning-soft: #fff7ed;
-  --color-error: #9f1239;
+  --color-waiting: #b37600;
+  --color-success: #089a62;
+  --color-success-soft: #ecfdf7;
+  --color-warning: #c0152f;
+  --color-warning-soft: #fff4f3;
+  --color-error: #a00f28;
   --color-error-soft: #fff1f2;
 
-  --color-rop: #0f172b;
+  --color-people: #24336f;
   --color-photo: #000000;
   --color-photo-foreground: #ffffff;
 
@@ -128,21 +128,18 @@
   --color-accent: #1d293d;
   --color-accent-foreground: #f8fafc;
 
-  --color-pearl-1: #1d293d;
-  --color-pearl-2: #0f172b;
-
   --color-sea-1: #12344c;
   --color-sea-2: #0c1f30;
 
-  --color-waiting: #fbbf24;
-  --color-success: #2dd4bf;
-  --color-success-soft: #0b2a2b;
-  --color-warning: #fb923c;
-  --color-warning-soft: #2e1c12;
-  --color-error: #fecdd3;
-  --color-error-soft: #3a1a22;
+  --color-waiting: #ffc21a;
+  --color-success: #4ee6b5;
+  --color-success-soft: #0a2a24;
+  --color-warning: #ff6159;
+  --color-warning-soft: #2e161b;
+  --color-error: #ffccd0;
+  --color-error-soft: #3a1820;
 
-  --color-rop: #f1f5f9;
+  --color-people: #c3ceff;
 
   --color-chart-1: #4ba3f2;
 }

@@ -54,7 +54,7 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
       ))}
       <Grid>
         <Stat tone="people" name="Lượt khám" icon={CalendarDays} value={int(t.visits.length)} unit={t.patient_known ? "của bệnh nhân này" : "bộ dữ liệu không có mã bệnh nhân nên chỉ hiện lượt này"} />
-        <Stat tone="resource" name="Ảnh" icon={Images} value={int(t.visits.reduce((n, a) => n + a.images.length, 0))} unit={`đang dùng được, ở ${t.patient_known ? "mọi lượt khám" : "lượt này"}`} />
+        <Stat tone={t.visits.some((a) => a.images.length) ? "good" : "flow"} name="Ảnh" icon={Images} value={int(t.visits.reduce((n, a) => n + a.images.length, 0))} unit={`đang dùng được, ở ${t.patient_known ? "mọi lượt khám" : "lượt này"}`} />
         <Stat tone="model" name="Lượt có dự đoán" icon={Boxes} mark={simulated && <Origin of="simulated" />} value={t.model_version ? int(t.visits.filter((a) => a.prediction).length) : "—"} unit={t.model_version ? `trên ${int(t.visits.length)} lượt khám` : "chưa có mô hình đang dùng"} />
       </Grid>
       <Card><CardHead className="!mb-2" title="Nhãn và dự đoán theo lượt khám" about="Bấm một lượt để xem chi tiết bên dưới." /><figure>
@@ -81,7 +81,7 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
                   <title>{`Lượt ${i + 1}: ${labelText(a)}`}</title>
                   <rect className="hit" x={xs[i] - 12} y={T} width={24} height={PRED - T + 16} fill="transparent" />
                   <circle cx={xs[i]} cy={y(rowOf(a))} r={6} className={rowOf(a) === 7 ? "mark unknown" : a.label.rop ? "mark" : "mark clear"} />
-                  {p ? <rect x={xs[i] - 6} y={PRED - 6} width={12} height={12} rx={2} className={p.rop ? "mark" : "mark clear"} /> : <text x={xs[i]} y={PRED + 4} textAnchor="middle">–</text>}
+                  {p ? <rect x={xs[i] - 6} y={PRED - 6} width={12} height={12} rx={2} className={p.rop ? "mark machine" : "mark machine clear"} /> : <text x={xs[i]} y={PRED + 4} textAnchor="middle">–</text>}
                 </g>
               );
             })}

@@ -10,10 +10,8 @@ import { Board } from "./Board";
 const ICONS: Record<string, typeof Database> = { mongo: Database, redis: Zap, queue: Inbox, storage: HardDrive, model: Boxes };
 const NAMES: Record<string, string> = { mongo: "MongoDB", redis: "Redis", queue: "Hàng đợi", storage: "Kho tệp", model: "Mô hình đang dùng" };
 
-const THEMES: Record<string, Tone> = { queue: "flow", model: "model" };
-
-/** Phần đang hỏng thì báo động, còn lại theo chủ đề. */
-const tone = (p: Part): Tone => p.state === "down" ? "alert" : THEMES[p.id] ?? "resource";
+/** Phần hỏng hoặc chạy không đủ thì báo động. Hàng đợi, phần chưa bật và phần chưa thử thì chưa có gì để nói là ổn. */
+const tone = (p: Part): Tone => p.state === "down" || p.state === "limited" ? "alert" : p.state === "ok" && p.id !== "queue" ? "good" : "flow";
 
 /** [câu trả lời, giải thích] của một phần. */
 function look(p: Part): [string, string] {

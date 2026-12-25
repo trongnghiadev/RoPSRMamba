@@ -10,6 +10,8 @@ export type Menu = { epsilon_remaining: number; epsilon_budget: number; template
 export const DIMS: Record<string, string> = { ga_weeks: "Tuổi thai (tuần)", birth_weight_g: "Cân nặng lúc sinh (g)", device: "Máy chụp", stage: "Giai đoạn nặng nhất", month: "Tháng" };
 
 export const eps = (x: number) => dec(x, 2);
+/** Ngân sách còn đủ để hỏi ít nhất một bảng. */
+export const enough = (m: Menu) => m.templates.some((t) => t.epsilon <= m.epsilon_remaining + 1e-9);
 
 /** Tách bảng phẳng của API thành hàng × cột, giữ đúng thứ tự API trả. */
 export function grid(cells: Cell[], row: string, col: string) {

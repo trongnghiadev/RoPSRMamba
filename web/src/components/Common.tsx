@@ -43,7 +43,7 @@ export const Segments = ({ className, ...props }: React.ComponentProps<"div">) =
 
 /** Hình của kết quả ROP, dùng chung với dòng thời gian: tròn là nhãn, vuông là dự đoán; đặc là có ROP, rỗng là không, nét đứt là chưa rõ. */
 export const RopShape = ({ value, of }: { value: boolean | null; of: "label" | "prediction" }) => {
-  const kind = cn("mark", value === null ? "unknown" : !value && "clear");
+  const kind = cn("mark", of === "prediction" && "machine", value === null ? "unknown" : !value && "clear");
   return <svg width="16" height="16" aria-hidden="true" className="shrink-0">{of === "label" ? <circle cx="8" cy="8" r="6" className={kind} /> : <rect x="2" y="2" width="12" height="12" rx="2" className={kind} />}</svg>;
 };
 
