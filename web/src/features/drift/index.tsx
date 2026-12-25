@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Gauge } from "lucide-react";
 import { cn } from "cn";
-import { Loading, Notice, PageHead, Pill } from "@/components/Common";
+import { Loading, Notice, PageHead, Status } from "@/components/Common";
 import { DriftFeature, Ratios } from "./DriftFeature";
 import { Gate, Problem } from "@/components/Gate";
 import { Card, Chip, Meter, Mini } from "@/components/Glass";
 import { NativeSelect } from "@/components/ui/native-select";
-import { type DriftData, FEATURES, headline, moment, nameOf, ranked, status } from "@/lib/drift";
-import { clock, date, int } from "@/lib/format";
+import { type DriftData, FEATURES, headline, nameOf, ranked, status } from "@/lib/drift";
+import { clock, date, int, moment } from "@/lib/format";
 import { usePoll } from "@/lib/poll";
 
 export default function Page() {
@@ -37,7 +37,7 @@ function Drift({ org }: { org: string }) {
         <div className={cn("space-y-4", error ? "opacity-85" : null)}>
           <div className={cn("grid gap-4", count > 0 && "@min-[54rem]/content:grid-cols-[42fr_58fr]")}>
             <Card flat>
-              <div className="mb-4 flex items-center justify-between gap-3"><Chip className="size-11"><Gauge /></Chip><Pill kind={now.kind}>{now.kind === "warning" ? "Đang báo" : now.kind === "success" ? "Không báo" : "Chưa kết luận"}</Pill></div>
+              <div className="mb-4 flex items-center justify-between gap-3"><Chip className="size-11"><Gauge /></Chip><Status kind={now.kind}>{now.kind === "warning" ? "Đang báo" : now.kind === "success" ? "Không báo" : "Chưa kết luận"}</Status></div>
               <h2 className="max-w-[24ch] !text-[1.75rem] !leading-tight !font-bold tracking-tight text-balance">{title}</h2>
               {more && <p className="mt-3">{more}</p>}
               {now.kind === "warning" && <p className="mt-2">{ADVICE}</p>}

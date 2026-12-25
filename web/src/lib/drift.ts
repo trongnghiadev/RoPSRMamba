@@ -1,4 +1,4 @@
-import { clock, date, dec, int } from "./format";
+import { dec, int, moment } from "./format";
 
 export type Feature = { counts: number[]; threshold: number; edges?: number[]; names?: string[] };
 export type DriftWindow = { from: number; to: number; psi: Record<string, number | null>; alert: string[]; counts: Record<string, number[]> };
@@ -43,7 +43,6 @@ export function against(psi: number, threshold: number): [string, string] {
   return [dec(psi, n), dec(threshold, n)];
 }
 
-export const moment = (s: number) => `${clock(s)} ${date(s)}`;
 /** Câu trạng thái tách thành ý chính và phần giải thích, để ý chính viết to. */
 export function headline(text: string): [string, string] {
   const m = /^(.+?)([:.]) (.+)$/s.exec(text);

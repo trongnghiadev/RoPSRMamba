@@ -16,6 +16,7 @@ class Cache:
         self.r = (redis.Redis.from_url(url, socket_connect_timeout=timeout, socket_timeout=timeout, decode_responses=True)
                   if url else None)
         self.errors, self.down_for_s, self.down_until = 0, down_for_s, 0.0
+        self.pending = set()                       # key phải xóa mà Redis đang lỗi: xóa trước lần đọc kế tiếp
 
     @property
     def usable(self):
@@ -31,6 +32,10 @@ class Cache:
             return default
         t = time.monotonic()
         try:
+            if self.pending:
+                late = tuple(self.pending)
+                self.r.delete(*late)
+                self.pending.difference_update(late)
             return fn(self.r)
         except redis.RedisError:
             self._failed(time.monotonic() - t)
@@ -44,7 +49,9 @@ class Cache:
         self._do(lambda r: r.set(key, json.dumps(value), ex=ttl))
 
     def delete(self, *keys):
-        self._do(lambda r: r.delete(*keys))
+        """Redis đang lỗi thì ghi nhớ để xóa sau, nên tiến trình này không đọc lại giá trị cũ. Tiến trình khác vẫn có thể đọc tới khi key hết hạn."""
+        if self.r is not None and self._do(lambda r: r.delete(*keys)) is None:
+            self.pending.update(keys)
 
     def version(self, key):
         return int(self._do(lambda r: r.get(key)) or 0)

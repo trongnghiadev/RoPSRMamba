@@ -88,6 +88,7 @@
   .part-ocean { background: linear-gradient(90deg, var(--color-ocean-1), var(--color-ocean-2)); }
 
   /* phần sắp mất đi của thanh: sọc đậm trên nền trắng, không chỉ khác màu */
+  .stripes { border: 1px solid var(--color-error); background: repeating-linear-gradient(135deg, var(--color-error) 0 3px, var(--color-card) 3px 6px); }
   .spend { background: repeating-linear-gradient(135deg, var(--color-foreground) 0 2px, var(--color-card) 2px 6px); }
 
   /* Chuyển động một lần: đường được vẽ ra, thanh và cung dài ra từ mốc 0, ảnh hiện dần khi đổi cách xem. `--turn`: thứ tự trong dãy. */

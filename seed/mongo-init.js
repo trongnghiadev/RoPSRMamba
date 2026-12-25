@@ -29,6 +29,7 @@ d.support_grants.createIndex({ user_id: 1, org_id: 1 });
 d.support_grants.createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }); // TTL: tự xóa khi hết hạn
 d.audit_logs.createIndex({ org_id: 1, at: -1 });
 d.audit_logs.createIndex({ target: 1, at: -1 });
+d.audit_logs.createIndex({ at: -1 });
 d.cases.createIndex({ org_id: 1, case_code: 1 }, { unique: true });
 d.cases.createIndex({ org_id: 1, exam_date: -1 });
 d.cases.createIndex({ patient_key: 1, exam_date: 1 });
@@ -39,6 +40,7 @@ d.images.createIndex({ case_id: 1 });
 d.images.createIndex({ updated_at: 1 });
 d.jobs.createIndex({ status: 1, created_at: -1 });
 d.jobs.createIndex({ user_id: 1, created_at: -1 });
+d.jobs.createIndex({ created_at: -1 });
 d.jobs.createIndex({ finished_at: 1 }, { expireAfterSeconds: 90 * 24 * 3600 }); // TTL 90 ngày
 d.predictions.createIndex({ image_id: 1, model_version: 1 }, { unique: true });
 d.predictions.createIndex({ updated_at: 1 });

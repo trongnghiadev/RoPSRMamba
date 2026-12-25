@@ -1,7 +1,7 @@
 import { Link } from "@/components/Link";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Fact, Notice, Origin, RopBadge } from "@/components/Common";
+import { Fact, Notice, Origin, Rop, RopShape } from "@/components/Common";
 import { type Column, DataTable } from "@/components/DataTable";
 import { Card } from "@/components/Glass";
 import { Button } from "@/components/ui/button";
@@ -22,8 +22,8 @@ type Image = Visit["images"][number];
 const imageColumns = (v: Visit, canOpen: boolean): Column<Image>[] => [
   { id: "image", header: "Ảnh", meta: { className: "num" }, cell: ({ row: { original: m } }) => canOpen ? <Link className="link" href={`/image/?id=${m.image_id}`} aria-label={`Mở ảnh ${m.image_id.slice(0, 12)}`}>{m.image_id.slice(0, 12)}</Link> : m.image_id.slice(0, 12) },
   { id: "eye", header: "Mắt", accessorFn: (m) => m.eye ?? undefined, cell: ({ row: { original: m } }) => m.eye === "OD" ? "phải" : m.eye === "OS" ? "trái" : "không ghi" },
-  { id: "label", header: "Nhãn", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => <RopBadge value={ropOf(m)}>{imageLabel(m)}</RopBadge> },
-  { id: "pred", header: "Dự đoán", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => m.pred === null ? "Chưa có" : <RopBadge value={m.pred === "rop"} /> },
+  { id: "label", header: "Nhãn", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => <Rop of="label" value={ropOf(m)}>{imageLabel(m)}</Rop> },
+  { id: "pred", header: "Dự đoán", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => m.pred === null ? "Chưa có" : <Rop of="prediction" value={m.pred === "rop"} /> },
   { id: "score", header: `Điểm có ROP (chưa hiệu chỉnh${v.prediction?.simulated ? ", giả lập" : ""})`, meta: { num: true, className: "min-w-44" }, accessorFn: (m) => ropScore(m) ?? undefined, cell: ({ row: { original: m } }) => score(m) },
   { id: "note", header: "Lưu ý", meta: { className: "whitespace-nowrap" }, cell: ({ row: { original: m } }) => m.low_confidence ? "Ảnh có cờ chất lượng hoặc drift" : "" },
 ];
@@ -106,8 +106,8 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
             </div>
             <p className="sr-only" aria-live="polite">Đang xem lượt {on + 1}. Nhãn: {labelText(v)}. Dự đoán: {prediction(v)}.</p>
             <dl className="mt-4 grid gap-3 @xl/content:@max-4xl/content:grid-cols-3">
-              <Fact name="Nhãn của bộ dữ liệu"><RopBadge value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</RopBadge></Fact>
-              <Fact name="Mô hình dự đoán"><div className="flex flex-wrap items-center gap-2">{v.prediction ? <RopBadge value={v.prediction.rop}>{predicted(v)}</RopBadge> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</div></Fact>
+              <Fact name="Nhãn của bộ dữ liệu"><Rop of="label" value={rowOf(v) === 7 ? null : v.label.rop}>{labelText(v)}</Rop></Fact>
+              <Fact name="Mô hình dự đoán"><div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">{v.prediction ? <Rop of="prediction" value={v.prediction.rop}>{predicted(v)}</Rop> : predicted(v)}{v.prediction?.simulated && <Origin of="simulated" />}</div></Fact>
               <Fact name="Máy chụp">{v.device ?? "Không ghi"}</Fact>
             </dl>
           </Card>
@@ -125,7 +125,7 @@ export function PatientTimeline({ t, canOpen = false }: { t: Timeline; canOpen?:
 function Key({ round = false, kind = "", children }: { round?: boolean; kind?: "" | "clear" | "unknown"; children: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <svg width="16" height="16" aria-hidden="true">{round ? <circle cx="8" cy="8" r="6" className={`mark ${kind}`} /> : <rect x="2" y="2" width="12" height="12" rx="2" className={`mark ${kind}`} />}</svg>
+      <RopShape of={round ? "label" : "prediction"} value={kind === "unknown" ? null : kind !== "clear"} />
       {children}
     </span>
   );

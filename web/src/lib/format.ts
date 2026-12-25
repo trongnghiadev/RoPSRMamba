@@ -32,6 +32,16 @@ export function initials(id: string) {
 export const clock = (epochS: number) => new Date(epochS * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 export const date = (epochS: number) => new Date(epochS * 1000).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 
+export const moment = (epochS: number) => `${clock(epochS)} ${date(epochS)}`;
+
+export const seconds = (s: number) => (s < 1 ? `${int(s * 1000)} ms` : s < 120 ? `${dec(s)} giây` : `${dec(s / 60)} phút`);
+
+/** Dung lượng theo bội 1024. */
+export const size = (b: number) => (b < 1024 ** 2 ? `${dec(b / 1024, 0)} KB` : b < 1024 ** 3 ? `${dec(b / 1024 ** 2)} MB` : `${dec(b / 1024 ** 3)} GB`);
+
+/** Chữ thường không dấu, để gõ "bac si" cũng tìm ra "bác sĩ". */
+export const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+
 /** Vạch chia tròn số từ 0 tới ít nhất `max`. `least`: bước nhỏ nhất, 1 cho số đếm. */
 export function ticks(max: number, count = 4, least = 1): number[] {
   if (max <= 0) return [0, 1];

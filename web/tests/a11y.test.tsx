@@ -1,6 +1,14 @@
 import axe from "axe-core";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import "@/features/admin/Audit";
+import "@/features/admin/Data";
+import "@/features/admin/Jobs";
+import "@/features/admin/Models";
+import "@/features/admin/Orgs";
+import "@/features/admin/Security";
+import "@/features/admin/System";
+import "@/features/admin/Users";
 import "@/features/drift";
 import "@/features/home";
 import "@/features/image";
@@ -10,9 +18,10 @@ import "@/features/timeline";
 import "@/features/upload";
 import { saveSession } from "@/lib/api";
 import { IMAGE_PAGE, PAGES } from "@/lib/pages";
+import { ADMIN_API, ADMIN_PERMISSIONS } from "./admin-data";
 import { renderApp } from "./app";
 
-const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE", "IMAGE_UPLOAD"];
+const ALL = ["IMAGE_VIEW", "ORG_STATS_VIEW", "CASE_READ", "RESULT_VIEW", "COMPARE_VIEW", "CROSS_ORG_AGGREGATE", "IMAGE_UPLOAD", ...ADMIN_PERMISSIONS];
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const row = { minute: 1.7e9, queued: 5, done: 4, failed: 1, rop: 1, low_confidence: 0, drift: 1 };
 const label = { rop: true, max_stage: 2, aggressive_rop: null, plus_status: "plus", treated: null };
@@ -20,6 +29,7 @@ const visit = (id: string, l: object, images: object[]) => ({ case_id: id, case_
   prediction: { rop: true, images: 1, images_rop: 1, simulated: true }, images });
 const one = { image_id: "i1", eye: null, rop_binary: 1, rop_stage: 2, pred: "no_rop", confidence: 0.9, low_confidence: true };
 const API: Record<string, unknown> = {
+  ...ADMIN_API,
   "/dev/users": [{ id: "u1", org_id: "o", roles: ["doctor"], permissions: ALL }],
   "/orgs/o/live": { minutes: Array.from({ length: 15 }, (_, i) => ({ ...row, minute: row.minute + 60 * i })), total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
   "/orgs/o/drift": { watched: true, window: 100, consecutive: 2, images: 3, since: 1.7e9, last: 1.7e9, closed: 3, alert: ["resolution"],
@@ -90,7 +100,7 @@ test("dòng thời gian: giả lập có nhãn, chưa rõ không thành không R
   await clean();
   fireEvent.click(screen.getByRole("button", { name: /^Lượt 2/ }));
   await screen.findByRole("heading", { name: /Lượt 2/ });
-  const badges = [...document.querySelectorAll('[data-slot="badge"][data-variant="unknown"]')].map((b) => b.textContent);
+  const badges = [...document.querySelectorAll('[data-slot="rop"][data-value="unknown"]')].map((b) => b.textContent);
   expect(badges).toEqual(["Chưa rõ", "Chưa rõ"]);
   expect(screen.getByRole("cell", { name: "Chưa có" })).toBeTruthy();
 });
@@ -316,5 +326,5 @@ test("lượt có ảnh không ROP lẫn ảnh chưa rõ được vẽ viền đ
   open("/timeline/", { answer: (p) => (p.startsWith("/cases/") ? reply({ ...(API["/cases/a/timeline"] as object), visits: [mixed], events: [], warnings: [] }) : undefined) });
   await screen.findByRole("heading", { name: /Lượt 1/ });
   expect([...document.querySelectorAll(".visit circle")].map((c) => c.getAttribute("class"))).toEqual(["mark unknown"]);
-  expect(document.querySelector("dl [data-slot=badge]")!.getAttribute("data-variant")).toBe("unknown");
+  expect(document.querySelector("dl [data-slot=rop]")!.getAttribute("data-value")).toBe("unknown");
 });

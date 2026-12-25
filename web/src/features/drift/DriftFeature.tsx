@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { cn } from "cn";
-import { Pill } from "@/components/Common";
+import { Status } from "@/components/Common";
 import { Card } from "@/components/Glass";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { against, type DriftData, type DriftWindow, type Feature, FEATURES, moment, nameOf, shares, times } from "@/lib/drift";
-import { dec, share, ticks } from "@/lib/format";
+import { against, type DriftData, type DriftWindow, type Feature, FEATURES, nameOf, shares, times } from "@/lib/drift";
+import { dec, moment, share, ticks } from "@/lib/format";
 import { useWidth } from "@/lib/width";
 
 const LEAST = 240, H = 220, L = 44, R = 12, T = 22, B = 28;
@@ -25,7 +25,7 @@ export function Ratios({ d, order, newest }: { d: Extract<DriftData, { watched: 
           <li key={f}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <a className="link inline-flex min-h-6 items-center font-semibold" href={`#dac-trung-${f}`}>{nameOf(f)}</a>
-              {d.alert.includes(f) && <Pill kind="warning">Đang báo</Pill>}
+              {d.alert.includes(f) && <Status kind="warning">Đang báo</Status>}
             </div>
             <p className="mt-1 text-sm">{psi === null ? "không đủ số đo" : <><b className="num">{times(psi, d.features[f].threshold)}</b><span className="text-muted-foreground"> (PSI {value}, ngưỡng {limit})</span></>}</p>
             <div className="relative mt-2 h-3 rounded-r-full bg-muted" aria-hidden="true">

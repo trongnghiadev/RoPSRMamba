@@ -1,6 +1,6 @@
 """Bộ đếm trực tiếp theo đơn vị và phút trong Redis (đề tài §6.15.1), cho dashboard đọc mỗi vài giây mà không quét MongoDB.
 
-API cộng `queued` khi gửi yêu cầu, hàm suy luận cộng phần còn lại khi ghi xong kết quả vào job. Mỗi lần ghi hay đọc là một script,
+API cộng `queued` khi gửi yêu cầu, hàm suy luận cộng phần còn lại khi ghi xong kết quả vào job; hủy job thì cộng `dropped`. Mỗi lần ghi hay đọc là một script,
 tức một lượt gọi Redis. Chỉ để theo dõi: Redis lỗi thì mất số đếm, dự đoán vẫn chạy; số chính xác nằm ở MongoDB.
 """
 import bisect
@@ -83,7 +83,7 @@ def read(cache, org, minutes, now=None):
     if raw is None:
         return None
     rows = [{k: int(v) for k, v in zip(r[::2], r[1::2])} for r in raw]
-    waiting = sum(r.get("queued", 0) - r.get("done", 0) - r.get("failed", 0) for r in rows)
+    waiting = sum(r.get("queued", 0) - r.get("done", 0) - r.get("failed", 0) - r.get("dropped", 0) for r in rows)
     seen = [r for r in rows if r.get("done")]
     shown = rows[-minutes:]
     hist = [sum(r.get(f"l{i}", 0) for r in shown) for i in range(len(EDGES) + 1)]

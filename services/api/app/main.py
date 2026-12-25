@@ -12,26 +12,23 @@ import logging
 import os
 import threading
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from bson.int64 import Int64
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from pymongo import MongoClient
 
-from services.api.app import auth, lineage, registry, shared_stats, similar, timeline, uploads
+from services.api.app import access, auth, lineage, ops, registry, shared_stats, similar, timeline, uploads
+from services.api.app.access import BIT, names_of
 from services.api.app.cache import Cache
 from services.api.app.queue import SqsQueue
 from services.api.app.storage import S3Storage
 from services.inference import live
 
 log = logging.getLogger("api")
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-REG = json.load(open(os.path.join(ROOT, "seed", "permissions.json"), encoding="utf-8"))
-BIT = {p["name"]: 1 << p["bit"] for p in REG["permissions"]}
-ORG_GRANTABLE = int(REG["org_grantable"], 16)
 PERM_TTL, JOB_TTL_RUNNING, JOB_TTL_DONE, PRED_TTL, CASES_TTL, MODEL_TTL, DASH_TTL = 900, 10, 3600, 3600, 300, 300, 300
 URL_TTL = 300
 PREVIEW_PV = "pv-0.1"          # bản xem là ảnh silver, cùng khung với Grad-CAM; phải bằng PREPROCESS_VERSION của J5
@@ -44,11 +41,26 @@ class User:
     id: str
     org_id: str
     mask: int
+    version: int
 
 
 class PermChange(BaseModel):
-    grant_mask: int | None = None
-    deny_mask: int | None = None
+    grant_mask: int | None = Field(None, lt=1 << 63)
+    deny_mask: int | None = Field(None, lt=1 << 63)
+
+
+class UserChange(BaseModel):
+    perm_version: int               # số thấy ở GET /admin/users
+    roles: list[str] | None = None
+    grant: list[str] | None = None
+    deny: list[str] | None = None
+    status: Literal["active", "disabled"] | None = None
+
+
+class OrgChange(BaseModel):
+    version: float                  # số thấy ở GET /admin/orgs
+    features: list[str] | None = None
+    status: Literal["active", "locked"] | None = None
 
 
 class Activation(BaseModel):
@@ -79,10 +91,6 @@ class UploadPredict(BaseModel):
     upload_ids: list[str] = Field(min_length=1, max_length=20)
 
 
-def names_of(mask):
-    return [n for n, b in BIT.items() if mask & b]
-
-
 def jsonable(doc):
     return json.loads(json.dumps(doc, default=lambda o: o.isoformat() if isinstance(o, datetime) else str(o)))
 
@@ -103,22 +111,38 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     exact_slots = app.state.exact_slots = threading.BoundedSemaphore(EXACT_SLOTS)
     app.state.db, app.state.cache, app.state.fills = db, cache, 0
 
-    def current_user(authorization: str = Header(None)):
+    started = datetime.now(timezone.utc).timestamp()
+
+    def locked_orgs():
+        return db.organizations.distinct("_id", {"status": "locked"})
+
+    def permissions(uid):
+        u = db.users.find_one({"_id": uid}, {"effective_mask": 1, "perm_version": 1, "org_id": 1, "status": 1})
+        if not u:
+            raise HTTPException(401, "invalid_token")
+        shut = u["org_id"] and db.organizations.find_one({"_id": u["org_id"], "status": "locked"}, {"_id": 1})
+        return {"mask": int(u["effective_mask"]), "version": u["perm_version"], "org_id": u["org_id"], "status": "locked" if shut else u["status"]}
+
+    def current_user(request: Request, authorization: str = Header(None)):
+        """Yêu cầu làm thay đổi dữ liệu thì đọc quyền thẳng từ MongoDB, không qua cache."""
         p = auth.verify(authorization[7:]) if authorization and authorization.startswith("Bearer ") else None
         if not p:
             raise HTTPException(401, "invalid_token")
-        perm = cache.get_json(f"perm:{p['sub']}")
+        key, reading = f"perm:{p['sub']}", request.method == "GET"
+        perm = cache.get_json(key) if reading else None
         if perm is None:
-            u = db.users.find_one({"_id": p["sub"]}, {"effective_mask": 1, "perm_version": 1, "org_id": 1, "status": 1})
-            if not u:
-                raise HTTPException(401, "invalid_token")
-            perm = {"mask": int(u["effective_mask"]), "version": u["perm_version"], "org_id": u["org_id"], "status": u["status"]}
-            cache.set_json(f"perm:{p['sub']}", perm, PERM_TTL)
+            perm = permissions(p["sub"])
+            if reading:
+                cache.set_json(key, perm, PERM_TTL)
+                now = permissions(p["sub"])          # quyền bị đổi giữa lúc đọc và lúc ghi cache thì bản vừa ghi đã cũ
+                if now != perm:
+                    cache.delete(key)
+                    perm = now
         if perm["status"] != "active":
-            raise HTTPException(401, "user_disabled")
+            raise HTTPException(401, "org_locked" if perm["status"] == "locked" else "user_disabled")
         if perm["version"] != p["pv"]:
             raise HTTPException(401, "perm_stale")      # quyền đã đổi sau khi cấp token → lấy token mới
-        return User(p["sub"], perm["org_id"], perm["mask"])
+        return User(p["sub"], perm["org_id"], perm["mask"], perm["version"])
 
     def guard(u, route, *names):
         if not cache.allow(u.id, route, limit):
@@ -146,11 +170,11 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         def dev_users():
             """Người dùng mô phỏng để chọn ở trang đăng nhập giả lập."""
             return [{"id": d["_id"], "org_id": d["org_id"], "roles": d.get("roles", []), "permissions": names_of(int(d["effective_mask"]))}
-                    for d in db.users.find({"status": "active"}, {"org_id": 1, "roles": 1, "effective_mask": 1}).sort([("org_id", 1), ("_id", 1)])]
+                    for d in db.users.find({"status": "active", "org_id": {"$nin": locked_orgs()}}, {"org_id": 1, "roles": 1, "effective_mask": 1}).sort([("org_id", 1), ("_id", 1)])]
 
         @app.post("/dev/login", dependencies=[Depends(on_this_machine)])
         def dev_token(body: DevLogin):
-            d = db.users.find_one({"_id": body.user_id, "status": "active"}, {"perm_version": 1})
+            d = db.users.find_one({"_id": body.user_id, "status": "active", "org_id": {"$nin": locked_orgs()}}, {"perm_version": 1})
             if d is None:
                 raise HTTPException(404, "not_found")
             return {"token": auth.mint(d["_id"], d["perm_version"]), "expires_in": auth.TOKEN_TTL_S}
@@ -201,18 +225,23 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         db.jobs.insert_one({"_id": job_id, "type": "infer", **task, "org_id": u.org_id, "user_id": u.id, "image_ids": ids, "model_version": mv,
                             "status": "queued", "progress": 0.0, "results": [], "error": None, "simulated": False,
                             "created_at": now, "updated_at": now, "finished_at": None})
+        dispatch(job_id, u.org_id, ids, mv, **task)
+        return job_id
+
+    def dispatch(job_id, org, ids, mv, **task):
+        """Gửi mỗi ảnh một tin cho job đang ở `queued`."""
         try:
             queue.send([{"job_id": job_id, "image_id": i, "model_version": mv, **task} for i in ids])
         except Exception:
             log.exception("không gửi được job %s", job_id)
             # một phần tin có thể đã lọt vào hàng đợi: `enqueue_failed` làm bên nhận bỏ qua chúng; job đã xong hết thì giữ nguyên
+            now = datetime.now(timezone.utc)
             r = db.jobs.update_one({"_id": job_id, "status": {"$ne": "succeeded"}},
                                    {"$set": {"status": "failed", "error": "enqueue_failed", "finished_at": now, "updated_at": now}})
             if r.matched_count:
                 raise HTTPException(503, "queue_unavailable")
         if not task:
-            live.add(cache, u.org_id, {"queued": len(ids)})
-        return job_id
+            live.add(cache, org, {"queued": len(ids)})
 
     @app.post("/predict", status_code=202)
     def predict(body: PredictRequest, u: User = Depends(current_user)):
@@ -471,35 +500,12 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     def change_permissions(org: str, uid: str, body: PermChange, u: User = Depends(current_user)):
         guard(u, "permissions", "ORG_USER_MANAGE")
         same_org(u, org)
-        t = db.users.find_one({"_id": uid, "org_id": org})
-        if not t:
-            raise HTTPException(404, "not_found")
-        if uid == u.id:
-            raise HTTPException(403, "self_change")
-        grant = int(t["grant_mask"]) if body.grant_mask is None else body.grant_mask
-        deny = int(t["deny_mask"]) if body.deny_mask is None else body.deny_mask
-        old = int(t["grant_mask"])
-        if grant < 0 or deny < 0 or (grant & ~old) & ~ORG_GRANTABLE or (grant ^ old) & ~ORG_GRANTABLE:
-            # bit ngoài ORG_GRANTABLE (vd. bit 23 do quản trị hệ thống cấp) không được thêm, cũng không được gỡ ở đây
-            raise HTTPException(403, "grant_outside_org_grantable")
-        if (grant & ~old) & ~u.mask:
-            raise HTTPException(403, "grant_bits_not_held")
-        role = 0
-        for r in db.roles.find({"_id": {"$in": t["roles"]}}, {"mask": 1}):
-            role |= int(r["mask"])
-        eff = ((role | grant) & ~deny) & int(db.organizations.find_one({"_id": org})["feature_mask"])
-        now = datetime.now(timezone.utc)
-        res = db.users.update_one({"_id": uid, "perm_version": t["perm_version"]},       # chặn hai lần sửa chen nhau
-                                  {"$set": {"grant_mask": Int64(grant), "deny_mask": Int64(deny), "effective_mask": Int64(eff),
-                                            "effective_mask_hex": "0x%X" % eff, "updated_at": now}, "$inc": {"perm_version": 1}})
-        if res.modified_count != 1:
-            raise HTTPException(409, "concurrent_change")
-        db.audit_logs.insert_one({"org_id": org, "actor_id": u.id, "action": "user.permission_change", "target": uid, "at": now,
-                                  "before": {"grant_mask": "0x%X" % int(t["grant_mask"]), "deny_mask": "0x%X" % int(t["deny_mask"]),
-                                             "effective_mask": "0x%X" % int(t["effective_mask"])},
-                                  "after": {"grant_mask": "0x%X" % grant, "deny_mask": "0x%X" % deny, "effective_mask": "0x%X" % eff}})
+        try:
+            eff, version = access.change_user(db, u, {"org_id": org}, uid, datetime.now(timezone.utc), grant=body.grant_mask, deny=body.deny_mask)
+        except registry.Refused as e:
+            raise HTTPException(e.code, e.reason)
         cache.delete(f"perm:{uid}")   # ghi MongoDB trước, rồi xóa key (không cập nhật key)
-        return {"user_id": uid, "effective_mask_hex": "0x%X" % eff, "perm_version": t["perm_version"] + 1}
+        return {"user_id": uid, "effective_mask_hex": "0x%X" % eff, "perm_version": version}
 
     @app.get("/admin/models")
     def list_models(u: User = Depends(current_user)):
@@ -520,6 +526,98 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
                 raise HTTPException(e.code, e.reason)
             cache.delete("model:active")
         return {"active": model_id, "registry_version": version}
+
+    # ---------- quản trị
+
+    def scope(u, route, own, every):
+        """Bộ lọc theo đơn vị: {} khi có quyền trên mọi đơn vị, chỉ đơn vị của mình khi có quyền trong đơn vị."""
+        guard(u, route)
+        if u.mask & BIT[every]:
+            return {}
+        if u.mask & BIT[own] and u.org_id:
+            return {"org_id": u.org_id}
+        raise HTTPException(403, "missing_permission")
+
+    @contextmanager
+    def refusals():
+        try:
+            yield
+        except registry.Refused as e:
+            raise HTTPException(e.code, e.reason)
+
+    @app.get("/admin/system")
+    def admin_system(u: User = Depends(current_user)):
+        guard(u, "admin", "SYSTEM_STATS_VIEW")
+        return ops.system(db, cache, queue, storage, limit, started)
+
+    @app.get("/admin/data")
+    def admin_data(u: User = Depends(current_user)):
+        guard(u, "admin", "SYSTEM_STATS_VIEW")
+        return ops.data(db)
+
+    @app.get("/admin/jobs")
+    def admin_jobs(days: int = Query(30, ge=1, le=90), org: str | None = None, status: Literal["queued", "running", "succeeded", "failed", "cancelled"] | None = None,
+                   u: User = Depends(current_user)):
+        guard(u, "admin", "JOB_ADMIN")
+        return ops.jobs(db, datetime.now(timezone.utc), days, org, status)
+
+    @app.post("/admin/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str, u: User = Depends(current_user)):
+        guard(u, "admin_write", "JOB_ADMIN")
+        with refusals():
+            job, left = ops.cancel(db, u, job_id, datetime.now(timezone.utc))
+        cache.delete(f"job:{job_id}:v1")
+        if not job.get("task"):
+            live.add(cache, job.get("org_id"), {"dropped": left})          # các ảnh này sẽ không bao giờ có kết quả
+        return {"id": job_id, "status": "cancelled"}
+
+    @app.post("/admin/jobs/{job_id}/retry", status_code=202)
+    def retry_job(job_id: str, u: User = Depends(current_user)):
+        guard(u, "admin_write", "JOB_ADMIN")
+        if queue is None:
+            raise HTTPException(503, "queue_unavailable")
+        with refusals():
+            job, ids = ops.reopen(db, u, job_id, datetime.now(timezone.utc))
+        cache.delete(f"job:{job_id}:v1")
+        dispatch(job_id, job.get("org_id"), ids, job["model_version"], **({"task": job["task"]} if job.get("task") else {}))
+        return {"id": job_id, "status": "queued", "images": len(ids)}
+
+    @app.get("/admin/users")
+    def admin_users(u: User = Depends(current_user)):
+        return access.users(db, u, scope(u, "admin", "ORG_USER_MANAGE", "ORG_MANAGE"))
+
+    @app.patch("/admin/users/{uid}")
+    def admin_change_user(uid: str, body: UserChange, u: User = Depends(current_user)):
+        where = scope(u, "admin_write", "ORG_USER_MANAGE", "ORG_MANAGE")
+        with refusals():
+            grant, deny = (None if x is None else access.mask_of(x) for x in (body.grant, body.deny))
+            _, version = access.change_user(db, u, where, uid, datetime.now(timezone.utc), body.perm_version, body.roles, grant, deny, body.status)
+        cache.delete(f"perm:{uid}")
+        return {"id": uid, "perm_version": version}
+
+    @app.get("/admin/orgs")
+    def admin_orgs(u: User = Depends(current_user)):
+        guard(u, "admin", "ORG_MANAGE")
+        return access.orgs(db)
+
+    @app.patch("/admin/orgs/{org}")
+    def admin_change_org(org: str, body: OrgChange, u: User = Depends(current_user)):
+        guard(u, "admin_write", "ORG_MANAGE")
+        with refusals():
+            ids = access.change_org(db, u, org, datetime.now(timezone.utc), body.version, None if body.features is None else access.mask_of(body.features), body.status)
+        if ids:
+            cache.delete(*(f"perm:{i}" for i in ids))
+        return {"id": org, "users": len(ids)}
+
+    @app.get("/admin/security")
+    def admin_security(u: User = Depends(current_user)):
+        guard(u, "admin", "AUDIT_VIEW_ALL")
+        return access.security(db, bool(cache._do(lambda r: r.ping(), False)), dev_login, datetime.now(timezone.utc))
+
+    @app.get("/admin/audit")
+    def admin_audit(page: int = Query(0, ge=0, le=1000), action: str | None = None, org: str | None = None, who: str | None = Query(None, max_length=80, pattern="^[^\\x00]*$"),
+                    u: User = Depends(current_user)):
+        return access.audit(db, scope(u, "admin", "AUDIT_VIEW_ORG", "AUDIT_VIEW_ALL"), page, action, org, who)
 
     return app
 

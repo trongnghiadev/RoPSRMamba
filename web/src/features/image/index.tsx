@@ -2,7 +2,7 @@ import { Link } from "@/components/Link";
 import { useSearch } from "@tanstack/react-router";
 import { ArrowLeft, CircleCheck, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
-import { Fact, Loading, Notice, Origin, PageHead, RopBadge } from "@/components/Common";
+import { Fact, Loading, Notice, Origin, PageHead, Rop } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
 import { Card, CardTitle, Dial } from "@/components/Glass";
 import { Photo, Picture } from "@/components/Photo";
@@ -46,7 +46,7 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
           <Result {...prediction} />
           <Card flat turn={2}><dl className="grid gap-3 @xl/content:@max-2xl/content:grid-cols-2 @min-[54rem]/content:grid-cols-2">
             <Fact name={d.source === "upload" ? "Nhãn" : "Nhãn của bộ dữ liệu"}>
-              <div className="flex flex-wrap items-center gap-2"><RopBadge value={ropOf(d.label)}>{fullLabel(d.label)}</RopBadge>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><Rop of="label" value={ropOf(d.label)}>{fullLabel(d.label)}</Rop>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
               {notes.length > 0 && <p className="note mt-1">Lưu ý: {notes.join("; ")}</p>}
             </Fact>
             <Fact name="Máy chụp">{d.device ?? "Không ghi"}, <span className="whitespace-nowrap">ảnh gốc {d.width} × {d.height} px</span></Fact>
@@ -79,13 +79,13 @@ function Result({ data: p, error }: Got<Prediction>) {
             <div>
               <Dial value={score} top={1} mark={limit} label={`Điểm có ROP ${shown}${p.calibrated ? "" : ", chưa hiệu chỉnh"}${p.simulated ? ", giả lập" : ""}, thang từ 0 tới 100%${known ? `, ngưỡng ${bar(limit)}` : ""}`}><span className="num">{shown}</span></Dial>
               <p className="mt-1 text-center text-sm">điểm có ROP</p>
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-2 empty:hidden">{marks}</div>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 empty:hidden">{marks}</div>
             </div>
           )}
           <div className="min-w-0">
             <p className="name mb-1">Kết luận</p>
-            <RopBadge value={p.pred === "rop"} />
-            {!has && <span className="ml-2 inline-flex gap-2">{marks}</span>}
+            <Rop of="prediction" value={p.pred === "rop"} className="text-lg font-semibold" />
+            {!has && <span className="ml-3 inline-flex gap-3">{marks}</span>}
             {has && known && <p className="mt-3">{score >= limit ? <>Điểm từ ngưỡng <span className="num">{bar(limit)}</span> trở lên.</> : <>Điểm dưới ngưỡng <span className="num">{bar(limit)}</span>.</>} Vạch trên cung là ngưỡng.</p>}
             <p className="note mt-1 [overflow-wrap:anywhere]">{p.model_version}</p>
           </div>
@@ -106,7 +106,7 @@ function SimilarImages({ id }: { id: string }) {
           <li key={x.image_id}>
             <Link href={`/image/?id=${x.image_id}`} className="inset lift block h-full rounded-xl border border-transparent p-2 pb-3 @2xl/content:p-3">
               <span className="mb-3 block aspect-[4/3] w-full overflow-hidden rounded-lg bg-photo"><Picture url={x.thumb} alt="" brief /></span>
-              <RopBadge value={ropOf(x.label)}>{imageLabel(x.label)}</RopBadge>
+              <Rop of="label" value={ropOf(x.label)}>{imageLabel(x.label)}</Rop>
               <span className="link mt-1 block">Độ giống <span className="num">{dec(x.score, 3)}</span>{x.duplicate ? ", gần như trùng" : ""}</span>
               <span className="note block">{x.device ?? "không ghi máy chụp"}{x.same_patient === null ? "; không rõ có cùng bệnh nhân" : ""}</span>
             </Link>
