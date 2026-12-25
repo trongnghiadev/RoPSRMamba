@@ -321,7 +321,7 @@ Phần lớn component ở `src/components/ui/` lấy từ shadcn-admin và shad
 |---|---|---|
 | `Shell` | khung của mọi trang | đặt tên cửa sổ và đưa tiêu điểm về nội dung khi chuyển trang |
 | `AppSidebar` | thanh bên | trên cùng là tên hệ thống và đơn vị, bấm để về trang chính; dưới là các trang theo nhóm |
-| `Account` | tài khoản ở góc phải | hai chữ đại diện lấy từ mã (`initials`); bấm vào để đăng xuất |
+| `Account` | tài khoản ở góc phải | hai chữ đại diện lấy từ tên (`initials`); bấm vào thấy tên, mã và nút đăng xuất |
 | `QuickSearch` | tìm nhanh, Ctrl+K | mở trang, đổi nền, đăng xuất; chỉ có trang tài khoản được phép xem |
 | `ThemeSwitch` | nền sáng, nền tối, theo máy | nhớ trên máy; `index.html` chọn nền trước khi vẽ để không nháy |
 
@@ -512,6 +512,7 @@ Máy bật chế độ giảm chuyển động thì thẻ không dịch chuyển
 - Số theo kiểu Việt Nam qua `src/lib/format.ts`: `int` "1.234", `dec` "0,5", `pct` "28%", `share` cho tỉ lệ ("< 1%", "> 99%"), `beside` cho điểm đứng cạnh ngưỡng, `bar` cho chính ngưỡng đó (viết đủ chữ số), `day` và `date` "25/12/2026", `clock` "14:05".
 - Không có số thì ghi "—" hoặc "Không ghi". Ô bị ẩn vì riêng tư ghi "ẩn". Ước tính thì ghi "khoảng" hoặc "ước tính".
 - Đơn vị đi cùng số: "3,1 giây", "512 px", "± 2 điểm %".
+- Gọi người bằng tên (`name`, `nameOf`), hồ sơ không ghi tên thì dùng mã tài khoản. Hai người trong cùng danh sách trùng tên thì `nameOf` tự kèm mã. Nhật ký, trang tài khoản và hộp xác nhận luôn ghi cả mã (`withId`).
 
 ## 13. Tiếp cận
 

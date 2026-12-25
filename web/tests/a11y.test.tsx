@@ -32,7 +32,7 @@ const visit = (id: string, l: object, images: object[]) => ({ case_id: id, case_
 const one = { image_id: "i1", eye: null, rop_binary: 1, rop_stage: 2, pred: "no_rop", confidence: 0.9, low_confidence: true };
 const API: Record<string, unknown> = {
   ...ADMIN_API,
-  "/dev/users": [{ id: "u1", org_id: "o", roles: ["doctor"], permissions: ALL }],
+  "/dev/users": [{ id: "u1", name: "Nguyễn Văn An", org_id: "o", roles: ["doctor"], permissions: ALL }],
   "/orgs/o/live": { minutes: Array.from({ length: 15 }, (_, i) => ({ ...row, minute: row.minute + 60 * i })), total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
   "/orgs/o/drift": { watched: true, window: 100, consecutive: 2, images: 3, since: 1.7e9, last: 1.7e9, closed: 3, alert: ["resolution"],
     features: { brightness: { edges: [10, 20], counts: [5, 5, 5], threshold: 0.5 }, resolution: { names: ["640x480", "khác"], counts: [9, 0], threshold: 0.2 } },
@@ -55,7 +55,7 @@ function open(path: string, { signedIn = true, permissions = ALL, answer, search
   if (signedIn) saveSession({ userId: "u1", token: "t" });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const p = url.replace(/^\/api/, "");
-    if (p === "/me") return reply({ id: "u1", org_id: "o", permissions });
+    if (p === "/me") return reply({ id: "u1", name: "Nguyễn Văn An", org_id: "o", permissions });
     const special = answer?.(p);
     if (special) return special;
     const hit = Object.keys(API).find((k) => p.startsWith(k));
@@ -103,8 +103,8 @@ test("chưa đăng nhập mà mở thẳng một trang: đăng nhập xong thì 
 
 test("vào ngay với vai trò", async () => {
   open("/sign-in/", { signedIn: false, answer: token });
-  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
-  await screen.findByRole("heading", { name: "Xin chào u1" });
+  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*Nguyễn Văn An/ }));
+  await screen.findByRole("heading", { name: "Xin chào Nguyễn Văn An" });
   expect(location.pathname).toBe("/");
 });
 
@@ -132,7 +132,7 @@ test("mô phỏng nhận diện: dừng được, và đứng yên khi máy đ�
 
 test("đăng nhập bị từ chối thì ở lại trang và nói lý do", async () => {
   open("/sign-in/", { signedIn: false, answer: (p) => (p === "/dev/login" ? reply({ detail: "not_found" }, 404) : undefined) });
-  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*Nguyễn Văn An/ }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/Tài khoản này đã bị khóa/);
   expect(location.pathname).toBe("/sign-in/");
 });
@@ -141,7 +141,7 @@ test("đăng nhập được mà không đọc được quyền thì không đ�
   open("/sign-in/", { signedIn: false, answer: token });
   const base = fetch;
   vi.stubGlobal("fetch", vi.fn((u: string, o?: RequestInit) => (u.endsWith("/me") ? Promise.resolve(reply({}, 500)) : base(u, o))));
-  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*u1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /bác sĩ.*Nguyễn Văn An/ }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/API không trả lời được/);
   expect(sessionStorage.length).toBe(0);
 });
@@ -180,7 +180,7 @@ test("danh sách tài khoản: đang tải, API chưa mở, lỗi rồi thử l�
 });
 
 test("tài khoản không mở được trang đang định tới thì báo trước", async () => {
-  open("/sign-in/", { search: "?redirect=%2Flive%2F", signedIn: false, answer: (p) => (p === "/dev/users" ? reply([{ id: "u1", org_id: null, roles: [], permissions: [] }]) : undefined) });
+  open("/sign-in/", { search: "?redirect=%2Flive%2F", signedIn: false, answer: (p) => (p === "/dev/users" ? reply([{ id: "u1", name: "Nguyễn Văn An", org_id: null, roles: [], permissions: [] }]) : undefined) });
   fireEvent.change(await screen.findByRole("combobox"), { target: { value: "u1" } });
   expect(screen.getByText(/không mở được trang Phát lại trực tiếp, nên sẽ vào trang chính/)).toBeTruthy();
   expect(screen.getByText("Chưa có trang nào.")).toBeTruthy();
@@ -188,7 +188,7 @@ test("tài khoản không mở được trang đang định tới thì báo trư
 
 test("đã đăng nhập mà mở trang đăng nhập thì vào thẳng", async () => {
   open("/sign-in/", { search: "?redirect=%2F" });
-  await screen.findByRole("heading", { name: "Xin chào u1" });
+  await screen.findByRole("heading", { name: "Xin chào Nguyễn Văn An" });
 });
 
 test("phát lại trực tiếp", async () => {
@@ -392,7 +392,7 @@ test("đổi nền: chọn tối thì cả trang đổi và máy nhớ lựa ch�
 
 test("tự đăng xuất thì về trang đăng nhập, không hẹn quay lại trang cũ", async () => {
   open("/live/");
-  fireEvent.keyDown(await screen.findByRole("button", { name: "Tài khoản u1" }), { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Tài khoản Nguyễn Văn An" }), { key: "Enter" });
   await clean(await screen.findByRole("menu"));          // menu gắn thẳng vào body, ngoài các vùng của trang
   fireEvent.click(await screen.findByRole("menuitem", { name: "Đăng xuất" }));
   await screen.findByRole("heading", { name: "Đăng nhập", level: 1 });

@@ -234,16 +234,24 @@ role_docs = [dict(_id=r, mask=Long(m), mask_hex=hx(m), permissions=PERM["roles"]
 
 # ------------------------------------------------------------------ simulated organizations, users, audit log
 ORG_NAME = {"ostrava": "Đơn vị demo A", "shenzhen": "Đơn vị demo B", "farfum": "Đơn vị demo C", "hvdropdb": "Đơn vị demo D", "rop_vl": "Đơn vị demo E"}
+PEOPLE = {                                                            # tên bịa, không phải người thật; ai không có ở đây thì build dừng
+    "usr_sysadmin": "Nguyễn Văn An", "usr_sysadmin2": "Trần Thị Bình",
+    "usr_qt_ostrava": "Lê Minh Châu", "usr_bs_ostrava": "Phạm Quốc Dũng", "usr_ktv_ostrava": "Hoàng Thị Giang",
+    "usr_qt_shenzhen": "Vũ Thanh Hà", "usr_bs_shenzhen": "Đặng Văn Hùng", "usr_ktv_shenzhen": "Bùi Thị Lan",
+    "usr_qt_farfum": "Đỗ Hoàng Long", "usr_bs_farfum": "Ngô Thị Mai", "usr_bs2_farfum": "Hồ Văn Nam", "usr_ktv_farfum": "Dương Thị Oanh",
+    "usr_qt_hvdropdb": "Lý Văn Phúc", "usr_bs_hvdropdb": "Phan Thị Quỳnh", "usr_ktv_hvdropdb": "Võ Minh Sơn",
+    "usr_qt_rop_vl": "Đinh Thị Thảo", "usr_bs_rop_vl": "Trịnh Văn Tuấn", "usr_ktv_rop_vl": "Mai Thị Yến",
+}
 T0 = NOW - timedelta(days=120)
 orgs, users, audit = [], {}, []
 def ip(): return f"10.0.{int(RNG.integers(0, 255))}.{int(RNG.integers(1, 255))}"
 def log(org, actor, action, target, at, **kw):
     audit.append(dict(_id="aud_" + hashlib.sha1(f"{len(audit)}|{action}|{target}".encode()).hexdigest()[:16], org_id=org, actor_id=actor,
                       action=action, target=target, ip=ip(), at=at, simulated=True, **kw))
-def add_user(uid, org, email, name, roles, at, by):
+def add_user(uid, org, email, roles, at, by):
     feature = next(o["feature_mask"] for o in orgs if o["_id"] == org) if org else None
     e = effective(roles, 0, 0, feature)
-    users[uid] = dict(_id=uid, org_id=org, email=email, display_name=name, roles=roles, grant_mask=Long(0), deny_mask=Long(0),
+    users[uid] = dict(_id=uid, org_id=org, email=email, display_name=PEOPLE[uid], roles=roles, grant_mask=Long(0), deny_mask=Long(0),
                       effective_mask=Long(e), effective_mask_hex=hx(e), perm_version=1, password_hash=None, totp_enrolled=False,
                       failed_logins=0, status="active", simulated=True, created_by=by, created_at=at, updated_at=at)
     log(org, by, "user.create", uid, at, after={"roles": roles, "effective_mask": hx(e)})
@@ -256,17 +264,17 @@ def recompute(uid, actor, action, at, **change):
     after = {k: (hx(u[k]) if k.endswith("mask") else u[k]) for k in ("roles", "grant_mask", "deny_mask", "effective_mask")}
     log(u["org_id"], actor, action, uid, at, before=before, after=after)
 
-add_user("usr_sysadmin", None, "sysadmin@demo.invalid", "Quản trị hệ thống demo", ["sys_admin"], T0, "bootstrap")
-add_user("usr_sysadmin2", None, "mlops@demo.invalid", "Quản trị hệ thống demo 2 (MLOps)", ["sys_admin"], T0 + timedelta(hours=1), "usr_sysadmin")
+add_user("usr_sysadmin", None, "sysadmin@demo.invalid", ["sys_admin"], T0, "bootstrap")
+add_user("usr_sysadmin2", None, "mlops@demo.invalid", ["sys_admin"], T0 + timedelta(hours=1), "usr_sysadmin")
 for i, (src, nm) in enumerate(ORG_NAME.items()):
     oid = f"org_{src}"; at = T0 + timedelta(days=1 + i)
     orgs.append(dict(_id=oid, name=f"{nm} (dữ liệu từ bộ {src})", status="active", feature_mask=Long(ORG_DEFAULT_FEATURES),
                      feature_mask_hex=hx(ORG_DEFAULT_FEATURES), data_source=src, pilot_agreement_ref=None, ethics_approval_ref=None,
                      data_retention_days=3650, share_aggregate=src != "hvdropdb", simulated=True, created_by="usr_sysadmin", created_at=at, updated_at=at))
     log(oid, "usr_sysadmin", "org.create", oid, at, after={"feature_mask": hx(ORG_DEFAULT_FEATURES)})
-    add_user(f"usr_qt_{src}", oid, f"qt.{src}@demo.invalid", f"Bác sĩ trưởng kiêm quản trị đơn vị ({src})", ["doctor", "org_admin"], at + timedelta(hours=1), "usr_sysadmin")
-    add_user(f"usr_bs_{src}", oid, f"bs.{src}@demo.invalid", f"Bác sĩ ({src})", ["doctor"], at + timedelta(hours=2), f"usr_qt_{src}")
-    add_user(f"usr_ktv_{src}", oid, f"ktv.{src}@demo.invalid", f"Kỹ thuật viên ({src})", ["technician"], at + timedelta(hours=3), f"usr_qt_{src}")
+    add_user(f"usr_qt_{src}", oid, f"qt.{src}@demo.invalid", ["doctor", "org_admin"], at + timedelta(hours=1), "usr_sysadmin")
+    add_user(f"usr_bs_{src}", oid, f"bs.{src}@demo.invalid", ["doctor"], at + timedelta(hours=2), f"usr_qt_{src}")
+    add_user(f"usr_ktv_{src}", oid, f"ktv.{src}@demo.invalid", ["technician"], at + timedelta(hours=3), f"usr_qt_{src}")
 
 # Scenarios that exercise every part of the formula effective = ((role | grant) & ~deny) & feature
 t = T0 + timedelta(days=10)
@@ -274,7 +282,7 @@ recompute("usr_ktv_shenzhen", "usr_qt_shenzhen", "user.grant", t,               
           grant_mask=mask(["REPORT_DOWNLOAD", "COMPARE_VIEW"]))
 recompute("usr_bs_rop_vl", "usr_qt_rop_vl", "user.deny", t + timedelta(days=1),  # deny always wins over role bits
           deny_mask=mask(["IMAGE_DOWNLOAD_ORIGINAL"]))
-add_user("usr_bs2_farfum", "org_farfum", "bs2.farfum@demo.invalid", "Bác sĩ đã nghỉ (farfum)", ["doctor"], t, "usr_qt_farfum")
+add_user("usr_bs2_farfum", "org_farfum", "bs2.farfum@demo.invalid", ["doctor"], t, "usr_qt_farfum")
 recompute("usr_bs2_farfum", "usr_qt_farfum", "user.deny", t + timedelta(days=30), deny_mask=ORG_GRANTABLE)   # offboarding: all clinical bits denied
 users["usr_bs2_farfum"]["status"] = "disabled"
 recompute("usr_ktv_ostrava", "usr_qt_ostrava", "user.role_change", t + timedelta(days=3), roles=["technician", "doctor"])  # promotion

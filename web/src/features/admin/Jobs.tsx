@@ -3,12 +3,12 @@ import { cn } from "cn";
 import { CircleX, Hourglass, ListChecks, Timer } from "lucide-react";
 import { Confirm } from "@/components/Confirm";
 import { Notice, Origin, Status, Segments } from "@/components/Common";
-import { type Column, DataTable } from "@/components/DataTable";
+import { byName, type Column, DataTable } from "@/components/DataTable";
 import { Card, CardHead, Grid, Rows, Stat, alarm } from "@/components/Card";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { JOB_STATES, type JobRow, type JobsData, type JobStatus, modelParts, reason } from "@/lib/admin";
+import { JOB_STATES, type JobRow, type JobsData, type JobStatus, modelParts, nameOf, type Names, reason, withId } from "@/lib/admin";
 import { send } from "@/lib/api";
 import { day, int, moment, seconds, share, ticks } from "@/lib/format";
 import { useWidth } from "@/lib/width";
@@ -62,7 +62,7 @@ export default function Jobs() {
               <h2>Job gần đây</h2>
               <Segments aria-label="Lọc job theo trạng thái">{SHOW.map(([k, name]) => <Button key={k} variant="segment" size="segment" aria-pressed={status === k} onClick={() => setStatus(k)}>{name}</Button>)}</Segments>
             </div>
-            {d.recent.length ? <DataTable label="Job gần đây" data={d.recent} rowId={(j) => j.id} columns={columns(reload)} page={10} /> : <Notice>Không có job nào khớp với bộ lọc.</Notice>}
+            {d.recent.length ? <DataTable label="Job gần đây" data={d.recent} rowId={(j) => j.id} columns={columns(reload, d.names)} page={10} /> : <Notice>Không có job nào khớp với bộ lọc.</Notice>}
             <p className="note">Tối đa 100 job mới nhất. Job tự xóa sau 90 ngày. Bảng không hiện mã ca hay mã ảnh.</p>
           </div>
         </>
@@ -71,7 +71,7 @@ export default function Jobs() {
   );
 }
 
-const columns = (reload: () => void): Column<JobRow>[] => [
+const columns = (reload: () => void, names: Names): Column<JobRow>[] => [
   { id: "created", header: "Gửi lúc", accessorFn: (j) => j.created, cell: ({ getValue }) => moment(getValue()), meta: { className: "num min-w-28" } },
   { id: "status", header: "Trạng thái", accessorFn: (j) => JOB_STATES[j.status].text, meta: { className: "min-w-36" }, cell: ({ row: { original: j } }) => {
     const s = JOB_STATES[j.status], why = j.status === "failed" ? reason(j.error, j.reasons) : "";
@@ -79,14 +79,14 @@ const columns = (reload: () => void): Column<JobRow>[] => [
   } },
   { id: "task", header: "Việc", accessorFn: (j) => (j.task === "gradcam" ? "Grad-CAM" : "Dự đoán"), meta: { className: "whitespace-nowrap" }, cell: ({ getValue, row }) => <>{getValue()}<span className="note block">{int(row.original.images)} ảnh{row.original.simulated && <>, <Origin of="simulated" /></>}</span></> },
   { id: "took", header: "Mất", accessorFn: (j) => j.took_s ?? undefined, cell: ({ getValue }) => (getValue() === undefined ? "—" : seconds(getValue())), meta: { num: true, className: "whitespace-nowrap" } },
-  { id: "who", header: "Người gửi", accessorFn: (j) => j.user, cell: ({ row: { original: j } }) => <>{j.user}<span className="note block">{j.org}</span></> },
+  { id: "who", header: "Người gửi", accessorFn: (j) => nameOf(names, j.user), sortingFn: byName, cell: ({ getValue, row: { original: j } }) => <>{getValue()}<span className="note block">{j.org}</span></> },
   { id: "model", header: "Mô hình", accessorFn: (j) => j.model_version, cell: ({ getValue }) => { const m = modelParts(getValue()); return <><span className="whitespace-nowrap">{m.name}</span><span className="note block">{m.version}</span></>; } },
   { id: "do", header: "Thao tác", meta: { hideName: true, className: "text-right whitespace-nowrap" }, cell: ({ row: { original: j } }) => j.can === "cancel"
     ? <Confirm size="sm" title="Hủy job này?" yes="Hủy job" run={() => send("POST", `/admin/jobs/${encodeURIComponent(j.id)}/cancel`)} done={reload} aria-label={`Hủy job gửi lúc ${moment(j.created)}`}
-        about={<><p>Job của {j.user}, {int(j.images)} ảnh, gửi lúc {moment(j.created)}.</p><p>Ảnh chưa chạy sẽ bị bỏ qua. Ảnh đã có dự đoán vẫn giữ dự đoán đó.</p></>}>Hủy</Confirm>
+        about={<><p>Job của {withId(names, j.user)}, {int(j.images)} ảnh, gửi lúc {moment(j.created)}.</p><p>Ảnh chưa chạy sẽ bị bỏ qua. Ảnh đã có dự đoán vẫn giữ dự đoán đó.</p></>}>Hủy</Confirm>
     : j.can === "retry"
       ? <Confirm size="sm" title="Chạy lại job này?" yes="Chạy lại" run={() => send("POST", `/admin/jobs/${encodeURIComponent(j.id)}/retry`)} done={reload} aria-label={`Chạy lại job gửi lúc ${moment(j.created)}`}
-          about={<><p>Job của {j.user}, {int(j.images)} ảnh, gửi lúc {moment(j.created)}.</p><p>Chỉ các ảnh chưa có kết quả được gửi lại, dùng đúng mô hình lúc gửi.</p></>}>Chạy lại</Confirm>
+          about={<><p>Job của {withId(names, j.user)}, {int(j.images)} ảnh, gửi lúc {moment(j.created)}.</p><p>Chỉ các ảnh chưa có kết quả được gửi lại, dùng đúng mô hình lúc gửi.</p></>}>Chạy lại</Confirm>
       : null },
 ];
 

@@ -4,7 +4,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 
 | Route | Quyền cần | Cache Redis |
 |---|---|---|
-| `GET /me` | đã đăng nhập | không cache; đơn vị và tên các quyền |
+| `GET /me` | đã đăng nhập | không cache; tên người, đơn vị và tên các quyền |
 | `GET /dev/users`, `POST /dev/login` | không | chỉ có khi `DEV_LOGIN=1`; đăng nhập giả lập bằng tên người dùng mô phỏng. Chỉ trả lời khi gọi qua `localhost`, từ chối khởi động trên Lambda, ECS; không chặn được máy khác trong mạng nếu API nghe ở `0.0.0.0` |
 | `GET /jobs/{id}` | `RESULT_VIEW` | `job:{id}:v1`, 10 s khi đang chạy, 1 giờ khi xong |
 | `POST /predict` | `RESULT_RERUN` | không cache; 1–20 ảnh, trả 202 và `job_id` |
@@ -34,7 +34,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | `GET /admin/users`, `PATCH /admin/users/{uid}` | `ORG_USER_MANAGE` trong đơn vị mình, hoặc `ORG_MANAGE` | xóa `perm:{uid}` sau khi commit |
 | `GET /admin/orgs`, `PATCH /admin/orgs/{org}` | `ORG_MANAGE` | xóa `perm:` của mọi tài khoản trong đơn vị |
 | `GET /admin/security` | `AUDIT_VIEW_ALL` | không cache |
-| `GET /admin/audit` | `AUDIT_VIEW_ORG` trong đơn vị mình, hoặc `AUDIT_VIEW_ALL` | không cache; `?page=`, `?action=`, `?org=`, `?who=` |
+| `GET /admin/audit` | `AUDIT_VIEW_ORG` trong đơn vị mình, hoặc `AUDIT_VIEW_ALL` | không cache; `?page=`, `?action=`, `?org=`, `?who=` (tìm theo mã tài khoản hoặc tên người, tên không cần gõ dấu) |
 
 - **Yêu cầu suy luận** (`POST /predict`, body `{"image_ids": [...]}`): mô hình chốt lúc nhận yêu cầu, đọc thẳng MongoDB. Có ảnh không thuộc đơn vị → 404 cho cả yêu cầu; có ảnh cách ly → 409; mô hình active là bản giả lập → 503 `model_not_servable`. Không có `QUEUE_URL` hoặc gửi hàng đợi lỗi → 503 `queue_unavailable`; nếu job đã tạo thì chuyển `failed`. Phần xử lý ở `services/inference`.
 - **Tải ảnh lên** (`uploads.py`): trình duyệt khai SHA-256, cỡ, định dạng (JPG, PNG, TIFF, tối đa 25 MB), mắt; API trả đường dẫn PUT và các header phải gửi kèm. Tất cả nằm trong chữ ký cùng đơn vị và ca, nên không đổi được sau đó, và S3 tự so SHA-256. API không nhận tên tệp. Ingest xử lý xong thì ghi kết quả vào collection `uploads` (tự xóa sau 30 ngày nhờ index do `seed/mongo-init.js` tạo; database có từ trước thì chạy lại tệp này); quá 15 phút không có kết quả thì `state` là `lost`.

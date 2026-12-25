@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type ColumnDef, getCoreRowModel, getPaginationRowModel, getSortedRowModel, type RowData, useReactTable } from "@tanstack/react-table";
+import { type ColumnDef, getCoreRowModel, getPaginationRowModel, getSortedRowModel, type RowData, type SortingFn, useReactTable } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { Pager } from "@/components/Pager";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -10,6 +10,10 @@ declare module "@tanstack/react-table" {
 }
 
 export type Column<T> = ColumnDef<T, any>;
+
+const vi = new Intl.Collator("vi");
+/** Sắp xếp tên theo bảng chữ cái tiếng Việt: Đ đứng ngay sau D. */
+export const byName: SortingFn<any> = (a, b, id) => vi.compare(a.getValue(id), b.getValue(id));
 
 const SORT = { asc: ["ascending", ArrowUp], desc: ["descending", ArrowDown] } as const;
 

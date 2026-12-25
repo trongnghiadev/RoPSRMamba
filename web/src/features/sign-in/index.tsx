@@ -7,7 +7,7 @@ import { Problem } from "@/components/Gate";
 import { Go } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ROLES, roleNames } from "@/lib/admin";
+import { nameOf, ROLES, roleNames } from "@/lib/admin";
 import { ApiError, devUsers, loadSession, message, type DevUser } from "@/lib/api";
 import { groups, landing, pageOf } from "@/lib/pages";
 import { useSession } from "@/lib/session";
@@ -54,9 +54,10 @@ function SignIn({ before, wanted }: { before: unknown; wanted?: string }) {
   // phiên cũ còn giữ vì lúc mở web không gọi được API: tải lại trang thì vào tiếp được, không phải chọn lại
   const again = () => { if (loadSession()) location.reload(); else read(); };
   const chosen = users?.find((u) => u.id === id);
+  const names = Object.fromEntries((users ?? []).map((u) => [u.id, u.name]));
   const next = wanted ? pageOf(wanted.split("?")[0]) : undefined;
   const refused = next && chosen && landing(wanted, chosen.permissions) === "/";
-  const quick = Object.keys(ROLES).flatMap((role) => { const u = users?.find((x) => mainRole(x) === role); return u ? [{ role, id: u.id }] : []; });
+  const quick = Object.keys(ROLES).flatMap((role) => { const u = users?.find((x) => mainRole(x) === role); return u ? [{ role, id: u.id, name: u.name }] : []; });
   return (
     <div className="mx-auto max-w-4xl @2xl/content:pt-6">
       <p className="mb-6 flex items-center justify-center gap-2.5 text-xl font-medium"><span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Eye className="size-5" /></span>ROP</p>
@@ -80,7 +81,7 @@ function SignIn({ before, wanted }: { before: unknown; wanted?: string }) {
                     <option value="" disabled>Chọn một tài khoản</option>
                     {[...new Set(users.map((u) => u.org_id))].map((org) => (
                       <optgroup key={org ?? ""} label={org ?? "Toàn hệ thống"}>
-                        {users.filter((u) => u.org_id === org).map((u) => <option key={u.id} value={u.id}>{u.id}, {roleNames(u.roles) || "chưa có vai trò"}</option>)}
+                        {users.filter((u) => u.org_id === org).map((u) => <option key={u.id} value={u.id}>{nameOf(names, u.id)}, {roleNames(u.roles) || "chưa có vai trò"}</option>)}
                       </optgroup>
                     ))}
                   </NativeSelect>
@@ -93,12 +94,12 @@ function SignIn({ before, wanted }: { before: unknown; wanted?: string }) {
                 <>
                   <p className="my-6 flex items-center gap-3 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">hoặc vào ngay với vai trò</p>
                   <ul aria-label="Vào ngay với vai trò" className="grid gap-2 @md/content:grid-cols-2">
-                    {quick.map(({ role, id: who }) => {
+                    {quick.map(({ role, id: who, name }) => {
                       const Icon = ICONS[role];
                       return (
                         <li key={role}>
                           <Button variant="outline" aria-disabled={busy} onClick={() => enter(who)} className={`${WAIT} h-auto w-full justify-start gap-3 py-2.5 text-left`}>
-                            <Icon aria-hidden="true" /><span className="min-w-0"><span className="block first-letter:uppercase">{ROLES[role]}</span><span className="block truncate font-normal text-muted-foreground">{who}</span></span>
+                            <Icon aria-hidden="true" /><span className="min-w-0"><span className="block first-letter:uppercase">{ROLES[role]}</span><span className="block truncate font-normal text-muted-foreground">{name}</span></span>
                           </Button>
                         </li>
                       );

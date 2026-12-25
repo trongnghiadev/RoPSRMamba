@@ -13,7 +13,7 @@ export default function Home() {
   const open = groups(me.permissions).flatMap((g) => g.pages);
   return (
     <>
-      <PageHead title={`Xin chào ${me.id}`} about="Tình hình lúc mở trang này. Bấm một thẻ để vào việc đó." />
+      <PageHead title={`Xin chào ${me.name}`} about="Tình hình lúc mở trang này. Bấm một thẻ để vào việc đó." />
       {open.length === 0 && <Notice>Tài khoản này chưa có trang nào dùng được. Đăng xuất rồi chọn tài khoản khác.</Notice>}
       <Grid role="list" className={open.length === 5 || open.length === 6 ? "@min-[54rem]/content:grid-cols-3" : undefined}>
         {open.map((p) => <div role="listitem" key={p.href}><Glance page={p} org={me.org_id} /></div>)}

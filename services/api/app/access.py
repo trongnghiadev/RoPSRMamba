@@ -5,6 +5,7 @@ một transaction (cần replica set)."""
 import json
 import os
 import re
+import unicodedata
 from datetime import timezone
 
 from bson.int64 import Int64
@@ -215,11 +216,13 @@ def security(db, redis_ok, dev_login, now):
         ("dev_login", "warn", ["DEV_LOGIN=1"] if dev_login else []),
         ("no_rate_limit", "warn", [] if redis_ok else ["Redis"]),
     ]
+    support = list(db.support_grants.find({"expires_at": {"$gt": now}}).sort("expires_at", 1))
     return {
+        "names": names_in(db, [*(w for _, _, who in checks for w in who), *(g[k] for g in support for k in ("user_id", "granted_by"))]),
         "checks": [{"id": i, "state": level if who or i == "few_system_admins" and not system else "ok", "who": who} for i, level, who in checks],
         "accounts": {"total": len(people), "active": len(active), "system": len(system), "simulated": sum(bool(u.get("simulated")) for u in active)},
         "support": [{"org": g["org_id"], "user": g["user_id"], "permissions": names_of(int(g["mask"])), "reason": g["reason"], "by": g["granted_by"], "until": ts(g["expires_at"])}
-                    for g in db.support_grants.find({"expires_at": {"$gt": now}}).sort("expires_at", 1)],
+                    for g in support],
     }
 
 
@@ -240,14 +243,27 @@ def changes(before, after):
     return out
 
 
+def plain(text):
+    """Chữ thường không dấu, để gõ "minh chau" vẫn tìm ra "Lê Minh Châu"."""
+    return "".join(c for c in unicodedata.normalize("NFD", text or "") if not unicodedata.combining(c)).lower().replace("đ", "d")
+
+
+def names_in(db, ids):
+    """Tên người của các mã tài khoản; mã không phải tài khoản, hoặc hồ sơ không ghi tên, thì không có trong kết quả."""
+    return {u["_id"]: u["display_name"] for u in db.users.find({"_id": {"$in": [i for i in set(ids) if i]}}, {"display_name": 1}) if u.get("display_name")}
+
+
 def audit(db, scope, page, action=None, org=None, who=None):
+    named = [u["_id"] for u in db.users.find({}, {"display_name": 1}) if plain(who) in plain(u.get("display_name"))] if who else []
     q = {"$and": [scope, *([{"action": action}] if action else []), *([{"org_id": org}] if org else []),
-                  *([{"$or": [{k: {"$regex": re.escape(who), "$options": "i"}} for k in ("actor_id", "target")]}] if who else [])]}
-    rows = db.audit_logs.find(q).sort([("at", -1), ("_id", -1)]).skip(page * AUDIT_PAGE).limit(AUDIT_PAGE)
+                  *([{"$or": [{k: {"$regex": re.escape(who), "$options": "i"}} for k in ("actor_id", "target")]
+                            + [{k: {"$in": named}} for k in ("actor_id", "target")]}] if who else [])]}
+    rows = list(db.audit_logs.find(q).sort([("at", -1), ("_id", -1)]).skip(page * AUDIT_PAGE).limit(AUDIT_PAGE))
     return {
         "rows": [{"id": str(a["_id"]), "at": ts(a["at"]), "org": a.get("org_id"), "actor": a["actor_id"], "action": a["action"], "target": a["target"],
                   "approved_by": a.get("approved_by"), "reason": a.get("reason"), "simulated": a.get("simulated", False),
                   "changes": changes(a.get("before"), a.get("after"))} for a in rows],
+        "names": names_in(db, [a.get(k) for a in rows for k in ("actor_id", "target", "approved_by")] + [(a.get("after") or {}).get("uploaded_by") for a in rows]),
         "total": db.audit_logs.count_documents(q), "simulated": db.audit_logs.count_documents({"$and": [q, {"simulated": True}]}),
         "filtered": bool(action or org or who), "page": page, "page_size": AUDIT_PAGE,
         "actions": sorted(db.audit_logs.distinct("action", scope)), "orgs": sorted(o for o in db.audit_logs.distinct("org_id", scope) if o),

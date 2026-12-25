@@ -39,7 +39,10 @@ def test_login_then_me(db):
     c = app()
     assert [u["id"] for u in c.get("/dev/users").json()] == ["doc", "none"] and "@" not in c.get("/dev/users").text
     t = c.post("/dev/login", json={"user_id": "doc"}).json()["token"]
-    assert c.get("/me", headers={"Authorization": f"Bearer {t}"}).json() == {"id": "doc", "org_id": "o1", "permissions": ["CASE_READ", "RESULT_VIEW"]}
+    assert c.get("/me", headers={"Authorization": f"Bearer {t}"}).json() == {"id": "doc", "name": "doc", "org_id": "o1", "permissions": ["CASE_READ", "RESULT_VIEW"]}
+    db.users.update_one({"_id": "doc"}, {"$set": {"display_name": "Nguyễn Văn An"}})
+    assert c.get("/me", headers={"Authorization": f"Bearer {t}"}).json()["name"] == "Nguyễn Văn An"
+    assert [u["name"] for u in c.get("/dev/users").json()] == ["Nguyễn Văn An", "none"]          # hồ sơ không ghi tên thì dùng mã
     assert c.post("/dev/login", json={"user_id": "off"}).status_code == 404
 
 
@@ -100,7 +103,7 @@ def test_permissions_are_read_once_without_redis(db):
     queries = lambda: db.client.admin.command("serverStatus")["opcounters"]["query"]       # noqa: E731
     before = queries()
     c.get("/me", headers=head)
-    assert queries() - before == 2                                            # người dùng và đơn vị, mỗi thứ một lần
+    assert queries() - before == 3                                            # quyền: người dùng và đơn vị, mỗi thứ một lần; thêm một lần đọc tên người
 
 
 @needs_redis
@@ -226,6 +229,23 @@ def test_org_admin_sees_and_changes_only_own_org(adm):
     r = call("sys", "GET", "/admin/audit").json()
     assert r["orgs"] == ["o2"] and r["filtered"] is False and r["simulated"] == 0
     assert call("sys", "GET", "/admin/audit?org=o2").json()["filtered"] is True
+
+
+def test_jobs_name_the_sender(adm):
+    adm.users.update_one({"_id": "doc"}, {"$set": {"display_name": "Đặng Văn Hùng"}})
+    r = web(adm, Q())("sys", "GET", "/admin/jobs").json()
+    assert r["names"] == {"doc": "Đặng Văn Hùng"} and {j["user"] for j in r["recent"]} == {"doc"}
+
+
+def test_audit_names_people_and_finds_them_by_name(adm):
+    call = web(adm)
+    adm.users.update_one({"_id": "boss"}, {"$set": {"display_name": "Lê Minh Châu"}})
+    adm.users.update_one({"_id": "boss2"}, {"$set": {"display_name": "Vũ Thanh Hà"}})
+    call("boss", "PATCH", "/admin/users/tech", perm_version=1, deny=["CASE_READ"])
+    r = call("boss", "GET", "/admin/audit").json()
+    assert r["names"] == {"boss": "Lê Minh Châu"} and r["rows"][0]["actor"] == "boss"          # mã vẫn còn; tech chưa có tên
+    assert [call("boss", "GET", f"/admin/audit?who={w}").json()["total"] for w in ("minh châu", "LE MINH", "tech", "Thanh Hà", ".*")] == [1, 1, 1, 0, 0]
+    assert call("boss2", "GET", "/admin/audit?who=Châu").json() | {"actions": 0} == call("boss2", "GET", "/admin/audit?who=khong-co").json() | {"actions": 0}          # đơn vị khác: không lộ có người tên đó
 
 
 @pytest.mark.parametrize("who,uid,change,code,why", [
@@ -505,7 +525,9 @@ def test_security_checks_find_what_is_wrong(adm):
         return {c["id"]: c["who"] for c in call("sys", "GET", "/admin/security").json()["checks"] if c["state"] != "ok"}
     assert bad() == {"no_rate_limit": ["Redis"]}
     adm.support_grants.insert_many([{"user_id": u, "org_id": "o1", "mask": Int64(1), "reason": "xem lỗi", "granted_by": "boss", "created_at": NOW, "expires_at": NOW + timedelta(hours=h)} for u, h in (("sys", 1), ("sys2", -1))])
-    assert [g["user"] for g in call("sys", "GET", "/admin/security").json()["support"]] == ["sys"]
+    adm.users.update_one({"_id": "sys"}, {"$set": {"display_name": "Nguyễn Văn An"}})
+    r = call("sys", "GET", "/admin/security").json()
+    assert [g["user"] for g in r["support"]] == ["sys"] and r["names"] == {"sys": "Nguyễn Văn An"}
     adm.users.update_one({"_id": "doc"}, {"$set": {"effective_mask": Int64(0x1FF7 | BIT["JOB_ADMIN"]), "totp_enrolled": False}})
     adm.users.update_one({"_id": "tech"}, {"$set": {"grant_mask": Int64(1 << 23), "effective_mask": Int64(0xB7 | 1 << 23), "failed_logins": 6, "totp_enrolled": False}})
     adm.users.update_one({"_id": "sys2"}, {"$set": {"status": "disabled"}})

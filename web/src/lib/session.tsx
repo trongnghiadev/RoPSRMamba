@@ -3,7 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ApiError, loadSession, mint, RENEWED, request, saveSession } from "./api";
 import { newClient } from "./query";
 
-export type Me = { id: string; org_id: string | null; permissions: string[] };
+export type Me = { id: string; name: string; org_id: string | null; permissions: string[] };
 type State = { me: Me | null; ready: boolean; error: unknown; signIn: (id: string) => Promise<void>; signOut: () => void; expire: (why: unknown) => void; left: boolean };
 // left: vừa tự đăng xuất, nên lần đăng nhập sau không quay lại trang cũ. expire: phiên bị API từ chối, giữ lý do để trang đăng nhập nói ra
 

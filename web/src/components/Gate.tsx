@@ -15,7 +15,7 @@ export function Gate({ href, children }: { href: string; children: (me: Me) => R
   if (!allowed(page.needs, me.permissions)) return (
     <>
       <PageHead title={page.name} />
-      <Notice>Tài khoản {me.id} không có quyền xem trang này. Trang dành cho {page.who}.</Notice>
+      <Notice>Tài khoản {me.name} không có quyền xem trang này. Trang dành cho {page.who}.</Notice>
     </>
   );
   return <>{children(me)}</>;

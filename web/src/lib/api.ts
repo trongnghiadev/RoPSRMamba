@@ -42,7 +42,7 @@ async function call(path: string, init: RequestInit = {}) {
 /** Đường dẫn tạm: S3 trả địa chỉ đầy đủ, API trên máy trả đường dẫn của chính nó. */
 export const fileUrl = (u: string) => (u.startsWith("/") ? BASE + u : u);
 
-export type DevUser = { id: string; org_id: string | null; roles: string[]; permissions: string[] };
+export type DevUser = { id: string; name: string; org_id: string | null; roles: string[]; permissions: string[] };
 
 export const devUsers = (): Promise<DevUser[]> => call("/dev/users");
 
