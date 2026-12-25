@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, Notice, Status, Segments } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card } from "@/components/Glass";
 import { Picture } from "@/components/Photo";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/api";
@@ -21,7 +20,7 @@ const FRESH = 240_000;          // đường dẫn ảnh sống 5 phút
 function Thumb({ url }: { url: string | null }) {
   const [kept, keep] = useState({ url, at: Date.now() });
   if (url !== kept.url && (!url || !kept.url || Date.now() - kept.at > FRESH)) keep({ url, at: Date.now() });
-  return <span className="block h-16 w-20 overflow-hidden rounded-lg bg-photo"><Picture key={kept.url} url={kept.url} alt="" brief /></span>;
+  return <span className="block h-14 w-18 overflow-hidden rounded-md bg-photo"><Picture key={kept.url} url={kept.url} alt="" brief /></span>;
 }
 
 /** Ảnh người này tải gần đây. Trang tự xin dự đoán lần đầu cho ảnh đã nhận, mỗi ảnh một lần; lỗi thì chờ người dùng bấm. */
@@ -72,11 +71,11 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
       {open && u.state === "ready" && <Link href={`/image/?id=${u.image_id}`} className="link">Xem ảnh</Link>}</> },
   ];
   return (
-    <Card flat turn={1} aria-labelledby="recent" className="mt-4 space-y-4">
+    <section aria-labelledby="recent" className="mt-8 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="recent">Ảnh bạn đã tải gần đây</h2>
         {data && data.length > 0 && <Segments aria-label="Lọc ảnh theo tình trạng">{SHOW.map(([k, name]) => (
-          <Button key={k} variant="segment" size="segment" aria-pressed={show === k} onClick={() => setShow(k)}>{name} <span className="num rounded-full bg-card px-1.5 text-xs text-card-foreground">{int(k === "all" ? data.length : data.filter((u) => stage(u) === k).length)}</span></Button>
+          <Button key={k} variant="segment" size="segment" aria-pressed={show === k} onClick={() => setShow(k)}>{name} <span className="num font-normal text-muted-foreground">{int(k === "all" ? data.length : data.filter((u) => stage(u) === k).length)}</span></Button>
         ))}</Segments>}
       </div>
       {error ? <><Problem error={error} />{data && <p>Bảng bên dưới là lần đọc được gần nhất.</p>}</> : null}
@@ -90,6 +89,6 @@ export function RecentUploads({ sending, names, hidden, open, cases }: { sending
           {rows.length ? <DataTable label="Ảnh đã tải" data={rows} rowId={(u) => u.upload_id} columns={columns} /> : <Notice>Không có ảnh nào trong nhóm này.</Notice>}
         </div>
       )}
-    </Card>
+    </section>
   );
 }

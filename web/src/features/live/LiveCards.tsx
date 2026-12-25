@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "cn";
-import { Card, Num } from "@/components/Glass";
+import { Card, Num } from "@/components/Card";
 import { clock, int, share, ticks } from "@/lib/format";
 import type { Minute } from "@/lib/live";
 import { useWidth } from "@/lib/width";
@@ -80,7 +80,7 @@ export function Wave({ rows }: { rows: Minute[] }) {
     if (box.width) setPicked(rows[Math.min(last, Math.max(0, Math.round((((e.clientX - box.left) / box.width) * W - L) / step)))].minute);
   };
   return (
-    <figure className="tile-wave relative overflow-hidden rounded-xl p-4 shadow-card">
+    <figure className="tile-wave relative overflow-hidden rounded-xl p-4">
         <div aria-hidden="true" className="sweep pointer-events-none absolute inset-y-0 left-0 w-1/4" />
         <div ref={box}><svg viewBox={`0 0 ${W} ${H}`} role="img" className="relative block w-full touch-pan-y" onPointerMove={pick} onPointerDown={pick} onPointerLeave={(e) => { if (e.pointerType === "mouse") setPicked(null); }}
           aria-label={`Ảnh gửi vào và ảnh có dự đoán trong ${rows.length} phút gần nhất, cao nhất ${Math.max(...rows.map((v) => v.done))} ảnh có dự đoán một phút. Số từng phút ở thẻ Theo phút.`}>

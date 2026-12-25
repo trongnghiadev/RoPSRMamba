@@ -3,11 +3,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import DriftPage from "@/features/drift";
+import HomePage from "@/features/home";
 import ImagePage from "@/features/image";
 import LivePage from "@/features/live";
 import SharedPage from "@/features/shared";
 import TimelinePage from "@/features/timeline";
-import { Num } from "@/components/Glass";
+import { Num } from "@/components/Card";
 import { Wave } from "@/features/live/LiveCards";
 import { saveSession } from "@/lib/api";
 import { beside, share } from "@/lib/format";
@@ -377,7 +378,7 @@ test("drift: đặc trưng đang báo đứng đầu, rồi tới đặc trưng 
   open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 1, alert: ["resolution"], features: Object.fromEntries(names.map((f) => [f, feature])),
     windows: [{ ...w, psi: { brightness: null, blur_lapvar: 1.7, resolution: 5 }, alert: ["resolution"], counts: Object.fromEntries(names.map((f) => [f, [40, 30, 30]])) }] })) });
   await screen.findByRole("heading", { name: "Đang có cảnh báo drift về cỡ ảnh" });
-  expect(screen.getAllByRole("heading", { level: 2 }).slice(3).map((h) => h.textContent)).toEqual(["Cỡ ảnh", "Độ nét", "Độ sáng"]);
+  expect(screen.getAllByRole("heading", { level: 2 }).slice(5).map((h) => h.textContent)).toEqual(["Cỡ ảnh", "Độ nét", "Độ sáng"]);
   const row = (n: string) => screen.getByRole("link", { name: n }).closest("li")!.textContent;
   expect(row("Cỡ ảnh")).toMatch(/Đang báo.*gấp 10 lần ngưỡng/);
   expect(row("Độ nét")).toMatch(/gấp 3,4 lần ngưỡng \(PSI 1,7, ngưỡng 0,5\)$/);
@@ -454,4 +455,28 @@ test.each([["simulated_prediction", "Dự đoán"], ["input_checksum_unknown", "
   expect(screen.getAllByRole("heading", { level: 3, name: /: đủ$/ })).toHaveLength(3);
   expect(screen.getByText(/Không xác định được ảnh có trong tập huấn luyện/)).toBeTruthy();
   expect(screen.queryByText(code)).toBeNull();
+});
+
+const nothing = { rows: [], total: 0, page: 0, page_size: 50, actions: [], orgs: [] };
+const card = (name: string) => screen.getByRole("link", { name }).closest("[data-slot=card]")!;
+
+test("trang chính: chưa có gì để so drift thì không để trống chỗ của biểu đồ", async () => {
+  for (const [body, chart] of [[{ watched: false }, false], [drifted({ closed: 0, windows: [] }), false], [drifted(), true]] as const) {
+    open(<HomePage />, { "/orgs/o/drift": () => reply(body), "/admin/audit": () => reply(nothing) }, ["ORG_STATS_VIEW", "AUDIT_VIEW_ORG"]);
+    const row = (await screen.findByText("Việc vừa ghi")).closest("[data-slot=card]")!.parentElement!;
+    await waitFor(() => expect(row.children.length).toBe(chart ? 2 : 1));
+    expect(row.className.includes("grid-cols-")).toBe(chart);
+    cleanup();
+  }
+});
+
+test("trang chính: màu san hô chỉ khi đang có cảnh báo; không đọc được số thì thẻ trắng", async () => {
+  for (const [body, tone] of [[drifted(), null], [drifted({ alert: ["brightness"] }), "tile-coral"]] as const) {
+    open(<HomePage />, { "/orgs/o/drift": () => reply(body), "/orgs/o/live": () => reply({ detail: "live_unavailable" }, 503) }, ["ORG_STATS_VIEW"]);
+    await waitFor(() => expect(card("Drift ảnh đầu vào").textContent).toMatch(/đang báo/));
+    expect(card("Drift ảnh đầu vào").className.match(/tile-\w+/)?.[0] ?? null).toBe(tone);
+    await waitFor(() => expect(card("Phát lại trực tiếp").textContent).toMatch(/Chưa đọc được/));
+    expect(card("Phát lại trực tiếp").className).not.toContain("tile");
+    cleanup();
+  }
 });

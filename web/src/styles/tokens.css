@@ -2,59 +2,36 @@
 @theme {
   --color-*: initial; /* bỏ bảng màu có sẵn của Tailwind: chỉ dùng được các tên dưới đây */
 
-  /* lớp 1: biển sâu sau cùng; lớp 2: thanh bên và thanh đầu trang. Giống nhau ở hai nền, chữ luôn trắng */
-  --color-deep-1: #0b2739;
-  --color-deep-2: #082233;
-  --color-deep-3: #13456d;
-  --color-deep-4: #175c5e;
-  --color-side-1: #0b5468;
-  --color-side-2: #114560;
-  --color-side-3: #16324c;
-  --color-bar-1: #0c5165;
-  --color-bar-2: #0e2b43;
-  --color-bar-3: #0f385c;
-  --color-shell-foreground: #ffffff;
-  --color-shell-muted: #dceff6;
-  --color-nav-1: #075f7e;
-  --color-nav-2: #085479;
-  --color-nav-edge: #5fd6ee;
-
-  /* lớp 3: sân khấu, nơi đặt tên trang và các thẻ */
-  --color-stage-1: #8fd5e6;
-  --color-stage-2: #a9cadb;
-  --color-stage-3: #a3c6ea;
-  --color-stage-4: #96d3c9;
-  --color-stage-5: #9bd2e4;
-
-  /* lớp 4: thẻ kính. `card` pha vào sân khấu theo hai tỉ lệ dưới đây; `inset` là ô nhỏ nằm trong thẻ */
+  /* nền, chữ và viền: thang xám của shadcn-admin; chữ phụ và viền ô nhập đậm hơn bản gốc để đủ tương phản */
+  --color-sidebar: #ffffff;
+  --color-background: #ffffff;
+  --color-foreground: #020618;
+  --color-muted-foreground: #3e4c64;
   --color-card: #ffffff;
-  --color-card-foreground: #061321;
-  --color-inset: #dcecf4;
-  --color-edge: #ffffff;
-
-  --color-foreground: #061321;
-  --color-muted-foreground: #2c3e50;
+  --color-card-foreground: #020618;
   --color-popover: #ffffff;
-  --color-popover-foreground: #061321;
-  --color-primary: #0d182c;
-  --color-primary-hover: #22344f;
-  --color-primary-active: #2f4566;
+  --color-popover-foreground: #020618;
+  --color-muted: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-input: #75849d;
+  --color-ring: #0284c7;
+  --color-overlay: #020618;
+
+  /* hành động: nút, liên kết là xanh nước biển; nền khi trỏ vào là xám */
+  --color-primary: #005b96;
+  --color-primary-hover: #004d7f;
+  --color-primary-active: #00406b;
   --color-primary-foreground: #ffffff;
-  --color-link: #064a6e;
-  --color-secondary: #dcecf4;
-  --color-secondary-foreground: #061321;
-  --color-accent: #bfe4f0;
-  --color-accent-foreground: #061321;
-  --color-muted: #dcecf4;
-  --color-border: #8fafc0;
-  --color-input: #3f5568;
-  --color-ring: #061321;
+  --color-link: #004d7f;
+  --color-accent: #f1f5f9;
+  --color-accent-foreground: #0f172b;
 
   /* nền biển của trang trực tiếp, từ trên xuống */
   --color-sea-1: #d9eefa;
   --color-sea-2: #f4fafe;
 
-  /* ô chuyển sắc: chữ trên các ô này luôn là ink, ở cả nền sáng và nền tối */
+  /* thẻ số, màu theo chủ đề: cyan việc đang chờ hoặc chạy, ocean mô hình, sky tài nguyên, coral có lỗi hay cảnh báo.
+     Chữ trên các ô này luôn là ink, ở cả nền sáng và nền tối */
   --color-ink: #030a16;
   --color-cyan-1: #38bdf8;
   --color-cyan-2: #22d3ee;
@@ -72,21 +49,19 @@
   --color-wave-queued: #fdc48e;
   --color-wave-done: #67e8f9;
 
-  /* trạng thái của hệ thống, không dùng cho kết quả ROP */
-  --color-success: #064a2a;
-  --color-success-soft: #c9f0d8;
-  --color-warning: #5a3303;
-  --color-warning-soft: #fbe9b4;
-  --color-error: #821414;
-  --color-error-soft: #fbd5d7;
-  --color-neutral: #2c3e50;
+  /* trạng thái của hệ thống, không dùng cho kết quả ROP. success và warning chỉ tô biểu tượng, error tô cả chữ */
+  --color-success: #15803d;
+  --color-success-soft: #f0fbf4;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffaeb;
+  --color-error: #991b1b;
+  --color-error-soft: #fef3f3;
 
-  --color-rop: #0f1c2e;
-  --color-rop-foreground: #ffffff;
+  --color-rop: #0f172b;
   --color-photo: #000000;
   --color-photo-foreground: #ffffff;
 
-  --color-chart-1: #086489;
+  --color-chart-1: #0284c7;
 
   --color-heat-1: #e0f2fe;
   --color-heat-2: #bae6fd;
@@ -102,80 +77,61 @@
   --color-cam-3: #0ea5e9;
   --color-cam-4: #67e8f9;
 
-  /* cỡ chữ: nhỏ nhất là 14px; chữ của bảng, nút và ghi chú là 15px */
+  /* cỡ chữ: 14px cho mọi chữ thường, 16px cho tiêu đề thẻ; các cỡ lớn hơn ghi trong DESIGN_SYSTEM.md */
   --text-xs: 0.875rem;
   --text-xs--line-height: 1.4;
-  --text-sm: 0.9375rem;
-  --text-sm--line-height: 1.55;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
 
   --font-sans: "Inter", Arial, sans-serif;
 
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
-  --radius-2xl: 26px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
 
-  --shadow-glass: 0 8px 32px rgba(3, 105, 161, 0.08);
-  --shadow-lift: 0 14px 40px rgba(3, 105, 161, 0.14);
-  --shadow-card: 0 1px 2px rgba(8, 34, 51, 0.16), 0 10px 28px rgba(8, 34, 51, 0.16);
-  --shadow-float: 0 18px 50px rgba(3, 14, 24, 0.35);
+  --shadow-card: 0 1px 3px rgba(2, 6, 24, 0.1), 0 1px 2px -1px rgba(2, 6, 24, 0.1);
+  --shadow-float: 0 4px 6px rgba(2, 6, 24, 0.05), 0 12px 32px rgba(2, 6, 24, 0.14);
+  --shadow-glass: 0 6px 24px rgba(3, 105, 161, 0.08);
 }
-
-/* Tỉ lệ pha của kính: góc sáng, góc trong của thẻ, và ô nhỏ trong thẻ. */
-:root { --glass-hi: 96%; --glass-lo: 88%; --glass-inset: 80%; --glass-edge: 100%; }
 
 /* Nền tối: chỉ ghi những tên có giá trị khác. */
 .dark {
-  --glass-hi: 96%; --glass-lo: 90%; --glass-inset: 80%; --glass-edge: 45%;
+  --color-sidebar: #020618;
+  --color-background: #020618;
+  --color-foreground: #f8fafc;
+  --color-muted-foreground: #b4c0d1;
+  --color-card: #060d1f;
+  --color-card-foreground: #f8fafc;
+  --color-popover: #0f172b;
+  --color-popover-foreground: #f8fafc;
+  --color-muted: #1d293d;
+  --color-border: #1e293c;
+  --color-input: #6d7d96;
+  --color-ring: #38bdf8;
+  --color-overlay: #000000;
 
-  --color-deep-1: #06161f;
-  --color-deep-2: #040e17;
-  --color-deep-3: #0a2542;
-  --color-deep-4: #0c3637;
+  --color-primary: #7dd3fc;
+  --color-primary-hover: #a5e1fd;
+  --color-primary-active: #c3ebfe;
+  --color-primary-foreground: #07202f;
+  --color-link: #7dd3fc;
+  --color-accent: #1d293d;
+  --color-accent-foreground: #f8fafc;
 
-  --color-stage-1: #08293a;
-  --color-stage-2: #061826;
-  --color-stage-3: #082039;
-  --color-stage-4: #072a29;
-  --color-stage-5: #072533;
+  --color-sea-1: #12344c;
+  --color-sea-2: #0c1f30;
 
-  --color-card: #1c435d;
-  --color-card-foreground: #f5fbfe;
-  --color-inset: #0a2031;
-  --color-edge: #6fb4cf;
+  --color-success: #4ade80;
+  --color-success-soft: #0e2a22;
+  --color-warning: #fbbf24;
+  --color-warning-soft: #2b2513;
+  --color-error: #fecaca;
+  --color-error-soft: #3a1a22;
 
-  --color-foreground: #f5fbfe;
-  --color-muted-foreground: #cfe1eb;
-  --color-popover: #1c435d;
-  --color-popover-foreground: #f5fbfe;
-  --color-primary: #e9f6fb;
-  --color-primary-hover: #c3e6f2;
-  --color-primary-active: #a5d8ea;
-  --color-primary-foreground: #0d182c;
-  --color-link: #a5e8fa;
-  --color-secondary: #0c2739;
-  --color-secondary-foreground: #f5fbfe;
-  --color-accent: #164459;
-  --color-accent-foreground: #ffffff;
-  --color-muted: #0c2739;
-  --color-border: #4a7a94;
-  --color-input: #a3bccb;
-  --color-ring: #ffffff;
+  --color-rop: #f1f5f9;
 
-  --color-sea-1: #123f5e;
-  --color-sea-2: #0b2033;
-
-  --color-success: #8df0ba;
-  --color-success-soft: #0b3324;
-  --color-warning: #ffe09a;
-  --color-warning-soft: #3a2d0a;
-  --color-error: #ffd3d3;
-  --color-error-soft: #4a1720;
-  --color-neutral: #cfe1eb;
-
-  --color-rop: #f1f6fa;
-  --color-rop-foreground: #0f172a;
-
-  --color-chart-1: #4cc6fb;
+  --color-chart-1: #38bdf8;
 }

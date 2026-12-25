@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { cn } from "cn";
 import { Status } from "@/components/Common";
-import { Card } from "@/components/Glass";
+import { Card, CardHead } from "@/components/Card";
+import { Link } from "@/components/Link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { against, type DriftData, type DriftWindow, type Feature, FEATURES, nameOf, shares, times } from "@/lib/drift";
 import { dec, moment, share, ticks } from "@/lib/format";
@@ -11,48 +12,48 @@ const LEAST = 240, H = 220, L = 44, R = 12, T = 22, B = 28;
 
 type Props = { id: string; feature: Feature; windows: DriftWindow[]; first: number; picked: number; onPick: (i: number) => void };
 
-/** PSI của cửa sổ mới nhất, mỗi đặc trưng một thanh. Thang là số lần ngưỡng, nên một vạch ngưỡng dùng chung cho mọi thanh. */
-export function Ratios({ d, order, newest }: { d: Extract<DriftData, { watched: true }>; order: string[]; newest: number }) {
+/** PSI của cửa sổ mới nhất, mỗi đặc trưng một thanh. `page`: địa chỉ trang drift, khi thẻ này đứng ở trang khác. Thang là số lần ngưỡng, nên một vạch ngưỡng dùng chung cho mọi thanh. */
+export function Ratios({ d, order, newest, page }: { d: Extract<DriftData, { watched: true }>; order: string[]; newest: number; page?: string }) {
   const w = d.windows.at(-1)!;
   const part = (f: string) => { const psi = w.psi[f] ?? 0, limit = d.features[f].threshold; return limit > 0 ? psi / limit : psi > 0 ? 1.25 : 0; };
   const top = Math.max(1.25, ...order.map(part));
   return (
-    <Card flat turn={1}>
-      <h2>Đặc trưng nào lệch ở cửa sổ {newest}</h2>
-      <ul className="mt-4 space-y-5">{order.map((f, i) => {
+    <Card>
+      <CardHead title={`Đặc trưng nào lệch ở cửa sổ ${newest}`} about={page && `Xong lúc ${moment(w.to)}.`} side={page && <Link href={page} className="link text-sm">Xem drift</Link>} />
+      <ul className="space-y-5">{order.map((f, i) => {
         const psi = w.psi[f], [value, limit] = psi === null ? [] : against(psi, d.features[f].threshold);
         return (
           <li key={f}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <a className="link inline-flex min-h-6 items-center font-semibold" href={`#dac-trung-${f}`}>{nameOf(f)}</a>
+              {page ? <h3>{nameOf(f)}</h3> : <a className="link inline-flex min-h-6 items-center font-semibold" href={`#dac-trung-${f}`}>{nameOf(f)}</a>}
               {d.alert.includes(f) && <Status kind="warning">Đang báo</Status>}
             </div>
             <p className="mt-1 text-sm">{psi === null ? "không đủ số đo" : <><b className="num">{times(psi, d.features[f].threshold)}</b><span className="text-muted-foreground"> (PSI {value}, ngưỡng {limit})</span></>}</p>
-            <div className="relative mt-2 h-3 rounded-r-full bg-muted" aria-hidden="true">
-              <div className="grow-x h-full rounded-r-full bg-chart-1 transition-[width] duration-700" style={{ width: `${(part(f) / top) * 100}%`, "--turn": 2 + i * 2 } as React.CSSProperties} />
+            <div className="relative mt-2 h-2 rounded-full bg-muted" aria-hidden="true">
+              <div className="grow-x h-full rounded-full bg-chart-1 transition-[width] duration-700" style={{ width: `${(part(f) / top) * 100}%`, "--turn": 2 + i * 2 } as React.CSSProperties} />
               <div className="absolute -inset-y-1 box-content w-0.5 border-x border-card bg-foreground" style={{ left: `${100 / top}%` }} />
             </div>
           </li>
         );
       })}</ul>
-      <p className="note mt-4">Vạch đứng là ngưỡng. Mỗi đặc trưng có ngưỡng riêng, nên thanh dài gấp đôi vạch nghĩa là PSI gấp đôi ngưỡng.</p>
+      <p className="note mt-5">Vạch đứng là ngưỡng. Mỗi đặc trưng có ngưỡng riêng, nên thanh dài gấp đôi vạch nghĩa là PSI gấp đôi ngưỡng.</p>
     </Card>
   );
 }
 
 /** Một đặc trưng: PSI qua các cửa sổ và phân bố ở cửa sổ đang chọn. `first`: số thứ tự của cửa sổ đầu danh sách. `wide`: chiếm cả hàng, biểu đồ cạnh bảng. */
-export function DriftFeature({ turn, id, feature, windows, first, picked, wide = false, onPick }: Props & { turn: number; wide?: boolean }) {
+export function DriftFeature({ id, feature, windows, first, picked, wide = false, onPick }: Props & { wide?: boolean }) {
   const w = windows[picked], psi = w.psi[id];
   const [value, limit] = psi === null ? [] : against(psi, feature.threshold);
   const rows = shares(feature, w.counts[id]);
   const top = Math.max(0.01, ...rows.flatMap((r) => [r.now, r.train]));
   return (
-    <Card flat turn={turn} className={cn(wide && "@min-[54rem]/content:col-span-2")}>
+    <Card className={cn(wide && "@min-[54rem]/content:col-span-2")}>
       <h2 id={`dac-trung-${id}`}>{nameOf(id)}</h2>
       <p className="note mt-1">{FEATURES[id]?.about}</p>
       <p className="mt-2 mb-3">Cửa sổ {first + picked}: {psi === null ? "không đủ số đo để tính PSI."
         : <>PSI <b className="num font-semibold">{value}</b>, {psi > feature.threshold ? "vượt" : "không vượt"} ngưỡng {limit}{w.alert.includes(id) ? ", đang báo." : "."}</>}</p>
-      <div className={cn("grid items-start gap-4 *:min-w-0", wide && "@min-[54rem]/content:grid-cols-2")}>
+      <div className={cn("grid items-start gap-6 *:min-w-0", wide && "@min-[54rem]/content:grid-cols-2")}>
         <PsiChart {...{ id, feature, windows, first, picked, onPick }} />
         {rows.length > 0 && (
           <Table label={`Phân bố ${nameOf(id).toLowerCase()} ở cửa sổ ${first + picked}`}>
@@ -61,7 +62,7 @@ export function DriftFeature({ turn, id, feature, windows, first, picked, wide =
               <TableRow key={r.name}>
                 <TableCell className="num whitespace-nowrap">{r.name}</TableCell>
                 <TableCell className="w-2/5 min-w-24">
-                  <div className="relative h-4" aria-hidden="true">
+                  <div className="relative h-3" aria-hidden="true">
                     <div className="grow-x h-full rounded-r-full bg-chart-1 transition-[width] duration-500" style={{ width: `${(r.now / top) * 100}%`, "--turn": 3 + i } as React.CSSProperties} />
                     <div className="absolute -inset-y-1 box-content w-0.5 border-x border-card bg-foreground transition-[left] duration-500" style={{ left: `${(r.train / top) * 100}%` }} />
                   </div>
@@ -90,7 +91,7 @@ function PsiChart({ id, feature, windows, first, picked, onPick }: Props) {
   const wide = Math.min(30, band * 0.6);
   const alerts = windows.some((w) => w.alert.includes(id));
   return (
-    <figure className="inset rounded-lg p-4">
+    <figure>
       <div className="min-h-6 text-sm">
         {shown ? <><strong>Cửa sổ {first + on!}</strong>, {moment(shown.from)} đến {moment(shown.to)}: {at[on!] === null ? "không đủ số đo" : `PSI ${dec(at[on!]!, 2)}`}{shown.alert.includes(id) && ", đang báo"}</>
           : <span className="text-muted-foreground">PSI theo cửa sổ. Bấm một cửa sổ để xem phân bố.{alerts && " Dấu ▲ là cửa sổ đang báo."}</span>}

@@ -11,12 +11,12 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }: React.Comp
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content data-slot="dropdown-menu-content" sideOffset={sideOffset}
-        className={cn("z-50 min-w-40 overflow-x-hidden overflow-y-auto solid rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-float data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95", className)} {...props} />
+        className={cn("z-50 min-w-40 overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-float data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95", className)} {...props} />
     </MenuPrimitive.Portal>
   )
 }
 
-const item = "relative flex min-h-9 cursor-default items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0"
+const item = "relative flex min-h-9 cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0"
 
 function DropdownMenuItem({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Item>) {
   return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(item, className)} {...props} />

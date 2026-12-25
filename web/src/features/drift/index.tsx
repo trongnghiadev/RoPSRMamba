@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Gauge } from "lucide-react";
+import { Clock, Gauge, Images, Layers } from "lucide-react";
 import { cn } from "cn";
 import { Loading, Notice, PageHead, Status } from "@/components/Common";
 import { DriftFeature, Ratios } from "./DriftFeature";
 import { Gate, Problem } from "@/components/Gate";
-import { Card, Chip, Meter, Mini } from "@/components/Glass";
+import { Card, Grid, Meter, Stat, TONES } from "@/components/Card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { type DriftData, FEATURES, headline, nameOf, ranked, status } from "@/lib/drift";
 import { clock, date, int, moment } from "@/lib/format";
@@ -36,28 +36,25 @@ function Drift({ org }: { org: string }) {
       {d && now && (
         <div className={cn("space-y-4", error ? "opacity-85" : null)}>
           <div className={cn("grid gap-4", count > 0 && "@min-[54rem]/content:grid-cols-[42fr_58fr]")}>
-            <Card flat>
-              <div className="mb-4 flex items-center justify-between gap-3"><Chip className="size-11"><Gauge /></Chip><Status kind={now.kind}>{now.kind === "warning" ? "Đang báo" : now.kind === "success" ? "Không báo" : "Chưa kết luận"}</Status></div>
-              <h2 className="max-w-[24ch] !text-[1.75rem] !leading-tight !font-bold tracking-tight text-balance">{title}</h2>
-              {more && <p className="mt-3">{more}</p>}
+            <Card kind={now.kind === "warning" ? TONES.alert : undefined}>
+              <p className="name flex items-center justify-between gap-3">Kết luận lúc này<Gauge aria-hidden="true" className="size-4" /></p>
+              <h2 className="mt-3 max-w-[26ch] !text-xl !leading-snug !font-bold tracking-tight text-balance">{title}</h2>
+              <div className="mt-3"><Status kind={now.kind}>{now.kind === "warning" ? "Đang báo" : now.kind === "success" ? "Không báo" : "Chưa kết luận"}</Status></div>
+              {more && <p className="mt-4">{more}</p>}
               {now.kind === "warning" && <p className="mt-2">{ADVICE}</p>}
             </Card>
             {count > 0 && <Ratios d={d} order={order} newest={d.closed} />}
           </div>
-          <Card flat turn={2} className="grid items-center gap-x-8 gap-y-4 @min-[54rem]/content:grid-cols-[1fr_1.6fr]">
-            <div>
-              <h2 className="mb-3">Cửa sổ đang gom</h2>
+          <Grid>
+            <Stat tone="flow" name="Ảnh đã gom" icon={Images} value={`${int(d.images)} / ${int(d.window)}`} unit="ảnh của cửa sổ đang gom">
               <Meter value={d.images} top={d.window} label={`${int(d.images)} trên ${int(d.window)} ảnh của cửa sổ đang gom`} />
-            </div>
-            <dl className="grid gap-3 @xl/content:grid-cols-3">
-              <Mini name="Ảnh đã gom">{int(d.images)} / {int(d.window)}</Mini>
-              <Mini name="Cửa sổ đã xong">{int(d.closed)}</Mini>
-              <Mini name={`Lần so cuối, ${date(d.last)}`}>{clock(d.last)}</Mini>
-            </dl>
-          </Card>
+            </Stat>
+            <Stat name="Cửa sổ đã xong" icon={Layers} value={int(d.closed)} unit={`mỗi cửa sổ ${int(d.window)} ảnh`} />
+            <Stat name="Lần so cuối" icon={Clock} value={clock(d.last)} unit={date(d.last)} />
+          </Grid>
           {count > 0 && (
             <>
-              <Card flat turn={2} aria-label="Cửa sổ đang xem" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 !py-3">
+              <section aria-label="Cửa sổ đang xem" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-4">
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Phân bố ở cửa sổ
                   <NativeSelect value={chosen ?? ""} onChange={(e) => setChosen(e.target.value ? Number(e.target.value) : null)}>
                     <option value="">Mới nhất</option>
@@ -65,12 +62,12 @@ function Drift({ org }: { org: string }) {
                   </NativeSelect>
                 </label>
                 <p className="note inline-flex flex-wrap items-center gap-x-5 gap-y-1" aria-hidden="true">
-                  <span className="inline-flex items-center gap-2"><span className="h-3 w-5 rounded-r-full bg-chart-1" />cửa sổ {first + picked}</span>
+                  <span className="inline-flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-chart-1" />cửa sổ {first + picked}</span>
                   <span className="inline-flex items-center gap-2"><span className="h-4 w-0.5 bg-foreground" />ảnh huấn luyện</span>
                 </p>
-              </Card>
+              </section>
               <div className="grid gap-4 @min-[54rem]/content:grid-cols-2">
-                {order.map((id, i) => <DriftFeature key={id} turn={i + 3} id={id} feature={d.features[id]} windows={d.windows} first={first} picked={picked} wide={i === 0 || order.length === 2} onPick={(i) => setChosen(i === count - 1 ? null : first + i)} />)}
+                {order.map((id, i) => <DriftFeature key={id} id={id} feature={d.features[id]} windows={d.windows} first={first} picked={picked} wide={i === 0 || order.length === 2} onPick={(i) => setChosen(i === count - 1 ? null : first + i)} />)}
               </div>
             </>
           )}

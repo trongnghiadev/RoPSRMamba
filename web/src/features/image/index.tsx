@@ -4,7 +4,7 @@ import { ArrowLeft, CircleCheck, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { Fact, Loading, Notice, Origin, PageHead, Rop } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
-import { Card, CardTitle, Dial } from "@/components/Glass";
+import { Card, CardHead, Dial } from "@/components/Card";
 import { Photo, Picture } from "@/components/Photo";
 import { ApiError } from "@/lib/api";
 import { bar, beside, day, dec } from "@/lib/format";
@@ -44,7 +44,7 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
         <Photo id={id} image={d} model={prediction.data?.model_version ?? null} simulated={!!prediction.data?.simulated} why={why} />
         <div className="grid min-w-0 gap-4">
           <Result {...prediction} />
-          <Card flat turn={2}><dl className="grid gap-3 @xl/content:@max-2xl/content:grid-cols-2 @min-[54rem]/content:grid-cols-2">
+          <Card><dl className="grid gap-x-8 gap-y-5 @xl/content:@max-2xl/content:grid-cols-2 @min-[54rem]/content:grid-cols-2">
             <Fact name={d.source === "upload" ? "Nhãn" : "Nhãn của bộ dữ liệu"}>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><Rop of="label" value={ropOf(d.label)}>{fullLabel(d.label)}</Rop>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
               {notes.length > 0 && <p className="note mt-1">Lưu ý: {notes.join("; ")}</p>}
@@ -54,8 +54,8 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
             <Fact name="Nguồn ảnh">{d.source === "upload" ? "Tải lên từ trang web" : `Bộ dữ liệu ${d.source}`}</Fact>
             {flags.length > 0 && <Fact name="Cần lưu ý">{flags.join("; ")}</Fact>}
           </dl></Card>
-          <Card flat turn={3}>
-            <h2 className="mb-3">Truy vết dự đoán</h2>
+          <Card>
+            <CardHead title="Truy vết dự đoán" />
             {prediction.data ? <Trace id={id} /> : prediction.error ? <p className="note">{noPrediction(prediction.error) ? "Cần có dự đoán trước khi truy vết." : "Chưa đọc được dự đoán nên chưa truy vết được."}</p> : <Loading className="h-60" />}
           </Card>
         </div>
@@ -71,8 +71,8 @@ function Result({ data: p, error }: Got<Prediction>) {
   const shown = has ? beside(score, limit) : "";
   const marks = p && <>{has && !p.calibrated && <Origin of="uncalibrated" />}{p.simulated && <Origin of="simulated" />}</>;
   return (
-    <Card flat turn={1}>
-      <CardTitle>Mô hình dự đoán</CardTitle>
+    <Card>
+      <CardHead title="Mô hình dự đoán" />
       {error ? (noPrediction(error) ? <p>Chưa có dự đoán của mô hình đang dùng</p> : <Problem error={error} />) : !p ? <Loading className="h-40" /> : (
         <div className="grid items-center gap-x-8 gap-y-4 @xl/content:grid-cols-[13rem_1fr] @2xl/content:@max-5xl/content:grid-cols-1">
           {has && (
@@ -84,7 +84,7 @@ function Result({ data: p, error }: Got<Prediction>) {
           )}
           <div className="min-w-0">
             <p className="name mb-1">Kết luận</p>
-            <Rop of="prediction" value={p.pred === "rop"} className="text-lg font-semibold" />
+            <Rop of="prediction" value={p.pred === "rop"} className="text-xl font-semibold" />
             {!has && <span className="ml-3 inline-flex gap-3">{marks}</span>}
             {has && known && <p className="mt-3">{score >= limit ? <>Điểm từ ngưỡng <span className="num">{bar(limit)}</span> trở lên.</> : <>Điểm dưới ngưỡng <span className="num">{bar(limit)}</span>.</>} Vạch trên cung là ngưỡng.</p>}
             <p className="note mt-1 [overflow-wrap:anywhere]">{p.model_version}</p>
@@ -98,16 +98,15 @@ function Result({ data: p, error }: Got<Prediction>) {
 function SimilarImages({ id }: { id: string }) {
   const { data, error } = useGet<Similar>(`/images/${id}/similar?k=8`);
   return (
-    <Card flat turn={4} className="mt-4">
-      <h2 className="flex flex-wrap items-center gap-3">Ảnh tương tự trong đơn vị {data?.simulated && <Origin of="simulated" />}</h2>
-      <p className="note mt-2 mb-4">Đã bỏ các ảnh biết là của cùng bệnh nhân. Xếp theo độ giống của vector đặc trưng. Giống về hình ảnh không có nghĩa là cùng chẩn đoán.{data?.simulated ? " Vector đang dùng là giả lập." : ""}</p>
+    <Card className="mt-4">
+      <CardHead title={<>Ảnh tương tự trong đơn vị {data?.simulated && <Origin of="simulated" />}</>} about={<>Đã bỏ các ảnh biết là của cùng bệnh nhân. Xếp theo độ giống của vector đặc trưng. Giống về hình ảnh không có nghĩa là cùng chẩn đoán.{data?.simulated ? " Vector đang dùng là giả lập." : ""}</>} />
       {error ? <Problem error={error} /> : !data ? <Loading className="h-60" text="Đang tìm…" /> : data.results.length === 0 ? <Notice>Không có ảnh nào khác để so.</Notice> : (
         <ul className="grid grid-cols-2 gap-3 text-sm @2xl/content:grid-cols-4 @2xl/content:gap-4">{data.results.map((x) => (
           <li key={x.image_id}>
-            <Link href={`/image/?id=${x.image_id}`} className="inset lift block h-full rounded-xl border border-transparent p-2 pb-3 @2xl/content:p-3">
-              <span className="mb-3 block aspect-[4/3] w-full overflow-hidden rounded-lg bg-photo"><Picture url={x.thumb} alt="" brief /></span>
+            <Link href={`/image/?id=${x.image_id}`} className="block h-full rounded-lg border p-2 pb-3 transition-colors hover:border-input">
+              <span className="mb-3 block aspect-[4/3] w-full overflow-hidden rounded-md bg-photo"><Picture url={x.thumb} alt="" brief /></span>
               <Rop of="label" value={ropOf(x.label)}>{imageLabel(x.label)}</Rop>
-              <span className="link mt-1 block">Độ giống <span className="num">{dec(x.score, 3)}</span>{x.duplicate ? ", gần như trùng" : ""}</span>
+              <span className="mt-1 block">Độ giống <span className="num">{dec(x.score, 3)}</span>{x.duplicate ? ", gần như trùng" : ""}</span>
               <span className="note block">{x.device ?? "không ghi máy chụp"}{x.same_patient === null ? "; không rõ có cùng bệnh nhân" : ""}</span>
             </Link>
           </li>

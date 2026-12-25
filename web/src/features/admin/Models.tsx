@@ -1,6 +1,6 @@
 import { Confirm } from "@/components/Confirm";
 import { Notice, Origin, Status } from "@/components/Common";
-import { Card } from "@/components/Glass";
+import { Card, CardHead } from "@/components/Card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type Model, MODEL_STATES, modelParts, type ModelsData } from "@/lib/admin";
 import { send } from "@/lib/api";
@@ -21,16 +21,16 @@ export default function Models() {
       const active = d.models.find((m) => m._id === d.active), can = me.permissions.includes("MODEL_ACTIVATE");
       return (
         <>
-          <Card flat turn={0} className="space-y-3">
+          <Card className="space-y-3">
             <h2>Đang dùng</h2>
             {!active ? <p>Chưa mô hình nào được kích hoạt nên hệ thống chưa dự đoán được.</p> : <>
-              <p className="value text-[1.75rem] [overflow-wrap:anywhere]">{modelParts(active._id).name}</p>
+              <p className="value text-2xl [overflow-wrap:anywhere]">{modelParts(active._id).name}</p>
               <p className="note">Phiên bản {modelParts(active._id).version}, huấn luyện trên {active.data_version}. {active.uploaded_by ?? "Không rõ ai"} tải lên, {active.activated_by ?? "không rõ ai"} kích hoạt.</p>
               {active.simulated && <Notice kind="warning">Đây là bản giả lập: dự đoán hiện có do dữ liệu mẫu tạo ra và ảnh mới không được dự đoán. Kích hoạt một mô hình thật bên dưới để dự đoán ảnh mới.</Notice>}
             </>}
           </Card>
-          <Card flat turn={1} className="space-y-4">
-            <h2>Các mô hình đã đăng ký</h2>
+          <Card>
+            <CardHead title="Các mô hình đã đăng ký" about="Người kích hoạt phải khác người tải lên. Mỗi lần đổi đều ghi vào nhật ký." />
             <Table label="Các mô hình đã đăng ký">
               <TableHeader><tr><TableHead>Mô hình</TableHead><TableHead>Trạng thái</TableHead><TableHead>AUC trên tập kiểm định</TableHead><TableHead>Huấn luyện trên</TableHead><TableHead><span className="sr-only">Thao tác</span></TableHead></tr></TableHeader>
               <TableBody>{d.models.map((m) => {
@@ -52,7 +52,6 @@ export default function Models() {
                 );
               })}</TableBody>
             </Table>
-            <p className="note">Người kích hoạt phải khác người tải lên. Mỗi lần đổi đều ghi vào nhật ký.</p>
           </Card>
         </>
       );

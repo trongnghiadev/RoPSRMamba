@@ -1,5 +1,5 @@
 import { Fact, Notice, Status } from "@/components/Common";
-import { Card } from "@/components/Glass";
+import { Card, CardHead, Rows } from "@/components/Card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type DataData, since } from "@/lib/admin";
 import { int, moment, seconds, size } from "@/lib/format";
@@ -16,8 +16,8 @@ export default function Data() {
       const [now, ...older] = d.versions, sets = [...new Set(d.bench.map((b) => b.experiment))];
       return (
         <>
-          <Card flat turn={0} className="space-y-4">
-            <h2>Ảnh theo nguồn</h2>
+          <Card>
+            <CardHead title="Ảnh theo nguồn" />
             <Table label="Ảnh theo nguồn">
               <TableHeader><tr><TableHead>Nguồn</TableHead><TableHead num>Đang dùng</TableHead><TableHead num>Bị loại</TableHead><TableHead num>Theo hồ sơ bộ dữ liệu</TableHead><TableHead>Nhận gần nhất</TableHead><TableHead>Giấy phép</TableHead></tr></TableHeader>
               <TableBody>{d.sources.map((s) => (
@@ -30,16 +30,16 @@ export default function Data() {
             </Table>
           </Card>
           <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-2">
-            <Card flat turn={1} className="space-y-4">
+            <Card className="space-y-4">
               <h2>Phiên bản dữ liệu mới nhất</h2>
               {!now ? <p>Chưa có phiên bản dữ liệu nào.</p> : <>
                 <div><p className="value text-2xl">{now.id}</p><p className="note mt-1.5">Tạo lúc {moment(now.created)}</p></div>
-                <dl className="grid grid-cols-2 gap-3">{PARTS.map(([k, name]) => <Fact key={k} name={name}><span className="num">{now.counts[k] === undefined ? "—" : `${int(now.counts[k])} ảnh`}</span></Fact>)}</dl>
+                <dl className="grid grid-cols-2 gap-4">{PARTS.map(([k, name]) => <Fact key={k} name={name}><span className="num">{now.counts[k] === undefined ? "—" : `${int(now.counts[k])} ảnh`}</span></Fact>)}</dl>
                 <p className="note">Tiền xử lý {now.preprocess ?? "không rõ"}, cách chia {now.split ?? "không rõ"}, kiểm tra ngoài bằng {now.external ?? "không rõ"}, mã nguồn <code>{now.commit?.slice(0, 7) ?? "không rõ"}</code>.</p>
-                {older.length > 0 && <details><summary className="link text-sm">{int(older.length)} phiên bản trước</summary><ul className="mt-3 space-y-2">{older.map((v) => <li key={v.id} className="inset rounded-lg px-4 py-2.5"><span className="font-medium">{v.id}</span><span className="note block">{moment(v.created)}, {v.checksum && v.checksum === now.checksum ? "cùng nội dung với bản mới nhất" : "nội dung khác bản mới nhất"}</span></li>)}</ul></details>}
+                {older.length > 0 && <details><summary className="link text-sm">{int(older.length)} phiên bản trước</summary><Rows className="mt-4">{older.map((v) => <li key={v.id}><span className="font-medium">{v.id}</span><span className="note block">{moment(v.created)}, {v.checksum && v.checksum === now.checksum ? "cùng nội dung với bản mới nhất" : "nội dung khác bản mới nhất"}</span></li>)}</Rows></details>}
               </>}
             </Card>
-            <Card flat turn={2} className="space-y-4">
+            <Card className="space-y-4">
               <h2>Đồng bộ sang kho phân tích</h2>
               <Table label="Đồng bộ từ MongoDB sang kho phân tích">
                 <TableHeader><tr><TableHead>Bảng</TableHead><TableHead>Đồng bộ tới</TableHead><TableHead num>Dòng đọc lần cuối</TableHead></tr></TableHeader>
@@ -49,8 +49,8 @@ export default function Data() {
             </Card>
           </div>
           {sets.length > 0 && (
-            <Card flat turn={3} className="space-y-6">
-              <div><h2>Các lần đo tốc độ</h2><p className="note mt-1">Đo trên máy phát triển, không phải lần chạy phục vụ người dùng. Thanh dài là chậm, chỉ so trong cùng một nhóm.</p></div>
+            <Card>
+              <CardHead title="Các lần đo tốc độ" about="Đo trên máy phát triển, không phải lần chạy phục vụ người dùng. Thanh dài là chậm, chỉ so trong cùng một nhóm." />
               <div className="grid gap-x-10 gap-y-8 *:min-w-0 @min-[54rem]/content:grid-cols-2">
                 {sets.flatMap((e) => [...new Set(d.bench.filter((b) => b.experiment === e).map((b) => b.scale))].map((scale) => {
                   const rows = d.bench.filter((b) => b.experiment === e && b.scale === scale), top = Math.max(...rows.map((b) => b.median_s));
@@ -62,14 +62,14 @@ export default function Data() {
                         <li key={b.config}>
                           <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm"><span className="font-medium">{config(b.config)}</span><span><b className="num">{seconds(b.median_s)}</b><span className="text-muted-foreground"> · {int(b.runs)} lần{b.rss_mb ? ` · ${size(b.rss_mb * 1024 ** 2)}` : ""}</span></span></p>
                           {b.wrong !== null && <p className="text-sm">{b.wrong ? `Sai ${int(b.wrong)} con số so với đáp án chuẩn` : "Đúng hết so với đáp án chuẩn"}</p>}
-                          <div aria-hidden="true" className="mt-1.5 h-2.5 rounded-r-full bg-muted"><div className="grow-x h-full rounded-r-full bg-chart-1" style={{ width: `${(b.median_s / top) * 100}%`, "--turn": 3 + i } as React.CSSProperties} /></div>
+                          <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-muted"><div className="grow-x h-full rounded-full bg-chart-1" style={{ width: `${(b.median_s / top) * 100}%`, "--turn": 3 + i } as React.CSSProperties} /></div>
                         </li>
                       ))}</ul>
                     </section>
                   );
                 }))}
               </div>
-              <p className="note">Mỗi dòng ghi thời gian mức giữa, số lần đo và bộ nhớ cao nhất của đợt đo mới nhất. Bộ nhớ giữa các cách chạy Spark không so với nhau được, vì JVM giữ lại phần đã dùng.</p>
+              <p className="note mt-6">Mỗi dòng ghi thời gian mức giữa, số lần đo và bộ nhớ cao nhất của đợt đo mới nhất. Bộ nhớ giữa các cách chạy Spark không so với nhau được, vì JVM giữ lại phần đã dùng.</p>
             </Card>
           )}
         </>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Notice, Segments } from "@/components/Common";
 import { Problem } from "@/components/Gate";
-import { Card } from "@/components/Glass";
+import { Card } from "@/components/Card";
 import { Button } from "@/components/ui/button";
 import { fileUrl, request } from "@/lib/api";
 import { pct } from "@/lib/format";
@@ -86,7 +86,7 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
   const hot = heat && cam;
   const uncut = image.qc_flags.includes("fov_not_found");
   return (
-    <Card flat className="mx-auto w-full max-w-[640px] !p-3 @2xl/content:sticky @2xl/content:top-28 @2xl/content:max-w-[max(20rem,min(640px,calc(100vh-17rem)))] @2xl/content:!p-4"><figure>
+    <Card className="mx-auto w-full max-w-[640px] !p-3 @2xl/content:sticky @2xl/content:top-20 @2xl/content:max-w-[max(20rem,min(640px,calc(100vh-17rem)))] @2xl/content:!p-4"><figure>
       <div className="aspect-square w-full overflow-hidden rounded-lg bg-photo swap">
         {hot
           ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { cn } from "cn";
+import { CircleX, Hourglass, ListChecks, Timer } from "lucide-react";
 import { Confirm } from "@/components/Confirm";
 import { Notice, Origin, Status, Segments } from "@/components/Common";
 import { type Column, DataTable } from "@/components/DataTable";
-import { Card } from "@/components/Glass";
+import { Card, CardHead, Grid, Rows, Stat } from "@/components/Card";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,7 +12,7 @@ import { JOB_STATES, type JobRow, type JobsData, type JobStatus, modelParts, rea
 import { send } from "@/lib/api";
 import { day, int, moment, seconds, share, ticks } from "@/lib/format";
 import { useWidth } from "@/lib/width";
-import { Board, Stat } from "./Board";
+import { Board } from "./Board";
 
 const SPANS = [7, 30, 90];
 const SHOW: [JobStatus | "", string][] = [["", "Tất cả"], ["failed", "Lỗi"], ["queued", "Đang chờ"], ["running", "Đang chạy"], ["cancelled", "Đã hủy"]];
@@ -33,37 +34,37 @@ export default function Jobs() {
       return (
         <>
           {d.simulated > 0 && <Notice>{d.simulated === d.total ? "Mọi job" : `${int(d.simulated)} trên ${int(d.total)} job`} trong khoảng này là giả lập, nên thời gian và tỉ lệ lỗi không nói về hệ thống thật.</Notice>}
-          <div className="flex flex-wrap gap-4 *:min-w-0 *:flex-[1_1_15rem]">
-            <Stat turn={0} name="Tổng số job" mark={fake} value={int(d.total)} unit={`trong ${d.days} ngày, gồm ${int(d.images)} lượt ảnh`} />
-            <Stat turn={1} name="Job lỗi" mark={fake} value={int(failed)} unit={ended ? `${share(failed / ended)} số job đã chạy xong` : "chưa job nào chạy xong"} />
-            <Stat turn={2} name="Đang chờ hoặc chạy" mark={open > 0 && fake} value={int(open)} unit={open ? "job chưa xong" : "không job nào đang chờ"} />
-            <Stat turn={3} name="Thời gian một job" mark={d.p50_s !== null && fake} value={d.p50_s === null ? "—" : seconds(d.p50_s)} unit={d.p95_s === null ? "chưa có job chạy xong" : `là mức giữa, tính từ lúc gửi. 95% job chạy xong trong ${seconds(d.p95_s)}, kể cả job lỗi.`} />
-          </div>
+          <Grid>
+            <Stat tone="model" name="Tổng số job" icon={ListChecks} mark={fake} value={int(d.total)} unit={`trong ${d.days} ngày, gồm ${int(d.images)} lượt ảnh`} />
+            <Stat tone={failed > 0 && "alert"} name="Job lỗi" icon={CircleX} mark={fake} value={int(failed)} unit={ended ? `${share(failed / ended)} số job đã chạy xong` : "chưa job nào chạy xong"} />
+            <Stat tone={open > 0 && "flow"} name="Đang chờ hoặc chạy" icon={Hourglass} mark={open > 0 && fake} value={int(open)} unit={open ? "job chưa xong" : "không job nào đang chờ"} />
+            <Stat tone={d.p50_s !== null && "resource"} name="Thời gian một job" icon={Timer} mark={d.p50_s !== null && fake} value={d.p50_s === null ? "—" : seconds(d.p50_s)} unit={d.p95_s === null ? "chưa có job chạy xong" : `là mức giữa, tính từ lúc gửi. 95% job chạy xong trong ${seconds(d.p95_s)}, kể cả job lỗi.`} />
+          </Grid>
           {d.total > 0 && <Daily rows={d.per_day} />}
           {d.total > 0 && (
             <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-[3fr_2fr]">
-              <Card flat turn={5} className="space-y-4">
-                <h2>Theo đơn vị</h2>
+              <Card>
+                <CardHead title="Theo đơn vị" />
                 <Table label="Job theo đơn vị">
                   <TableHeader><tr><TableHead>Đơn vị</TableHead><TableHead num>Job</TableHead><TableHead num>Lỗi</TableHead><TableHead num>Mức giữa</TableHead><TableHead num>95% xong trong</TableHead></tr></TableHeader>
                   <TableBody>{d.orgs.map((o) => <TableRow key={o.org}><TableCell className="font-medium">{o.org ?? "Không thuộc đơn vị"}</TableCell><TableCell num>{int(o.jobs)}</TableCell><TableCell num>{int(o.failed)}</TableCell><TableCell num className="whitespace-nowrap">{o.p50_s === null ? "—" : seconds(o.p50_s)}</TableCell><TableCell num className="whitespace-nowrap">{o.p95_s === null ? "—" : seconds(o.p95_s)}</TableCell></TableRow>)}</TableBody>
                 </Table>
               </Card>
-              <Card flat turn={6} className="space-y-3">
-                <h2>Lỗi hay gặp</h2>
+              <Card>
+                <CardHead title="Lỗi hay gặp" />
                 {d.errors.length === 0 ? <p>Không có job lỗi trong khoảng này.</p>
-                  : <ul className="space-y-2">{d.errors.map((e) => <li key={e.error} className="inset rounded-lg px-4 py-2.5"><b className="num">{int(e.jobs)} job</b><span className="note block [overflow-wrap:anywhere]">{reason(e.error) || "không ghi lý do"}</span></li>)}</ul>}
+                  : <Rows>{d.errors.map((e) => <li key={e.error}><b className="num">{int(e.jobs)} job</b><span className="note block [overflow-wrap:anywhere]">{reason(e.error) || "không ghi lý do"}</span></li>)}</Rows>}
               </Card>
             </div>
           )}
-          <Card flat turn={7} className="space-y-4">
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2>Job gần đây</h2>
               <Segments aria-label="Lọc job theo trạng thái">{SHOW.map(([k, name]) => <Button key={k} variant="segment" size="segment" aria-pressed={status === k} onClick={() => setStatus(k)}>{name}</Button>)}</Segments>
             </div>
             {d.recent.length ? <DataTable label="Job gần đây" data={d.recent} rowId={(j) => j.id} columns={columns(reload)} page={10} /> : <Notice>Không có job nào khớp với bộ lọc.</Notice>}
             <p className="note">Tối đa 100 job mới nhất. Job tự xóa sau 90 ngày. Bảng không hiện mã ca hay mã ảnh.</p>
-          </Card>
+          </div>
         </>
       );
     }}</Board>
@@ -92,7 +93,7 @@ const columns = (reload: () => void): Column<JobRow>[] => [
 const H = 230, L = 48, R = 12, T = 14, B = 28;
 
 /** Số job mỗi ngày. Phần lỗi nằm trên cùng, kẻ sọc để không chỉ khác màu. */
-function Daily({ rows }: { rows: JobsData["per_day"] }) {
+export function Daily({ rows, about, side }: { rows: JobsData["per_day"]; about?: string; side?: React.ReactNode }) {
   const [on, setOn] = useState<number | null>(null);
   const [box, W] = useWidth(300, 300);
   const all = rows.map((r) => r.succeeded + r.failed + r.cancelled + r.queued + r.running);
@@ -102,9 +103,9 @@ function Daily({ rows }: { rows: JobsData["per_day"] }) {
   const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - L - R) / 64)));
   const r = on === null ? null : rows[on], failed = rows.reduce((n, d) => n + d.failed, 0);
   return (
-    <Card flat turn={4}>
-      <h2>Số job mỗi ngày</h2>
-      <figure className="inset mt-4 rounded-lg p-4">
+    <Card>
+      <CardHead className="!mb-4" title="Số job mỗi ngày" about={about} side={side} />
+      <figure>
         <figcaption className="flex min-h-6 flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           {r ? <span><strong>{day(r.day)}</strong>: {int(all[on!])} job{r.failed ? `, ${int(r.failed)} lỗi` : ", không lỗi"}</span> : <>
             <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-5 rounded-sm bg-chart-1" />không lỗi</span>
@@ -118,7 +119,7 @@ function Daily({ rows }: { rows: JobsData["per_day"] }) {
               const bad = d.failed ? Math.max(3, H - B - y(d.failed)) : 0, good = all[i] - d.failed ? Math.max(2, H - B - y(all[i] - d.failed)) : 0;
               return (
                 <g key={d.day} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>
-                  <rect x={x(i) - band / 2} y={0} width={band} height={H} className={cn(on === i ? "fill-accent" : "fill-transparent")} />
+                  <rect x={x(i) - band / 2} y={0} width={band} height={H} className={cn(on === i ? "fill-muted" : "fill-transparent")} />
                   {good > 0 && <rect className="bar grow-y" x={x(i) - wide / 2} y={H - B - good} width={wide} height={good} rx={Math.min(3, wide / 2)} />}
                   {bad > 0 && <rect className="grow-y stroke-error" fill="url(#loi)" x={x(i) - wide / 2} y={H - B - good - bad - (good ? 1 : 0)} width={wide} height={bad} />}
                   {(rows.length - 1 - i) % every === 0 && <text x={Math.min(x(i), W - 20)} y={H - 8} textAnchor="middle">{day(d.day).slice(0, 5)}</text>}
@@ -131,7 +132,7 @@ function Daily({ rows }: { rows: JobsData["per_day"] }) {
       <details className="mt-3">
         <summary className="link text-sm">Xem dạng bảng</summary>
         <div className="mt-3">
-          <Table label="Số job mỗi ngày">
+          <Table tall label="Số job mỗi ngày">
             <TableHeader><tr><TableHead>Ngày</TableHead><TableHead num>Xong</TableHead><TableHead num>Lỗi</TableHead><TableHead num>Đã hủy</TableHead><TableHead num>Chưa xong</TableHead></tr></TableHeader>
             <TableBody>{rows.map((d) => <TableRow key={d.day}><TableCell className="num">{day(d.day)}</TableCell><TableCell num>{int(d.succeeded)}</TableCell><TableCell num>{int(d.failed)}</TableCell><TableCell num>{int(d.cancelled)}</TableCell><TableCell num>{int(d.queued + d.running)}</TableCell></TableRow>).reverse()}</TableBody>
           </Table>

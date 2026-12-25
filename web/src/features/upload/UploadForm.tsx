@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { cn } from "cn";
 import { Notice } from "@/components/Common";
-import { Card, Chip } from "@/components/Glass";
+import { Card, Chip } from "@/components/Card";
 import { Problem } from "@/components/Gate";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -107,16 +107,16 @@ export function UploadForm({ org, cases, onSending, onNamed, onFailed }: { org: 
   }
 
   return (
-    <Card flat aria-labelledby="pick" className="space-y-5">
+    <Card aria-labelledby="pick" className="space-y-5">
       <h2 id="pick">Chọn ảnh</h2>
       <div className={cn("grid items-start gap-5", cases && "@min-[54rem]/content:grid-cols-[28fr_72fr] @min-[54rem]/content:gap-8")}>
       {cases && <PickCase org={org} value={caseId} onChange={setCaseId} disabled={!!sending} />}
-      <div className={cn("inset flex min-w-0 flex-col items-center gap-3 rounded-xl border border-dashed border-input p-6 text-center transition-colors duration-200 @2xl/content:py-10", over && "border-solid border-link !bg-accent")}
+      <div className={cn("flex min-w-0 flex-col items-center gap-3 rounded-lg border border-dashed border-input p-6 text-center transition-colors duration-200 @2xl/content:py-10", over && "border-solid border-primary bg-accent")}
         onDragOver={(e) => { e.preventDefault(); setOver(!sending); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!sending) add([...e.dataTransfer.files]); }}>
         <input ref={input} type="file" multiple accept=".jpg,.jpeg,.png,.tif,.tiff" className="hidden" aria-label="Tệp ảnh" tabIndex={-1}
           onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; add(f); }} />
-        <Chip className={cn("size-14 transition-transform duration-200 [&_svg]:size-6", over && "scale-110")}><ImagePlus /></Chip>
+        <Chip className="size-12 [&_svg]:size-5"><ImagePlus /></Chip>
         <Button variant={rows.length ? "outline" : "default"} disabled={!!sending} onClick={() => input.current?.click()}>{rows.length ? "Thêm ảnh" : "Chọn ảnh"}</Button>
         <p className="note">{over ? "Thả ra để thêm ảnh." : "hoặc kéo thả vào đây."} JPG, PNG, TIFF; tối đa 25 MB mỗi ảnh, {MAX_FILES} ảnh mỗi lần.</p>
       </div>
@@ -128,7 +128,7 @@ export function UploadForm({ org, cases, onSending, onNamed, onFailed }: { org: 
             <TableBody>{rows.map((x) => (
               <TableRow key={x.key}>
                 <TableCell>{x.preview
-                  ? <a href={x.preview} target="_blank" rel="noreferrer" aria-label={`Mở lớn ${x.file.name}`} className="block h-28 w-36 overflow-hidden rounded-lg bg-photo">
+                  ? <a href={x.preview} target="_blank" rel="noreferrer" aria-label={`Mở lớn ${x.file.name}`} className="block h-28 w-36 overflow-hidden rounded-md bg-photo">
                       <img src={x.preview} alt="" className="size-full object-contain" /></a>
                   : <span className="note block w-36">{x.type === "image/tiff" ? "Trình duyệt không xem trước được TIFF. Hãy mở ảnh bằng phần mềm khác để kiểm tra." : "Không có bản xem"}</span>}</TableCell>
                 <TableCell className="min-w-40 [overflow-wrap:anywhere]">{x.file.name}<span className="note num block">{megabytes(x.file.size)}</span></TableCell>
@@ -142,7 +142,7 @@ export function UploadForm({ org, cases, onSending, onNamed, onFailed }: { org: 
           </Table>
           <div className="space-y-3">
             <p>Nhiều máy chụp in tên hoặc mã hồ sơ ngay trên ảnh. Hệ thống không xóa được phần chữ đó. Hãy mở từng ảnh để kiểm tra, và cắt bỏ chữ trước khi gửi.</p>
-            <label className="flex max-w-[70ch] items-start gap-3 font-medium"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-primary" checked={looked} disabled={!!sending || checking} onChange={(e) => setLooked(e.target.checked)} />
+            <label className="flex max-w-[70ch] items-start gap-3 font-medium"><input type="checkbox" className="mt-0.5 size-4.5 shrink-0 accent-primary" checked={looked} disabled={!!sending || checking} onChange={(e) => setLooked(e.target.checked)} />
               Tôi đã xem từng ảnh và không thấy tên, ngày sinh hay mã hồ sơ của bệnh nhân.</label>
             <p className="note">Tên tệp chỉ hiện trên máy này, không gửi lên. Thông tin ẩn trong tệp, như ngày chụp, bị xóa ở bản dùng để xem và dự đoán; tệp gốc được lưu nguyên vẹn, không ai xem được từ trang web.</p>
           </div>
