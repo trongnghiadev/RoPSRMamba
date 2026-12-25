@@ -24,7 +24,7 @@ function open(page: React.ReactElement, routes: Routes, permissions = ALL) {
   saveSession({ userId: "u", token: "t" });
   const f = vi.fn((url: string, init?: RequestInit) => {
     const path = url.replace(/^\/api/, "");
-    if (path === "/me") return Promise.resolve(reply({ id: "u", org_id: "o", permissions }));
+    if (path === "/me") return Promise.resolve(reply({ id: "u", name: "Nguyễn Văn An", org_id: "o", permissions }));
     const hit = Object.keys(routes).find((k) => path.startsWith(k));
     return Promise.resolve(hit ? routes[hit](init) : reply({ detail: "not_found" }, 404));
   });
@@ -468,7 +468,7 @@ test.each([["simulated_prediction", "Dự đoán"], ["input_checksum_unknown", "
   expect(screen.queryByText(code)).toBeNull();
 });
 
-const nothing = { rows: [], total: 0, page: 0, page_size: 50, actions: [], orgs: [] };
+const nothing = { rows: [], names: {}, total: 0, page: 0, page_size: 50, actions: [], orgs: [] };
 const card = (name: string) => screen.getByRole("link", { name }).closest("[data-slot=card]")!;
 
 test("trang chính: chưa có gì để so drift thì không để trống chỗ của biểu đồ", async () => {

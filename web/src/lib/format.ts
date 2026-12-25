@@ -23,10 +23,10 @@ export function day(iso: string) {
   return `${d}/${m}/${y}`;
 }
 
-/** Hai chữ đại diện của một mã: chữ đầu của hai phần cuối, "usr_qt_ostrava" thành "qo". */
-export function initials(id: string) {
-  const parts = id.split(/[^\p{L}\d]+/u).filter(Boolean);
-  return parts.length > 1 ? parts.slice(-2).map((p) => p[0]).join("") : id.slice(0, 2);
+/** Hai chữ đại diện của một tên, hoặc của mã khi không có tên: "Nguyễn Văn An" thành "VA", "usr_qt_ostrava" thành "qo". */
+export function initials(name: string) {
+  const parts = name.split(/[^\p{L}\d]+/u).filter(Boolean);
+  return parts.length > 1 ? parts.slice(-2).map((p) => p[0]).join("") : name.slice(0, 2);
 }
 
 export const clock = (epochS: number) => new Date(epochS * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });

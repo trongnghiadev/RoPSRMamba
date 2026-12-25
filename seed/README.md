@@ -14,7 +14,7 @@ Dữ liệu mẫu cho kho vận hành MongoDB của đề tài (`DE_TAI_HE_THONG
 | `permissions` | 24 | Thiết kế | Sổ đăng ký bit quyền (bit 0–23), sinh từ `seed/permissions.json` |
 | `roles` | 4 | Thiết kế | Mask vai trò: `technician 0xB7`, `doctor 0x1FF7`, `org_admin 0xE009`, `sys_admin 0x3F0000` |
 | `organizations` | 5 | Giả lập | Mỗi bộ dữ liệu là một "đơn vị demo"; có `feature_mask` (Int64) và `share_aggregate` (đồng ý tham gia thống kê chung; `org_hvdropdb` không đồng ý) |
-| `users` | 18 | Giả lập | Có `roles`, `grant_mask`, `deny_mask`, `effective_mask` (Int64), `perm_version`. Email `@demo.invalid`, **không có mật khẩu** (`password_hash: null`) |
+| `users` | 18 | Giả lập | Tên người ở `display_name` là tên bịa. Có `roles`, `grant_mask`, `deny_mask`, `effective_mask` (Int64), `perm_version`. Email `@demo.invalid`, **không có mật khẩu** (`password_hash: null`) |
 | `support_grants` | 1 | Giả lập | Quyền hỗ trợ tạm thời cho quản trị hệ thống |
 | `audit_logs` | 36 | Giả lập | Mọi thay đổi quyền, kèm giá trị trước/sau dạng hex |
 | `jobs` | 2.695 | Giả lập | Mỗi ca một job suy luận trong 60 ngày gần nhất; khoảng 1% thất bại |

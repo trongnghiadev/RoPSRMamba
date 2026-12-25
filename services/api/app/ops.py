@@ -3,7 +3,7 @@ import logging
 import time
 from datetime import timedelta
 
-from services.api.app.access import acting, record, transact, ts
+from services.api.app.access import acting, names_in, record, transact, ts
 from services.api.app.registry import Refused, current
 
 log = logging.getLogger("api")
@@ -102,10 +102,10 @@ def jobs(db, now, days, org=None, status=None):
         by_day.setdefault(r["_id"]["day"], {})[r["_id"]["status"]] = r["n"]
     local = timedelta(hours=int(ZONE[:3]))
     first, last = (since + local).date(), (now + local).date()
-    rows = db.jobs.aggregate([
+    rows = list(db.jobs.aggregate([
         {"$match": {**match, **({"status": status} if status else {})}}, {"$sort": {"created_at": -1, "_id": 1}}, {"$limit": SHOWN},
         {"$project": {"org_id": 1, "user_id": 1, "task": 1, "status": 1, "model_version": 1, "progress": 1, "error": 1, "simulated": 1, "created_at": 1, "finished_at": 1, "queued_at": 1,
-                      "images": {"$size": "$image_ids"}, "reasons": {"$setDifference": [{"$ifNull": ["$results.error", []]}, [None]]}}}])
+                      "images": {"$size": "$image_ids"}, "reasons": {"$setDifference": [{"$ifNull": ["$results.error", []]}, [None]]}}}]))
     return {
         "days": days, "total": whole["n"], "images": whole["images"], "simulated": whole["simulated"], "p50_s": whole["q"][0], "p95_s": whole["q"][1],
         "by_status": {r["_id"]: r["n"] for r in got["status"]},
@@ -114,6 +114,7 @@ def jobs(db, now, days, org=None, status=None):
         "orgs": [{"org": r["_id"], "jobs": r["n"], "images": r["images"], "failed": r["failed"], "p50_s": r["q"][0], "p95_s": r["q"][1]} for r in got["orgs"]],
         "errors": [{"error": r["_id"], "jobs": r["n"]} for r in got["errors"]],
         "places": sorted(o for o in db.jobs.distinct("org_id") if o),
+        "names": names_in(db, [j["user_id"] for j in rows]),
         "recent": [{"id": j["_id"], "org": j.get("org_id"), "user": j["user_id"], "task": j.get("task") or "predict", "status": j["status"], "images": j["images"],
                     "model_version": j["model_version"], "progress": j["progress"], "error": j.get("error"), "reasons": sorted(map(str, j["reasons"])), "simulated": j.get("simulated", False),
                     "created": ts(j["created_at"]), "took_s": (j["finished_at"] - (j.get("queued_at") or j["created_at"])).total_seconds() if j.get("finished_at") else None,

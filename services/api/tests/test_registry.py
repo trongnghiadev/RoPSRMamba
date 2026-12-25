@@ -77,6 +77,7 @@ START = {"m:old": "active", "m:new": "candidate", "m:other": "candidate"}
 
 def test_second_person_activates_and_it_is_audited(client, db):
     seen = client.get("/admin/models", headers=token(db, "boss")).json()
+    assert set(seen["names"]) <= {m.get(k) for m in seen["models"] for k in ("uploaded_by", "activated_by")}
     assert (seen["active"], seen["registry_version"], len(seen["models"])) == ("m:old", 0, 3)
     r = act(client, db, "boss", v=seen["registry_version"])
     assert r.status_code == 200 and r.json() == {"active": "m:new", "registry_version": 1}

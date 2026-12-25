@@ -28,7 +28,7 @@ function open(path: string, answer?: (c: Call) => unknown | Response, permission
   calls = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const c = { method: init?.method ?? "GET", path: url.replace(/^\/api/, ""), body: init?.body ? JSON.parse(String(init.body)) : undefined };
-    if (c.path === "/me") return reply({ id: "u1", org_id: null, permissions });
+    if (c.path === "/me") return reply({ id: "u1", name: "Nguyễn Văn An", org_id: null, permissions });
     calls.push(c);
     const special = await answer?.(c);
     if (special !== undefined) return special instanceof Response ? special : reply(special);
@@ -370,4 +370,38 @@ test("dữ liệu: cách nhanh hơn mà trả lời sai thì ghi rõ", async () 
   open("/admin/data/");
   await screen.findByText("Sai 11 con số so với đáp án chuẩn");
   expect(screen.getByText("Đúng hết so với đáp án chuẩn")).toBeTruthy();
+});
+
+test("người hiện bằng tên, mã tài khoản còn ở nhật ký; hồ sơ không ghi tên thì hiện mã", async () => {
+  open("/admin/audit/");
+  await screen.findByText(/bớt CASE_READ/);
+  const row = document.querySelectorAll("tbody tr");
+  expect(row[0].querySelectorAll("td")[1].textContent).toBe("Nguyễn Văn Anu1");
+  expect(row[0].textContent).toContain("Bùi Thị Lan, ktv");
+  expect(row[1].textContent).toContain("Trần Thị Bình (b) duyệt");
+  cleanup();
+  open("/admin/models/");
+  await waitFor(() => expect(document.body.textContent).toContain("Trần Thị Bình tải lên, b kích hoạt"));
+  cleanup();
+  open("/admin/security/");
+  expect((await screen.findAllByRole("link", { name: "Phạm Quốc Dũng" }))[0].getAttribute("href")).toContain("id=bs");
+});
+
+test("job và hộp xác nhận nói rõ là của ai; trang một tài khoản đứng đầu bằng tên", async () => {
+  open("/admin/jobs/");
+  fireEvent.click(await screen.findByRole("button", { name: /^Hủy job/ }));
+  expect((await dialog()).textContent).toContain("Job của Phạm Quốc Dũng (bs)");
+  expect([...document.querySelectorAll("tbody")].some((t) => t.textContent!.includes("Phạm Quốc Dũngo"))).toBe(true);          // tên, rồi tới đơn vị "o"
+  cleanup();
+  open("/admin/users/?id=ktv");
+  await screen.findByRole("heading", { level: 1, name: "Tên ktv" });
+  fireEvent.click(button("Khóa tài khoản"));
+  expect((await dialog()).textContent).toContain("Khóa Tên ktv (ktv)?");
+});
+
+test("tài khoản xếp theo bảng chữ cái tiếng Việt", async () => {
+  const [one] = ADMIN.users.users;
+  open("/admin/users/", (c) => (c.path === "/admin/users" ? { ...ADMIN.users, users: ["Vũ Hà", "Đỗ Long", "Dương Oanh", "Lê Châu"].map((display_name, i) => ({ ...one, id: `n${i}`, display_name })) } : undefined));
+  fireEvent.click(await screen.findByRole("button", { name: /^Tài khoản$/ }));
+  await waitFor(() => expect([...document.querySelectorAll("tbody a")].map((a) => a.textContent)).toEqual(["Dương Oanh", "Đỗ Long", "Lê Châu", "Vũ Hà"]));
 });

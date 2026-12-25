@@ -169,8 +169,8 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         @app.get("/dev/users", dependencies=[Depends(on_this_machine)])
         def dev_users():
             """Người dùng mô phỏng để chọn ở trang đăng nhập giả lập."""
-            return [{"id": d["_id"], "org_id": d["org_id"], "roles": d.get("roles", []), "permissions": names_of(int(d["effective_mask"]))}
-                    for d in db.users.find({"status": "active", "org_id": {"$nin": locked_orgs()}}, {"org_id": 1, "roles": 1, "effective_mask": 1}).sort([("org_id", 1), ("_id", 1)])]
+            return [{"id": d["_id"], "name": d.get("display_name") or d["_id"], "org_id": d["org_id"], "roles": d.get("roles", []), "permissions": names_of(int(d["effective_mask"]))}
+                    for d in db.users.find({"status": "active", "org_id": {"$nin": locked_orgs()}}, {"display_name": 1, "org_id": 1, "roles": 1, "effective_mask": 1}).sort([("org_id", 1), ("_id", 1)])]
 
         @app.post("/dev/login", dependencies=[Depends(on_this_machine)])
         def dev_token(body: DevLogin):
@@ -183,7 +183,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     def me(u: User = Depends(current_user)):
         """Quyền hiện tại, để giao diện biết trang nào mở được. Mỗi route vẫn tự kiểm quyền."""
         guard(u, "me")
-        return {"id": u.id, "org_id": u.org_id, "permissions": names_of(u.mask)}
+        return {"id": u.id, "name": access.names_in(db, [u.id]).get(u.id, u.id), "org_id": u.org_id, "permissions": names_of(u.mask)}
 
     @app.get("/jobs/{job_id}")
     def get_job(job_id: str, u: User = Depends(current_user)):
@@ -511,8 +511,9 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     def list_models(u: User = Depends(current_user)):
         guard(u, "models", "MODEL_MANAGE")
         active, version = registry.current(db)
-        return {"registry_version": version, "active": active and active["_id"],
-                "models": jsonable(list(db.models.find().sort([("created_at", -1), ("_id", 1)])))}
+        models = list(db.models.find().sort([("created_at", -1), ("_id", 1)]))
+        return {"registry_version": version, "active": active and active["_id"], "models": jsonable(models),
+                "names": access.names_in(db, [m.get(k) for m in models for k in ("uploaded_by", "activated_by")])}
 
     @app.post("/admin/models/{model_id}/activate")
     def activate_model(model_id: str, body: Activation, u: User = Depends(current_user)):

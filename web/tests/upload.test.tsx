@@ -22,7 +22,7 @@ function open({ list = () => [], put = () => reply({}), links, predict = () => r
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = url.replace(/^\/api/, ""), method = init.method ?? "GET";
     calls.push({ path, method, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body, headers: init.headers as Record<string, string> });
-    if (path === "/me") return reply({ id: "u", org_id: "o", permissions });
+    if (path === "/me") return reply({ id: "u", name: "Nguyễn Văn An", org_id: "o", permissions });
     if (path === "/orgs/o/cases") return reply([{ _id: "case_a", case_code: "CA-A" }]);
     if (path === "/uploads/predict") return predict();
     if (path === "/uploads" && method === "POST") return links?.() ?? reply({ uploads: JSON.parse(init.body as string).files.map(() => ({ upload_id: `up_${++made}`, url: `/files/${made}`, headers: { "Content-Type": "image/jpeg", "x-amz-meta-org-id": "o" } })) });

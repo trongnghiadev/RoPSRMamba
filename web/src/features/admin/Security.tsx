@@ -3,7 +3,7 @@ import { Notice, Origin, Status } from "@/components/Common";
 import { Card, CardHead, Grid, Rows, Stat, alarm } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CHECKS, LEVELS, type SecurityData } from "@/lib/admin";
+import { CHECKS, LEVELS, nameOf, type SecurityData } from "@/lib/admin";
 import { int, moment } from "@/lib/format";
 import { Board } from "./Board";
 import { orgHref } from "./Orgs";
@@ -32,7 +32,7 @@ export default function Security() {
                   <h3 className="@3xl/content:col-start-1">{k?.name ?? c.id}</h3>
                   <div className="@3xl/content:col-start-2 @3xl/content:row-start-1"><Status kind={LEVELS[c.state].kind}>{LEVELS[c.state].text}</Status></div>
                   <div className="@3xl/content:col-start-1"><p className="note">{c.state === "ok" ? k?.good : k?.bad}</p>
-                    {c.who.length > 0 && to && <p className="mt-1 flex flex-wrap gap-x-4 text-sm">{c.who.map((w) => <Link key={w} href={to(w)} className="link inline-flex min-h-6 items-center [overflow-wrap:anywhere]">{w}</Link>)}</p>}</div>
+                    {c.who.length > 0 && to && <p className="mt-1 flex flex-wrap gap-x-4 text-sm">{c.who.map((w) => <Link key={w} href={to(w)} className="link inline-flex min-h-6 items-center [overflow-wrap:anywhere]">{nameOf(d.names, w)}</Link>)}</p>}</div>
                 </li>
               );
             })}</Rows>
@@ -42,7 +42,7 @@ export default function Security() {
             {d.support.length === 0 ? <p>Không đơn vị nào đang mở dữ liệu cho người hỗ trợ.</p> : (
               <Table label="Quyền hỗ trợ đang mở">
                 <TableHeader><tr><TableHead>Người hỗ trợ</TableHead><TableHead>Đơn vị cho phép</TableHead><TableHead>Lý do</TableHead><TableHead>Người cho phép</TableHead><TableHead>Hết hạn</TableHead></tr></TableHeader>
-                <TableBody>{d.support.map((s) => <TableRow key={s.org + s.user}><TableCell className="font-medium">{s.user}</TableCell><TableCell>{s.org}</TableCell><TableCell className="min-w-52">{s.reason}<span className="note block">{s.permissions.join(", ")}</span></TableCell><TableCell>{s.by}</TableCell><TableCell className="num min-w-28">{moment(s.until)}</TableCell></TableRow>)}</TableBody>
+                <TableBody>{d.support.map((s) => <TableRow key={s.org + s.user}><TableCell className="font-medium">{nameOf(d.names, s.user)}</TableCell><TableCell>{s.org}</TableCell><TableCell className="min-w-52">{s.reason}<span className="note block">{s.permissions.join(", ")}</span></TableCell><TableCell>{nameOf(d.names, s.by)}</TableCell><TableCell className="num min-w-28">{moment(s.until)}</TableCell></TableRow>)}</TableBody>
               </Table>)}
             <Notice>Quyền hỗ trợ mới chỉ được ghi lại. API chưa mở ca bệnh theo quyền này, nên người hỗ trợ hiện vẫn không xem được ca nào.</Notice>
           </Card>

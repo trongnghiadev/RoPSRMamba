@@ -3,14 +3,14 @@ import { useSearch } from "@tanstack/react-router";
 import { Check, Hourglass, Lock, LockOpen, Minus, ShieldCheck, UsersRound } from "lucide-react";
 import { Notice, Origin, Status } from "@/components/Common";
 import { Confirm } from "@/components/Confirm";
-import { type Column, DataTable } from "@/components/DataTable";
+import { byName, type Column, DataTable } from "@/components/DataTable";
 import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Link } from "@/components/Link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { between, type Permission, type Rights, rightsOf, roleNames, ROLES, type User, USER_STATES, type UsersData } from "@/lib/admin";
+import { between, type Permission, type Rights, rightsOf, roleNames, ROLES, type User, USER_STATES, type UsersData, withId } from "@/lib/admin";
 import { send } from "@/lib/api";
 import { int, moment, plain } from "@/lib/format";
 import type { Me } from "@/lib/session";
@@ -24,7 +24,7 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 export default function Users() {
   const { id } = useSearch({ strict: false }) as { id?: string };
   return (
-    <Board<UsersData> href={HREF} path="/admin/users" title={id} about={id ? "Vai trò, quyền riêng và trạng thái của tài khoản này." : undefined} back={id && <Link href={HREF} className="link">Tài khoản và quyền</Link>}>
+    <Board<UsersData> href={HREF} path="/admin/users" title={(d) => d?.users.find((u) => u.id === id)?.display_name ?? id} about={id ? "Vai trò, quyền riêng và trạng thái của tài khoản này." : undefined} back={id && <Link href={HREF} className="link">Tài khoản và quyền</Link>}>
       {(d, reload, me) => {
         if (!id) return <List d={d} me={me} />;
         const u = d.users.find((x) => x.id === id);
@@ -34,8 +34,10 @@ export default function Users() {
   );
 }
 
+const label = (u: User) => withId(u.display_name ? { [u.id]: u.display_name } : {}, u.id);
+
 const COLUMNS: Column<User>[] = [
-  { id: "id", header: "Tài khoản", accessorFn: (u) => u.id, meta: { className: "min-w-44" }, cell: ({ row: { original: u } }) => <><Link href={userHref(u.id)} className="link font-medium [overflow-wrap:anywhere]">{u.id}</Link><span className="note block">{u.display_name}{u.simulated && <>{u.display_name && ", "}<Origin of="simulated" /></>}</span></> },
+  { id: "id", header: "Tài khoản", accessorFn: (u) => u.display_name ?? u.id, sortingFn: byName, meta: { className: "min-w-44" }, cell: ({ row: { original: u } }) => <><Link href={userHref(u.id)} className="link font-medium [overflow-wrap:anywhere]">{u.display_name ?? u.id}</Link><span className="note block">{u.display_name && u.id}{u.simulated && <>{u.display_name && ", "}<Origin of="simulated" /></>}</span></> },
   { id: "org", header: "Đơn vị", accessorFn: (u) => u.org_id ?? undefined, cell: ({ getValue }) => getValue() ?? "Toàn hệ thống" },
   { id: "roles", header: "Vai trò", accessorFn: (u) => roleNames(u.roles), meta: { className: "min-w-28" } },
   { id: "count", header: "Quyền", accessorFn: (u) => u.effective.length, cell: ({ row: { original: u } }) => { const own = [u.grant.length && `cấp thêm ${u.grant.length}`, u.deny.length && `chặn ${u.deny.length}`].filter(Boolean).join(", "); return <><span className="num">{int(u.effective.length)}</span>{own && <span className="note block">{own}</span>}</>; } },
@@ -126,12 +128,12 @@ function Editor({ d, u, me, reload }: { d: UsersData; u: User; me: Me; reload: (
       {moved && dirty && <Notice kind="warning">Vừa có người khác sửa tài khoản này, nên phần bạn đang sửa không lưu được nữa. <button type="button" className="link" onClick={rebase}>Bỏ phần đang sửa và xem số mới</button></Notice>}
       <div className="grid items-start gap-4 *:min-w-0 @min-[54rem]/content:grid-cols-2">
         <Card className="space-y-4">
-          <div><h2>{base.display_name ?? base.id}</h2><p className="note mt-1">{base.org_id === null ? "Toàn hệ thống" : `${org?.name ?? base.org_id}${org?.status === "locked" ? ", đơn vị đang bị khóa" : ""}`}</p></div>
+          <div><h2>{base.id}</h2><p className="note mt-1">{base.org_id === null ? "Toàn hệ thống" : `${org?.name ?? base.org_id}${org?.status === "locked" ? ", đơn vị đang bị khóa" : ""}`}</p></div>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><Status kind={state.kind}>{state.text}</Status>{base.simulated && <Origin of="simulated" />}</div>
           <p className="note">Xác thực hai lớp {base.totp_enrolled === null ? "không ghi trong hồ sơ" : base.totp_enrolled ? "đã bật" : "chưa bật"}. {base.failed_logins ? `Đăng nhập sai ${int(base.failed_logins)} lần. ` : ""}{base.last_login ? `Đăng nhập gần nhất lúc ${moment(base.last_login)}.` : "Chưa ghi lần đăng nhập nào."}</p>
           {base.id !== me.id && base.status !== "invited" && (
             <div className="space-y-2">
-              <Confirm disabled={dirty || waiting} title={locked ? `Mở khóa ${base.id}?` : `Khóa ${base.id}?`} yes={locked ? "Mở khóa" : "Khóa tài khoản"} run={() => save({ status: locked ? "active" : "disabled" })} done={reload}
+              <Confirm disabled={dirty || waiting} title={`${locked ? "Mở khóa" : "Khóa"} ${label(base)}?`} yes={locked ? "Mở khóa" : "Khóa tài khoản"} run={() => save({ status: locked ? "active" : "disabled" })} done={reload}
                 about={locked ? <p>Người này đăng nhập lại được và có đúng các quyền đang ghi ở đây.</p> : <p>Người này bị chặn ngay ở lần bấm tiếp theo và không đăng nhập lại được. Dữ liệu và quyền của họ vẫn giữ nguyên để mở lại sau.</p>}>
                 {locked ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}{locked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
               </Confirm>
@@ -154,7 +156,7 @@ function Editor({ d, u, me, reload }: { d: UsersData; u: User; me: Me; reload: (
       </div>
       <Card className="space-y-5">
         <CardHead title="Quyền" about={fixed ? "Các quyền đang có hiệu lực." : d.grantable.length ? "Bạn chỉ cấp thêm được quyền mà chính bạn đang có. Chặn thì thắng mọi vai trò và phần cấp thêm." : "Quản trị hệ thống không giữ quyền xem ca bệnh nên không cấp thêm được; việc đó do quản trị đơn vị làm. Vẫn chặn được."} />
-        <Table label={`Quyền của ${base.id}`}>
+        <Table label={`Quyền của ${label(base)}`}>
           <TableHeader><tr><TableHead>Quyền</TableHead><TableHead>Từ vai trò</TableHead><TableHead>Cài riêng</TableHead><TableHead>Kết quả</TableHead></tr></TableHeader>
           <TableBody>{rows.map((p) => {
             const from = d.roles.filter((r) => draft.roles.includes(r.id) && r.permissions.includes(p.name)).map((r) => r.id), way = wayOf(p.name), has = next.includes(p.name);
@@ -178,7 +180,7 @@ function Editor({ d, u, me, reload }: { d: UsersData; u: User; me: Me; reload: (
         </Table>
         {!fixed && (
           <div className="flex flex-wrap items-center gap-3">
-            <Confirm variant="default" disabled={!dirty || moved || waiting || !draft.roles.length} title={`Đổi quyền của ${base.id}?`} yes="Lưu thay đổi" run={() => save({ roles: draft.roles, grant: draft.grant, deny: draft.deny })} done={reload}
+            <Confirm variant="default" disabled={!dirty || moved || waiting || !draft.roles.length} title={`Đổi quyền của ${label(base)}?`} yes="Lưu thay đổi" run={() => save({ roles: draft.roles, grant: draft.grant, deny: draft.deny })} done={reload}
               about={<><Diff added={added} removed={removed} all={d.permissions as Permission[]} gain="Sẽ có thêm" lose="Sẽ mất" />{!added.length && !removed.length && <p>Quyền có hiệu lực không đổi, chỉ đổi cách cài.</p>}<p className="note">Có hiệu lực ở lần bấm tiếp theo của người này. Thay đổi được ghi vào nhật ký kèm tên bạn.</p></>}>Xem lại và lưu</Confirm>
             <Button variant="outline" disabled={!dirty || waiting} onClick={rebase}>Bỏ thay đổi</Button>
             <p className="note" role="status">{waiting ? "Đã lưu, đang đọc lại…" : dirty ? (added.length || removed.length ? `Thêm ${added.length} quyền, bớt ${removed.length} quyền.` : "Có thay đổi, nhưng quyền có hiệu lực vẫn như cũ.") : told ? "Đã lưu." : "Chưa có thay đổi nào."}</p>

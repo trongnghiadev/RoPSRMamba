@@ -5,7 +5,7 @@ import { Problem } from "@/components/Gate";
 import { Link } from "@/components/Link";
 import { Daily } from "@/features/admin/Jobs";
 import { Ratios } from "@/features/drift/DriftFeature";
-import { actionName, type AuditData, type JobsData } from "@/lib/admin";
+import { actionName, type AuditData, type JobsData, nameOf } from "@/lib/admin";
 import { type DriftData, ranked } from "@/lib/drift";
 import { initials, int, moment } from "@/lib/format";
 import { useGet } from "@/lib/image";
@@ -32,10 +32,10 @@ function Recent({ wide = false }: { wide?: boolean }) {
       {error ? <Problem error={error} /> : !data ? <Loading className="h-72" /> : data.rows.length === 0 ? <p>Chưa có việc nào được ghi.</p> : (
         <Rows className={cn("divide-y-0 *:py-3", wide && "grid gap-x-8 gap-y-6 *:!py-0 @2xl/content:grid-cols-2")}>{data.rows.slice(0, 4).map((r) => (
           <li key={r.id} className="flex items-start gap-4">
-            <Chip className="rounded-full text-sm font-medium uppercase">{initials(r.actor)}</Chip>
+            <Chip className="rounded-full text-sm font-medium uppercase">{initials(nameOf(data.names, r.actor))}</Chip>
             <div className="min-w-0 flex-1 leading-snug">
-              <p className="text-sm font-medium [overflow-wrap:anywhere]">{r.actor}</p>
-              <p className="note [overflow-wrap:anywhere]">{actionName(r.action)}: {r.target}</p>
+              <p className="text-sm font-medium [overflow-wrap:anywhere]">{nameOf(data.names, r.actor)}</p>
+              <p className="note [overflow-wrap:anywhere]">{actionName(r.action)}: {nameOf(data.names, r.target)}</p>
               <p className="note num">{moment(r.at)}{r.simulated && <>, <Origin of="simulated" /></>}</p>
             </div>
           </li>

@@ -36,12 +36,12 @@ export function Account({ me, signOut }: { me: Me; signOut: () => void }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Tài khoản ${me.id}`} className="rounded-full">
-          <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground uppercase">{initials(me.id)}</span>
+        <Button variant="ghost" size="icon" aria-label={`Tài khoản ${me.name}`} className="rounded-full">
+          <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground uppercase">{initials(me.name)}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuLabel><span className="block font-medium [overflow-wrap:anywhere]">{me.id}</span><span className="text-xs text-muted-foreground">Tài khoản mô phỏng</span></DropdownMenuLabel>
+        <DropdownMenuLabel><span className="block font-medium [overflow-wrap:anywhere]">{me.name}</span><span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{me.name !== me.id && `${me.id}, `}tài khoản mô phỏng</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" />Đăng xuất</DropdownMenuItem>
       </DropdownMenuContent>

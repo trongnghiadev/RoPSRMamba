@@ -25,7 +25,7 @@ export type JobRow = {
 export type JobsData = {
   days: number; total: number; images: number; simulated: number; p50_s: number | null; p95_s: number | null; by_status: Partial<Record<JobStatus, number>>;
   per_day: ({ day: string } & Record<JobStatus, number>)[]; orgs: { org: string | null; jobs: number; images: number; failed: number; p50_s: number | null; p95_s: number | null }[];
-  errors: { error: string | null; jobs: number }[]; places: string[]; recent: JobRow[];
+  errors: { error: string | null; jobs: number }[]; places: string[]; recent: JobRow[]; names: Names;
 };
 export const JOB_STATES: Record<JobStatus, { kind: State; text: string; busy?: boolean }> = {
   queued: { kind: "waiting", text: "Đang chờ" }, running: { kind: "waiting", text: "Đang chạy", busy: true }, succeeded: { kind: "success", text: "Xong" },
@@ -69,6 +69,7 @@ export const between = (a: string[], b: string[]) => ({ added: b.filter((x) => !
 // ---------- bảo mật
 
 export type SecurityData = {
+  names: Names;
   checks: { id: string; state: "ok" | "warn" | "bad"; who: string[] }[]; accounts: { total: number; active: number; system: number; simulated: number };
   support: { org: string; user: string; permissions: string[]; reason: string; by: string; until: number }[];
 };
@@ -90,8 +91,18 @@ export const LEVELS = { ok: { kind: "success", text: "Đạt" }, warn: { kind: "
 // ---------- nhật ký
 
 export type Change = { field: string; added?: string[]; removed?: string[]; from?: unknown; to?: unknown };
+/** Tên người theo mã tài khoản. Hồ sơ không ghi tên thì không có ở đây, khi đó hiện mã. */
+export type Names = Record<string, string>;
+/** Tên kèm mã, cho chỗ phải biết đúng là ai: nhật ký và các hộp xác nhận. */
+export const withId = (names: Names, id: string) => (names[id] ? `${names[id]} (${id})` : id);
+/** Tên người. Có người khác trùng tên trong cùng danh sách thì kèm mã. */
+export function nameOf<T extends string | null>(names: Names, id: T): T {
+  if (id === null || !names[id]) return id;
+  return (Object.entries(names).some(([k, v]) => k !== id && v === names[id]) ? withId(names, id) : names[id]) as T;
+}
+
 export type AuditRow = { id: string; at: number; org: string | null; actor: string; action: string; target: string; approved_by: string | null; reason: string | null; simulated: boolean; changes: Change[] };
-export type AuditData = { rows: AuditRow[]; total: number; simulated: number; filtered: boolean; page: number; page_size: number; actions: string[]; orgs: string[] };
+export type AuditData = { rows: AuditRow[]; names: Names; total: number; simulated: number; filtered: boolean; page: number; page_size: number; actions: string[]; orgs: string[] };
 
 const ACTIONS: Record<string, string> = {
   "user.create": "Tạo tài khoản", "user.permission_change": "Đổi quyền", "user.status_change": "Khóa hoặc mở tài khoản", "user.role_change": "Đổi vai trò", "user.grant": "Cấp thêm quyền", "user.deny": "Chặn quyền",
@@ -121,7 +132,7 @@ export type Model = {
   _id: string; status: "candidate" | "active" | "retired"; simulated?: boolean; onnx_file?: string; onnx_sha256: string; data_version: string; uploaded_by: string | null; activated_by: string | null;
   metrics: { auc_val?: number; auc_val_ci95?: [number, number]; n_val?: number; auc_ensemble?: number; n_eval?: number }; created_at?: string;
 };
-export type ModelsData = { registry_version: number; active: string | null; models: Model[] };
+export type ModelsData = { registry_version: number; active: string | null; models: Model[]; names: Names };
 export const MODEL_STATES: Record<Model["status"], { kind: State; text: string }> = { active: { kind: "success", text: "Đang dùng" }, candidate: { kind: "waiting", text: "Chờ kích hoạt" }, retired: { kind: "neutral", text: "Đã thay" } };
 /** "densenet121.ra_in1k:d057…" thành tên ngắn và phiên bản. */
 export const modelParts = (id: string) => { const [name, version = ""] = id.split(":"); return { name: name.split(".")[0], version }; };

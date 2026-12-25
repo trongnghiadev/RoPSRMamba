@@ -7,17 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { actionName, type AuditData, type AuditRow, type Change, fieldName, shown } from "@/lib/admin";
+import { actionName, type AuditData, type AuditRow, type Change, fieldName, type Names, shown, withId } from "@/lib/admin";
 import { int, moment } from "@/lib/format";
 import { Board } from "./Board";
 
 const NONE = { action: "", org: "", who: "" };
 
-const Line = ({ c }: { c: Change }) => (
+const Line = ({ c, names }: { c: Change; names: Names }) => (
   <li>
     <span className="font-medium">{fieldName(c.field)}: </span>
     {c.added || c.removed ? <span className="[overflow-wrap:anywhere]">{[c.added?.length && `thêm ${c.added.join(", ")}`, c.removed?.length && `bớt ${c.removed.join(", ")}`].filter(Boolean).join("; ")}</span>
-      : <span className="[overflow-wrap:anywhere]">{c.from === null || c.from === undefined ? shown(c.field, c.to) : `${shown(c.field, c.from)} → ${shown(c.field, c.to)}`}</span>}
+      : <span className="[overflow-wrap:anywhere]">{c.field === "uploaded_by" && typeof c.to === "string" ? withId(names, c.to) : c.from === null || c.from === undefined ? shown(c.field, c.to) : `${shown(c.field, c.from)} → ${shown(c.field, c.to)}`}</span>}
   </li>
 );
 
@@ -53,9 +53,9 @@ export default function Audit() {
               <TableBody>{d.rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="num whitespace-nowrap">{moment(r.at)}{r.simulated && <span className="block"><Origin of="simulated" /></span>}</TableCell>
-                  <TableCell className="min-w-36"><span className="font-medium">{r.actor}</span>{r.approved_by && <span className="note block">{r.approved_by} duyệt</span>}</TableCell>
-                  <TableCell className="min-w-48"><span className="font-medium">{actionName(r.action)}</span><span className="note block [overflow-wrap:anywhere]">{r.target}{r.org && r.org !== r.target && `, ${r.org}`}</span></TableCell>
-                  <TableCell className="min-w-72"><ul className="space-y-1">{useful(r).map((c) => <Line key={c.field} c={c} />)}</ul>{r.reason && <p className="note mt-1">Lý do: {r.reason}</p>}</TableCell>
+                  <TableCell className="min-w-36"><span className="font-medium">{d.names[r.actor] ?? r.actor}</span>{d.names[r.actor] && <span className="note block">{r.actor}</span>}{r.approved_by && <span className="note block">{withId(d.names, r.approved_by)} duyệt</span>}</TableCell>
+                  <TableCell className="min-w-48"><span className="font-medium">{actionName(r.action)}</span><span className="note block [overflow-wrap:anywhere]">{d.names[r.target] && `${d.names[r.target]}, `}{r.target}{r.org && r.org !== r.target && `, ${r.org}`}</span></TableCell>
+                  <TableCell className="min-w-72"><ul className="space-y-1">{useful(r).map((c) => <Line key={c.field} c={c} names={d.names} />)}</ul>{r.reason && <p className="note mt-1">Lý do: {r.reason}</p>}</TableCell>
                 </TableRow>
               ))}</TableBody>
             </Table>)}

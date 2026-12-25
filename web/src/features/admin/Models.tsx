@@ -3,7 +3,7 @@ import { Confirm } from "@/components/Confirm";
 import { Notice, Origin, Status } from "@/components/Common";
 import { Card, CardHead, Grid, Stat } from "@/components/Card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { type Model, MODEL_STATES, modelParts, type ModelsData } from "@/lib/admin";
+import { type Model, MODEL_STATES, modelParts, type ModelsData, nameOf } from "@/lib/admin";
 import { send } from "@/lib/api";
 import { day, int } from "@/lib/format";
 import { Board } from "./Board";
@@ -24,7 +24,7 @@ export default function Models() {
       return (
         <>
           <Grid>
-            <Stat tone="model" name="Đang dùng" icon={Boxes} value={active ? modelParts(active._id).name : "—"} mark={active?.simulated && <Origin of="simulated" />} unit={active ? `Phiên bản ${modelParts(active._id).version}, huấn luyện trên ${active.data_version}. ${active.uploaded_by ?? "Không rõ ai"} tải lên, ${active.activated_by ?? "không rõ ai"} kích hoạt.` : "Chưa mô hình nào được kích hoạt nên hệ thống chưa dự đoán được."} />
+            <Stat tone="model" name="Đang dùng" icon={Boxes} value={active ? modelParts(active._id).name : "—"} mark={active?.simulated && <Origin of="simulated" />} unit={active ? `Phiên bản ${modelParts(active._id).version}, huấn luyện trên ${active.data_version}. ${nameOf(d.names, active.uploaded_by) ?? "Không rõ ai"} tải lên, ${nameOf(d.names, active.activated_by) ?? "không rõ ai"} kích hoạt.` : "Chưa mô hình nào được kích hoạt nên hệ thống chưa dự đoán được."} />
             <Stat tone="model" name="Đã đăng ký" icon={ListChecks} mark={fake(d.models)} value={int(d.models.length)} unit={`mô hình, ${int(d.models.filter((m) => m.status === "retired").length)} đã được thay`} />
             <Stat tone="flow" name="Chờ kích hoạt" icon={Hourglass} mark={fake(next)} value={int(next.length)} unit="mô hình cần người thứ hai bấm kích hoạt" />
           </Grid>
@@ -40,7 +40,7 @@ export default function Models() {
                     <TableCell className="min-w-36"><span className="font-medium">{name}</span><span className="note block">{version}{m.created_at && `, ${day(m.created_at)}`}</span></TableCell>
                     <TableCell className="whitespace-nowrap"><Status kind={s.kind}>{s.text}</Status></TableCell>
                     <TableCell className="min-w-44"><Auc m={m} /></TableCell>
-                    <TableCell>{m.data_version}<span className="note block">{m.uploaded_by ?? "không rõ ai"} tải lên</span></TableCell>
+                    <TableCell>{m.data_version}<span className="note block">{nameOf(d.names, m.uploaded_by) ?? "không rõ ai"} tải lên</span></TableCell>
                     <TableCell className="text-right">{m.status === "active" || !can ? null : mine || !m.uploaded_by ? <span className="note">{mine ? "Bạn đã tải lên, cần người khác kích hoạt" : "Không rõ người tải lên"}</span> : (
                       <Confirm size="sm" title={`${m.status === "retired" ? "Dùng lại" : "Kích hoạt"} ${name}?`} yes={m.status === "retired" ? "Dùng lại" : "Kích hoạt"} aria-label={`${m.status === "retired" ? "Dùng lại" : "Kích hoạt"} ${name} ${version}`} done={reload}
                         run={() => send("POST", `/admin/models/${encodeURIComponent(m._id)}/activate`, { registry_version: d.registry_version })}
