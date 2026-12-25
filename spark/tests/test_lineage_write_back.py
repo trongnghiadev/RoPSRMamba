@@ -1,10 +1,10 @@
-"""Đưa data_versions về MongoDB: chỉ phiên bản đã có tag, chạy lại không đổi gì, khác nội dung thì dừng."""
+"""Đưa data_versions và pipeline_runs về MongoDB: chỉ phiên bản đã có tag, chạy lại không đổi gì, khác nội dung thì dừng."""
 import os
 from datetime import datetime
 
 import pytest
 
-from spark.jobs.lineage_write_back import documents, write_train_code, write_versions
+from spark.jobs.lineage_write_back import documents, error_kind, step_documents, write_steps, write_train_code, write_versions
 
 DB = "rop_test_lineage"
 SNAP = 8246263652255271777
@@ -42,6 +42,28 @@ def test_versions_are_immutable(db):
     with pytest.raises(SystemExit, match="checksum"):
         write_versions(db, documents([row("dv-1", checksum="khac")], {"dv-1": SNAP}))
     assert db.data_versions.find_one() == before
+
+
+def step(**kw):
+    return {"run_id": "r1", "step": "j6", "attempt": 1, "engine": "local", "status": "succeeded", "exit_code": 0, "error": None, "started_at": datetime(2026, 12, 22, 1), "ended_at": datetime(2026, 12, 22, 2),
+            "seconds": 3600.0, "cores": 8, "vcpu_hours": 8.0, "output_table": "local.gold.manifest", "output_rows": 5, "output_snapshot": SNAP, "code_commit": "abc", **kw}
+
+
+def test_error_text_never_leaves_the_lakehouse():
+    trace = 'Traceback (most recent call last):\n  File "/work/x.py", line 3, in main\njava.io.IOException: /landing/001_F_GA41_BW2905.jpg\npy4j.protocol.Py4JJavaError: lỗi ở 001_F_GA41_BW2905.jpg\n\tat org.x.Y(Z.java)\n'
+    assert error_kind("failed", trace) == "Py4JJavaError" and error_kind("failed", "ValueError") == "ValueError"
+    assert error_kind("failed", "cụt giữa chừng 001_F") is None and error_kind("stopped", "nhãn lạ: ['001_F']") is None and error_kind("succeeded", None) is None
+    java = "py4j.protocol.Py4JJavaError: lỗi\n: org.apache.spark.SparkException: hỏng\n" + "\tat org.x.Y(Z.java)\n" * 200 + "Caused by: java.io.IOException: /landing/001_F.jpg\n\tat a.B(C.java)\n"
+    assert error_kind("failed", java[-2000:]) == "IOException"          # step.py chỉ giữ 2.000 chữ cuối, dòng Py4JJavaError đã bị cắt
+    assert "BW2905" not in str(step_documents([step(status="failed", error=trace)], datetime(2026, 12, 23)))
+
+
+def test_steps_are_added_once(db):
+    db.pipeline_runs.insert_one({"_id": "b", "kind": "bench"})
+    rows = [step(), step(started_at=datetime(2026, 12, 22, 3))]          # chạy tiếp cùng run_id: lần thử lại là 1
+    assert write_steps(db, step_documents(rows, datetime(2026, 12, 23))) == 2 and write_steps(db, step_documents(rows, datetime(2026, 12, 24))) == 0
+    d = db.pipeline_runs.find_one({"kind": "step"})
+    assert d["output_snapshot"] == SNAP and d["copied_at"] == datetime(2026, 12, 23) and db.pipeline_runs.count_documents({}) == 3
 
 
 def test_train_code_only_fills_the_same_file(db):
