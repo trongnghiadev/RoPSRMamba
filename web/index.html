@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Theo dõi suy luận ROP, dòng thời gian bệnh nhân và thống kê chung" />
+    <title>ROP</title>
+    <link rel="icon" type="image/webp" href="/eye.webp" />
+    <script>
+      // chọn nền trước khi vẽ để trang không nháy trắng rồi mới tối
+      try {
+        var t = localStorage.getItem("rop.theme");
+        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

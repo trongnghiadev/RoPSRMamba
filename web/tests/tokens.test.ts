@@ -3,30 +3,39 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const read = (p: string) => readFileSync(p, "utf8");
-const token = Object.fromEntries([...read("app/tokens.css").matchAll(/--color-([\w-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+const [first, night] = read("src/styles/tokens.css").split(".dark {");
+const names = (css: string): Record<string, string> => Object.fromEntries([...css.matchAll(/--color-([\w-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+const token = names(first), dark = { ...token, ...names(night) };
+const MODES = [["sáng", token], ["tối", dark]] as const;
 const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
 const light = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-const color = (name: string) => { if (!token[name]) throw new Error(`không có token ${name}`); return token[name]; };
-const contrast = (a: string, b: string) => { const [x, y] = [light(color(a)), light(color(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const color = (name: string, of = token) => { if (!of[name]) throw new Error(`không có token ${name}`); return of[name]; };
+const contrast = (a: string, b: string, of = token) => { const [x, y] = [light(color(a, of)), light(color(b, of))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 const TEXT = [
-  ["foreground", "background"], ["card-foreground", "card"], ["popover-foreground", "popover"], ["foreground", "muted"], ["foreground", "accent"],
-  ["muted-foreground", "background"], ["muted-foreground", "card"], ["muted-foreground", "muted"], ["muted-foreground", "accent"],
-  ["primary-foreground", "primary"], ["primary-foreground", "primary-hover"], ["primary-foreground", "primary-active"],
-  ["secondary-foreground", "secondary"], ["accent-foreground", "accent"], ["link", "background"], ["link", "card"], ["link", "error-soft"],
-  ["destructive-foreground", "destructive"], ["destructive-foreground", "destructive-hover"],
+  ...["background", "card", "popover", "muted", "accent", "sidebar", "sidebar-accent", "sea-1", "sea-2", "success-soft", "warning-soft", "error-soft"].map((b) => ["foreground", b]),
+  ...["background", "card", "popover", "muted", "accent", "sidebar", "sea-1", "sea-2"].map((b) => ["muted-foreground", b]),
+  ...["background", "card", "muted", "sea-1", "sea-2", "warning-soft", "error-soft"].map((b) => ["link", b]),
+  ...["primary", "primary-hover", "primary-active"].map((b) => ["primary-foreground", b]),
+  ["card-foreground", "card"], ["popover-foreground", "popover"], ["secondary-foreground", "secondary"], ["accent-foreground", "accent"],
+  ["sidebar-foreground", "sidebar"], ["sidebar-accent-foreground", "sidebar-accent"],
   ["success", "success-soft"], ["warning", "warning-soft"], ["error", "error-soft"], ["error", "background"], ["error", "card"], ["success", "card"], ["warning", "card"], ["neutral", "card"],
-  ["foreground", "success-soft"], ["foreground", "warning-soft"], ["foreground", "error-soft"],
-  ["muted-foreground", "canvas-edge"], ["link", "canvas-edge"], ["error", "canvas-edge"], ["nav-foreground", "nav"],
-  ...["cyan", "coral", "lavender", "sky"].flatMap((n) => [["foreground", `${n}-1`], ["foreground", `${n}-2`]]),
-  ["wave-foreground", "slate-1"], ["wave-foreground", "slate-2"], ["wave-foreground", "wave-panel"], ["wave-queued", "wave-panel"], ["wave-done", "wave-panel"],
-  ["rop-foreground", "rop"], ["rop-foreground", "photo"],
-  ["foreground", "heat-1"], ["foreground", "heat-2"], ["foreground", "heat-3"], ["foreground", "heat-4"], ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],
+  ...["cyan", "ocean", "sky", "coral"].flatMap((n) => [["ink", `${n}-1`], ["ink", `${n}-2`]]),
+  ...["foreground", "queued", "done"].flatMap((n) => [[`wave-${n}`, "wave-1"], [`wave-${n}`, "wave-2"]]),
+  ["rop-foreground", "rop"], ["photo-foreground", "photo"],
+  ...[1, 2, 3, 4].map((i) => ["ink", `heat-${i}`]), ["heat-on-dark", "heat-5"], ["heat-on-dark", "heat-6"],
 ];
-const SHAPE = [["input", "card"], ["input", "background"], ["ring", "background"], ["ring", "card"], ["primary", "secondary"], ["rop", "card"], ["muted-foreground", "card"], ...[1, 2, 3, 4, 5].map((i) => [`chart-${i}`, "card"])];
+const SHAPE = [["input", "card"], ["input", "background"], ["input", "muted"], ["ring", "background"], ["ring", "card"], ["ring", "sidebar"], ["rop", "card"], ["muted-foreground", "card"], ["chart-1", "card"]];
 
-test.each(TEXT)("chữ %s trên nền %s đạt 4,5:1", (a, b) => expect(contrast(a, b)).toBeGreaterThanOrEqual(4.5));
-test.each(SHAPE)("hình %s trên nền %s đạt 3:1", (a, b) => expect(contrast(a, b)).toBeGreaterThanOrEqual(3));
+test.each(MODES)("nền %s: chữ đạt 4,5:1, hình đạt 3:1", (_, of) => {
+  const low = (pairs: string[][], min: number) => pairs.map(([a, b]) => [`${a}/${b}`, contrast(a, b, of)] as const).filter(([, c]) => c < min);
+  expect(low(TEXT, 4.5)).toEqual([]);
+  expect(low(SHAPE, 3)).toEqual([]);
+});
+
+test("nền tối chỉ đổi những tên có ở nền sáng", () => {
+  expect(Object.keys(names(night)).filter((n) => !token[n])).toEqual([]);
+});
 
 // Mô phỏng mù màu của Machado và cộng sự (2009), mức nặng nhất; khoảng cách trong OKLab nhân 100.
 const SEEN = {
@@ -44,19 +53,16 @@ function apart(a: string, b: string, kind: keyof typeof SEEN) {
   return 100 * Math.hypot(...p.map((x, i) => x - q[i]));
 }
 
-test("màu biểu đồ liền kề phân biệt được, kể cả khi mù màu đỏ hoặc xanh lá", () => {
-  for (let i = 1; i < 5; i++) {
-    expect(apart(`chart-${i}`, `chart-${i + 1}`, "protan")).toBeGreaterThanOrEqual(8);
-    expect(apart(`chart-${i}`, `chart-${i + 1}`, "deutan")).toBeGreaterThanOrEqual(8);
-    expect(apart(`chart-${i}`, `chart-${i + 1}`, "normal")).toBeGreaterThanOrEqual(15);
-  }
+test("hai đường của biểu đồ theo phút phân biệt được, kể cả khi mù màu đỏ hoặc xanh lá", () => {
+  for (const kind of ["protan", "deutan"] as const) expect(apart("wave-queued", "wave-done", kind)).toBeGreaterThanOrEqual(8);
+  expect(apart("wave-queued", "wave-done", "normal")).toBeGreaterThanOrEqual(15);
 });
 
 test("thang màu Grad-CAM trên trang giống thang tô lên ảnh, và sáng dần", () => {
   const painted = read("../services/inference/gradcam.py").match(/^COLORS = \((.*)\)$/m)![1].match(/#[0-9a-f]{6}/g)!;
-  const names = painted.map((_, i) => `cam-${i + 1}`);
-  expect(names.map((n) => token[n])).toEqual(painted);
-  expect(read("app/globals.css")).toContain(`.cam-scale { background: linear-gradient(to right, ${names.map((n) => `var(--color-${n})`).join(", ")}); }`);
+  const steps = painted.map((_, i) => `cam-${i + 1}`);
+  expect(steps.map((n) => dark[n])).toEqual(painted);
+  expect(read("src/styles/index.css")).toContain(`.cam-scale { background: linear-gradient(to right, ${steps.map((n) => `var(--color-${n})`).join(", ")}); }`);
   expect(painted.map(light)).toEqual(painted.map(light).sort((a, b) => a - b));
 });
 
@@ -64,7 +70,7 @@ const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true 
 
 test("mã màu chỉ nằm trong tokens.css, và mọi tên màu được dùng đều có thật", () => {
   const used = new Set<string>();
-  for (const f of ["app", "components", "lib"].flatMap(files)) {
+  for (const f of files("src")) {
     if (f.endsWith("tokens.css")) continue;
     const text = read(f);
     expect(text.match(/#[0-9a-fA-F]{3,8}\b(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|light-dark)\(/g), f).toBeNull();
@@ -77,5 +83,5 @@ test("mã màu chỉ nằm trong tokens.css, và mọi tên màu được dùng 
 });
 
 test("font nằm trong bản build, không gọi máy chủ khác", () => {
-  for (const f of ["app", "components"].flatMap(files)) expect(read(f), f).not.toMatch(/next\/font\/google|fonts\.(googleapis|gstatic)\.com|@import\s+(url\()?["']?https?:/);
+  for (const f of [...files("src"), "index.html"]) expect(read(f), f).not.toMatch(/fonts\.(googleapis|gstatic)\.com|@import\s+(url\()?["']?https?:/);
 });

@@ -1,13 +1,11 @@
 import axe from "axe-core";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import UploadPage from "@/app/upload/page";
-import { Shell } from "@/components/Shell";
+import "@/features/upload";
 import { saveSession } from "@/lib/api";
-import { SessionProvider } from "@/lib/session";
 import { check, MAX_BYTES, predictionLook, sendAll, sniff, stateLook, type Upload } from "@/lib/upload";
+import { renderApp } from "./app";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => location.pathname }));
 
 const TECH = ["CASE_READ", "CASE_CREATE", "CASE_UPDATE", "IMAGE_UPLOAD", "IMAGE_VIEW", "RESULT_VIEW"];
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -32,7 +30,7 @@ function open({ list = () => [], put = () => reply({}), links, predict = () => r
     if (method === "PUT") return put(++puts);
     return reply({ detail: "not_found" }, 404);
   }));
-  render(<SessionProvider><Shell><UploadPage /></Shell></SessionProvider>);
+  renderApp();
   return calls;
 }
 const pick = async (...files: File[]) => fireEvent.change(await screen.findByLabelText("Tệp ảnh"), { target: { files } });
@@ -120,8 +118,19 @@ test("một ảnh gửi hỏng thì còn trong danh sách và gửi lại đư�
   expect(await screen.findByText(/Đã gửi 1 ảnh/)).toBeTruthy();
 });
 
+test("gửi xong nhanh thì bảng dưới đọc lại ngay, không chờ hết nhịp 30 giây", async () => {
+  let sent = false;
+  const calls = open({ put: () => { sent = true; return reply({}); }, list: () => (sent ? [up({ prediction: "none" })] : []) });
+  await pick(jpeg(1));
+  await waitFor(() => expect(sendButton().textContent).toBe("Gửi 1 ảnh"));
+  confirm();
+  fireEvent.click(sendButton());
+  expect(await screen.findByRole("region", { name: "Ảnh đã tải" })).toBeTruthy();
+  await waitFor(() => expect(calls.filter((c) => c.path === "/uploads/predict")).toHaveLength(1));
+});
+
 test("ảnh gửi hỏng không hiện là đang xử lý ở bảng dưới", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
   let made = false;
   open({ put: () => reply({}, 500), list: () => (made ? [up({ state: "waiting", prediction: null, thumb: null }), up({ upload_id: "up_9", image_id: "i9" })] : []) });
   await pick(jpeg(1));
@@ -137,7 +146,7 @@ test("ảnh gửi hỏng không hiện là đang xử lý ở bảng dưới", a
 });
 
 test("đọc lại bảng không tải lại ảnh nhỏ khi đường dẫn còn hạn", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
   let n = 0;
   open({ list: () => [up({ prediction: "running", thumb: `/files/${++n}.webp` })] });
   const src = async () => (await screen.findByRole("region", { name: "Ảnh đã tải" })).querySelector("img")!.getAttribute("src");
@@ -145,7 +154,7 @@ test("đọc lại bảng không tải lại ảnh nhỏ khi đường dẫn cò
   await act(() => vi.advanceTimersByTimeAsync(10000));
   expect(n).toBeGreaterThan(2);
   expect(await src()).toBe(first);
-  await act(() => vi.advanceTimersByTimeAsync(240000));
+  for (let i = 0; i < 82; i++) await act(() => vi.advanceTimersByTimeAsync(3000));          // từng nhịp một như khi chạy thật
   expect(await src()).not.toBe(first);
 });
 
@@ -189,7 +198,7 @@ test("đang gửi thì báo tiến độ và khóa thao tác", async () => {
 });
 
 test("ảnh mới nhận được xin dự đoán đúng một lần", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
   let state: Upload["prediction"] = "none";
   const calls = open({ list: () => [up({ prediction: state }), up({ upload_id: "up_2", image_id: "i2" })] });
   const asked = () => calls.filter((c) => c.path === "/uploads/predict");
@@ -207,7 +216,7 @@ test("ảnh mới nhận được xin dự đoán đúng một lần", async () 
 });
 
 test("nhiều ảnh chờ dự đoán được xin từng 20 ảnh; đổi mô hình thì xin lại", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
   let state: Upload["prediction"] = "none";
   const calls = open({ list: () => Array.from({ length: 45 }, (_, i) => up({ upload_id: `up_${i}`, image_id: `i${i}`, prediction: state })) });
   const sizes = () => calls.filter((c) => c.path === "/uploads/predict").map((c) => (c.body as { upload_ids: string[] }).upload_ids.length);
@@ -220,7 +229,7 @@ test("nhiều ảnh chờ dự đoán được xin từng 20 ảnh; đổi mô h
 });
 
 test("ảnh lỗi trước vẫn chạy lại được khi có ảnh mới; nút Chạy lại ở từng dòng", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"], shouldAdvanceTime: true, advanceTimeDelta: 100 });
   let ok = false, more = false;
   const calls = open({ list: () => [up({ prediction: "none" }), ...(more ? [up({ upload_id: "up_2", image_id: "i2", prediction: "none" }), up({ upload_id: "up_3", image_id: "i3", prediction: "failed" })] : [])],
     predict: () => (ok ? reply({ images: 1 }) : reply({}, 503)) });

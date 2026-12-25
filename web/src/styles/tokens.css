@@ -1,0 +1,137 @@
+/* Nơi duy nhất được viết mã màu. tests/tokens.test.ts kiểm tương phản ở cả hai nền và tìm màu viết ở tệp khác. */
+@theme {
+  --color-*: initial; /* bỏ bảng màu có sẵn của Tailwind: chỉ dùng được các tên dưới đây */
+
+  --color-background: #f7fbfe;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #0f172a;
+  --color-primary: #0369a1;
+  --color-primary-hover: #075985;
+  --color-primary-active: #0c4a6e;
+  --color-primary-foreground: #ffffff;
+  --color-link: #075985;
+  --color-secondary: #e0f2fe;
+  --color-secondary-foreground: #075985;
+  --color-accent: #d3ebfa;
+  --color-accent-foreground: #0c4a6e;
+  --color-muted: #eef5fa;
+  --color-muted-foreground: #475569;
+  --color-border: #d6e3ed;
+  --color-input: #64748b;
+  --color-ring: #0369a1;
+
+  --color-sidebar: #e6f2fa;
+  --color-sidebar-foreground: #0f172a;
+  --color-sidebar-accent: #cbe5f5;
+  --color-sidebar-accent-foreground: #0c4a6e;
+
+  /* nền biển của trang trực tiếp, từ trên xuống */
+  --color-sea-1: #d5ecf9;
+  --color-sea-2: #f1f8fd;
+
+  /* ô chuyển sắc: chữ trên các ô này luôn là ink, ở cả nền sáng và nền tối */
+  --color-ink: #0f172a;
+  --color-cyan-1: #38bdf8;
+  --color-cyan-2: #22d3ee;
+  --color-ocean-1: #93c5fd;
+  --color-ocean-2: #60a5fa;
+  --color-sky-1: #bae6fd;
+  --color-sky-2: #7dd3fc;
+  --color-coral-1: #fb7185;
+  --color-coral-2: #f97316;
+
+  /* thẻ sóng: nền biển sâu, chữ trắng */
+  --color-wave-1: #082f49;
+  --color-wave-2: #0b4a6f;
+  --color-wave-foreground: #ffffff;
+  --color-wave-queued: #fdba74;
+  --color-wave-done: #67e8f9;
+
+  /* trạng thái của hệ thống, không dùng cho kết quả ROP */
+  --color-success: #15803d;
+  --color-success-soft: #dcfce7;
+  --color-warning: #854d0e;
+  --color-warning-soft: #fef9c3;
+  --color-error: #b91c1c;
+  --color-error-soft: #fee2e2;
+  --color-neutral: #475569;
+
+  --color-rop: #1e293b;
+  --color-rop-foreground: #ffffff;
+  --color-photo: #000000;
+  --color-photo-foreground: #ffffff;
+
+  --color-chart-1: #0284c7;
+
+  --color-heat-1: #e0f2fe;
+  --color-heat-2: #bae6fd;
+  --color-heat-3: #7dd3fc;
+  --color-heat-4: #38bdf8;
+  --color-heat-5: #0369a1;
+  --color-heat-6: #0c4a6e;
+  --color-heat-on-dark: #ffffff;
+
+  /* phải giống COLORS trong services/inference/gradcam.py */
+  --color-cam-1: #172554;
+  --color-cam-2: #1d4ed8;
+  --color-cam-3: #0ea5e9;
+  --color-cam-4: #67e8f9;
+
+  --font-sans: "Inter", Arial, sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-glass: 0 8px 32px rgba(3, 105, 161, 0.08);
+  --shadow-lift: 0 14px 40px rgba(3, 105, 161, 0.14);
+}
+
+/* Nền tối: chỉ ghi những tên có giá trị khác. */
+.dark {
+  --color-background: #0a1826;
+  --color-foreground: #e6f0f8;
+  --color-card: #0f2234;
+  --color-card-foreground: #e6f0f8;
+  --color-popover: #132a40;
+  --color-popover-foreground: #e6f0f8;
+  --color-primary: #38bdf8;
+  --color-primary-hover: #7dd3fc;
+  --color-primary-active: #bae6fd;
+  --color-primary-foreground: #082f49;
+  --color-link: #7dd3fc;
+  --color-secondary: #14344d;
+  --color-secondary-foreground: #bae6fd;
+  --color-accent: #17405e;
+  --color-accent-foreground: #e0f2fe;
+  --color-muted: #132a3f;
+  --color-muted-foreground: #a3b8ca;
+  --color-border: #22405a;
+  --color-input: #7891a8;
+  --color-ring: #38bdf8;
+
+  --color-sidebar: #071320;
+  --color-sidebar-foreground: #e6f0f8;
+  --color-sidebar-accent: #12324b;
+  --color-sidebar-accent-foreground: #e0f2fe;
+
+  --color-sea-1: #0d3350;
+  --color-sea-2: #0a1c2d;
+
+  --color-success: #4ade80;
+  --color-success-soft: #0f3324;
+  --color-warning: #fcd34d;
+  --color-warning-soft: #3a2f0c;
+  --color-error: #fca5a5;
+  --color-error-soft: #451a1f;
+  --color-neutral: #a3b8ca;
+
+  --color-rop: #e2e8f0;
+  --color-rop-foreground: #0f172a;
+
+  --color-chart-1: #38bdf8;
+}

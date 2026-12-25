@@ -1,6 +1,15 @@
 # Trang web
 
-Next.js, xuất ra tệp tĩnh để đặt lên S3 + CloudFront (đề tài §6.9). Hiện mới chạy trên máy.
+React và TypeScript, build bằng Vite thành tệp tĩnh để đặt lên S3 + CloudFront (đề tài §6.9). Hiện mới chạy trên máy. Bố cục và phần lớn component gốc lấy từ [shadcn-admin](https://github.com/satnaing/shadcn-admin) của Sat Naing, và [shadcn/ui](https://github.com/shadcn-ui/ui), đều theo giấy phép MIT ([LICENSE-shadcn-admin](LICENSE-shadcn-admin), [LICENSE-shadcn-ui](LICENSE-shadcn-ui)).
+
+| Việc | Dùng |
+|---|---|
+| Chuyển trang | TanStack Router, khai báo ở `src/router.tsx` |
+| Đọc API, đọc lại định kỳ | TanStack Query, bọc trong `src/lib/poll.ts` và `src/lib/image.ts` |
+| Bảng sắp xếp, chia trang | TanStack Table, bọc trong `src/components/DataTable.tsx` |
+| Giao diện | shadcn/ui trên Radix, Tailwind 4, biểu tượng Lucide |
+
+`src/features/<trang>/` là từng trang, `src/components/` là phần dùng chung, `src/lib/` là phần không vẽ gì. Khác shadcn-admin ở chỗ không dùng Recharts, zustand, axios và bộ biểu mẫu: biểu đồ tự vẽ vì phải cho thấy ngưỡng, phút chưa trọn, số thiếu và số có nhiễu.
 
 | Trang | Quyền | API |
 |---|---|---|
@@ -20,7 +29,7 @@ npm --prefix web ci
 npm --prefix web run dev
 ```
 
-Mở http://localhost:3000 và chọn một người dùng mô phỏng. API ở chỗ khác thì đặt `API_URL`. Đặt `NEXT_TELEMETRY_DISABLED=1` nếu không muốn Next.js gửi số liệu sử dụng.
+Mở http://localhost:3000 và chọn một người dùng mô phỏng. API ở chỗ khác thì đặt `API_URL`. Trang gọi API qua `/api`; muốn bản build gọi thẳng chỗ khác thì đặt `VITE_API_BASE` lúc build.
 
 Mỗi bảng ở trang thống kê chung trừ ngân sách ε thật trong MongoDB mà API đang dùng.
 
@@ -52,11 +61,12 @@ npm --prefix web run dev
 
 **[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) mô tả đầy đủ màu, chữ, khoảng cách, component, biểu đồ, trạng thái và mẫu từng trang.** Đọc trước khi thêm hay sửa giao diện. Vài điều hay cần nhất:
 
-- Phong cách kính mờ trên nền sáng, dùng chung `Card`, `Dial`, `Meter` ở `components/Glass.tsx`. Chữ trên các ô sáng luôn là màu `foreground`, vì chữ trắng không đủ tương phản; chỉ thẻ sóng tối màu dùng chữ trắng.
+- Màu chủ đạo xanh nước biển, có nền sáng và nền tối. Mọi trang dùng thẻ phẳng (`Card` ở `src/components/Glass.tsx`); riêng trang trực tiếp giữ kính mờ, ô chuyển sắc và hình con mắt. Chữ trên các ô chuyển sắc luôn là màu `ink`, vì chữ trắng không đủ tương phản.
+- Thanh bên thu gọn được (Ctrl+B), tìm nhanh bằng Ctrl+K. Xếp cột theo bề rộng phần nội dung (`@4xl/content:`), không theo màn hình.
 - Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.
-- Tailwind và shadcn/ui. Component gốc ở `components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
-- **Mã màu chỉ nằm trong `app/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
+- Component gốc ở `src/components/ui/` đã sửa theo kích thước và màu của dự án; thêm mới bằng `npx shadcn add <tên>` thì phải đổi lại cho khớp.
+- **Mã màu chỉ nằm trong `src/styles/tokens.css`.** Bảng màu có sẵn của Tailwind đã tắt, nên lớp như `text-slate-500` không có tác dụng và `npm test` sẽ báo.
 - Kết quả ROP (`RopBadge`, lớp `.mark`) phân biệt bằng hình: đặc là có, rỗng là không, viền đứt là chưa rõ. Không dùng màu trạng thái (`Notice`) cho kết quả ROP.
 - Số giả lập, chưa hiệu chỉnh, chưa xác nhận hay có nhiễu phải có nhãn `Origin` ngay cạnh. Trang trực tiếp chưa gắn nhãn nơi đo, vì `/live` không cho biết suy luận chạy trên máy hay trên Lambda.
 - Chữ dùng Inter, đóng gói cùng web; số trong bảng và ô chỉ số thêm lớp `.num` để mọi chữ số rộng bằng nhau.
@@ -64,7 +74,7 @@ npm --prefix web run dev
 ## Ghi chú
 
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
-- Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi. Phần này chưa có trong `infra/`.
+- Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi; bản build đã có sẵn tệp ở từng thư mục, và `404.html` cho địa chỉ lạ. Phần này chưa có trong `infra/`.
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
 - Trang tải ảnh kiểm định dạng, cỡ, ảnh trùng và tính SHA-256 ngay trên máy, rồi gửi thẳng lên kho tệp. Tên tệp không rời khỏi trình duyệt. Trang không tự nhận ra chữ in trên ảnh, nên bắt người dùng xem từng ảnh và xác nhận. Tính SHA-256 cần trang mở bằng https hoặc localhost.
 - Ảnh gửi hỏng thì còn trong danh sách để gửi lại. Nếu tải lại trang trước khi gửi lại, ảnh đó hiện "Đang xử lý" tới hết 15 phút rồi báo chưa thấy ảnh.
