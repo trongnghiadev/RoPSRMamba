@@ -3,7 +3,7 @@ import { MotionConfig } from "motion/react";
 import { Pause, Play } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { cn } from "cn";
-import { Loading, Notice } from "@/components/Common";
+import { Loading, Notice, PageHead, Segments } from "@/components/Common";
 import { Gate, Problem } from "@/components/Gate";
 import { Card, CardTitle, Dial, Eye, Num } from "@/components/Glass";
 import { Link } from "@/components/Link";
@@ -34,30 +34,25 @@ function Live({ org }: { org: string }) {
   const freeze = still ? "Bật chuyển động" : "Tạm dừng chuyển động";
   return (
     <MotionConfig reducedMotion={still ? "always" : "user"}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <h1>Phát lại trực tiếp</h1>
-          <p className="note mt-1">{at ? <>Cập nhật lúc {clock(at)}{error ? "" : ", đọc lại mỗi 3 giây"}</> : "Đang chờ số liệu"}</p>
-        </div>
+      <PageHead title="Phát lại trực tiếp" about={at ? <>Cập nhật lúc {clock(at)}{error ? "" : ", đọc lại mỗi 3 giây"}</> : "Đang chờ số liệu"} side={
         <div className="flex items-center gap-2">
-          <div role="group" aria-label="Khoảng xem" className="flex gap-1 rounded-lg bg-muted p-1">
+          <Segments aria-label="Khoảng xem">
             {RANGES.map((n) => <Button key={n} variant="segment" size="segment" aria-pressed={n === minutes} onClick={() => setMinutes(n)}>{n} phút</Button>)}
-          </div>
-          <Button variant="outline" size="icon" aria-label={freeze} title={freeze} onClick={() => setStill(!still)}>{still ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</Button>
-        </div>
-      </div>
+          </Segments>
+          <Button variant="secondary" size="icon" aria-label={freeze} title={freeze} onClick={() => setStill(!still)}>{still ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</Button>
+        </div>} />
       {error ? <div className="mb-4"><Problem error={error} />{data && <p className="mt-2">Số bên dưới là lần đọc được gần nhất.</p>}</div> : null}
       {!data && !error && <Loading className="h-[32rem] w-full" />}
       {data && t && (
         <div className={cn("space-y-4", still && "still", error ? "opacity-85" : null)}>
-          <div className={cn("sea grid gap-4 rounded-xl border p-3 @xl/content:p-4", busy && "@2xl/content:grid-cols-2 @min-[62rem]/content:grid-cols-[27fr_46fr_27fr]")}>
+          <div className={cn("sea grid gap-4 rounded-2xl border border-edge/70 p-3 shadow-card @xl/content:p-4", busy && "@2xl/content:grid-cols-2 @min-[62rem]/content:grid-cols-[27fr_46fr_27fr]")}>
             <div className={cn("flex min-w-0 flex-col items-center", busy && "@2xl/content:col-span-2 @min-[62rem]/content:col-span-1 @min-[62rem]/content:col-start-2 @min-[62rem]/content:row-start-1")}>
               <Eye className="-my-2 max-w-[340px]"><div className={cn("hotspot absolute top-[47%] left-[60%] size-[15%]", !idle && t.done > 0 && data.drift_now && "alert")} /></Eye>
               <div className="relative -mt-6 flex flex-col items-center text-center">
                 {idle
                   ? <Notice className="max-w-xl text-left">Chưa có ảnh nào trong {span} phút qua.{data.waiting > 0 && ` Còn khoảng ${int(data.waiting)} ảnh gửi trước đó đang chờ.`} Chạy <code>python -m services.ropctl replay</code> để phát lại lượt khám.</Notice>
                   : <>
-                    <p className="text-6xl leading-none font-semibold tracking-tight"><Num value={t.done} still={still} /></p>
+                    <p className="value text-6xl !leading-none"><Num value={t.done} still={still} /></p>
                     <p className="mt-1 mb-3">ảnh có dự đoán trong {span} phút</p>
                     {t.done > 0 && <DriftState now={data.drift_now} watched={data.drift_watched} />}
                   </>}
@@ -120,11 +115,11 @@ function Speed({ data, still }: { data: LiveData; still: boolean }) {
   const { total: t, latency_s: l } = data;
   const ran = t.done + t.failed;          // chi phí gồm cả ảnh lỗi
   const wait = (name: string, about: string, s: number | null, turn: number) => (
-    <Tile turn={turn} kind="glass" name={name} about={<span className="text-muted-foreground">{about}</span>} chart={<DelayScale seconds={s} over={l.over_max > 0} />}><span className="text-2xl whitespace-nowrap">{delay(s, l.over_max)}</span></Tile>
+    <Tile turn={turn} kind="glass" name={name} about={<span className="text-muted-foreground">{about}</span>} chart={<DelayScale seconds={s} over={l.over_max > 0} />}><span className="whitespace-nowrap">{delay(s, l.over_max)}</span></Tile>
   );
   return (
     <div className="flex min-w-0 flex-col gap-3 @min-[62rem]/content:col-start-3 @min-[62rem]/content:row-start-1">
-      <h2 className="!text-base">Vận hành {data.minutes.length} phút</h2>
+      <h2>Vận hành {data.minutes.length} phút</h2>
       <div className="grid flex-1 grid-cols-2 gap-3 @2xl/content:grid-cols-1">
         {wait("Độ trễ p50", "một nửa số ảnh", l.p50, 2)}
         {wait("Độ trễ p95", "95% số ảnh", l.p95, 3)}
@@ -143,14 +138,14 @@ function ByMinute({ rows }: { rows: LiveData["minutes"] }) {
     <Tabs.Root defaultValue="chart">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2>Ảnh theo phút</h2>
-        <Tabs.List aria-label="Cách xem số theo phút" className="flex gap-1 rounded-lg bg-muted p-1"><Tabs.Trigger value="chart" asChild><Button variant="segment" size="segment">Biểu đồ</Button></Tabs.Trigger><Tabs.Trigger value="table" asChild><Button variant="segment" size="segment">Theo phút</Button></Tabs.Trigger></Tabs.List>
+        <Tabs.List aria-label="Cách xem số theo phút" className="solid flex gap-1 rounded-full bg-muted p-1 text-foreground"><Tabs.Trigger value="chart" asChild><Button variant="segment" size="segment">Biểu đồ</Button></Tabs.Trigger><Tabs.Trigger value="table" asChild><Button variant="segment" size="segment">Theo phút</Button></Tabs.Trigger></Tabs.List>
       </div>
       <Tabs.Content value="chart" className="data-[state=inactive]:hidden"><Wave rows={rows} /></Tabs.Content>
       <Tabs.Content value="table" className="data-[state=inactive]:hidden">
-        <Table label="Số ảnh theo phút">
+        <Card flat className="!p-3"><Table label="Số ảnh theo phút">
           <TableHeader><tr><TableHead>Phút</TableHead>{COLUMNS.map((h) => <TableHead key={h} num>{h}</TableHead>)}</tr></TableHeader>
           <TableBody>{[...rows].reverse().map((r) => <TableRow key={r.minute}><TableCell className="num">{clock(r.minute)}</TableCell>{[r.queued, r.done, r.rop, r.low_confidence, r.failed, r.drift].map((n, i) => <TableCell key={i} num>{int(n)}</TableCell>)}</TableRow>)}</TableBody>
-        </Table>
+        </Table></Card>
       </Tabs.Content>
     </Tabs.Root>
   );

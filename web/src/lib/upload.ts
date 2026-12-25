@@ -78,5 +78,12 @@ export function predictionLook(u: Upload): Look | null {
   }
 }
 
+/** Nhóm của một ảnh trong bảng: đang chờ (đang xử lý, chưa chạy, hoặc chưa có mô hình), cần người xem lại, hay đã xong. */
+export type Stage = "wait" | "look" | "done";
+export function stage(u: Upload): Stage {
+  if (pending(u) || (u.state === "ready" && (u.prediction === "none" || u.prediction === "unavailable"))) return "wait";
+  return u.state === "ready" && u.prediction === "done" ? "done" : "look";
+}
+
 export const pending = (u: Upload) => u.state === "waiting" || u.prediction === "running";
-export const megabytes = (n: number) => `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(n / 1048576)} MB`;
+export const megabytes = (n: number) => (n < 104858 ? "< 0,1 MB" : `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(n / 1048576)} MB`);

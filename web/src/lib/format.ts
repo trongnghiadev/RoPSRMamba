@@ -23,6 +23,12 @@ export function day(iso: string) {
   return `${d}/${m}/${y}`;
 }
 
+/** Hai chữ đại diện của một mã: chữ đầu của hai phần cuối, "usr_qt_ostrava" thành "qo". */
+export function initials(id: string) {
+  const parts = id.split(/[^\p{L}\d]+/u).filter(Boolean);
+  return parts.length > 1 ? parts.slice(-2).map((p) => p[0]).join("") : id.slice(0, 2);
+}
+
 export const clock = (epochS: number) => new Date(epochS * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 export const date = (epochS: number) => new Date(epochS * 1000).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 

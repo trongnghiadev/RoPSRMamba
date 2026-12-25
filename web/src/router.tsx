@@ -43,5 +43,7 @@ export const plainSearch = {
 
 export const makeRouter = (history?: RouterHistory) => createRouter({
   routeTree: root.addChildren(routes), history, ...plainSearch,
+  // chỉ khi sang trang khác; đổi tham số trong cùng một trang thì không mờ đi (trình duyệt chưa hỗ trợ kiểu chuyển cảnh thì vẫn mờ)
+  defaultViewTransition: { types: ({ fromLocation, pathChanged }) => (fromLocation && pathChanged ? ["page"] : false) },
   trailingSlash: "always", scrollRestoration: true, defaultPreload: "intent", defaultPendingComponent: () => <Loading className="h-96" />, defaultErrorComponent: Broken,
 });

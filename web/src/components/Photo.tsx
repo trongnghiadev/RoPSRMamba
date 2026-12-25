@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Notice } from "@/components/Common";
+import { Notice, Segments } from "@/components/Common";
 import { Problem } from "@/components/Gate";
 import { Card } from "@/components/Glass";
 import { Button } from "@/components/ui/button";
@@ -86,7 +86,7 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
   const hot = heat && cam;
   const uncut = image.qc_flags.includes("fov_not_found");
   return (
-    <Card flat className="mx-auto w-full max-w-[640px] !p-3 @2xl/content:sticky @2xl/content:top-20 @2xl/content:max-w-[max(20rem,min(640px,calc(100vh-15rem)))] @2xl/content:!p-4"><figure>
+    <Card flat className="mx-auto w-full max-w-[640px] !p-3 @2xl/content:sticky @2xl/content:top-28 @2xl/content:max-w-[max(20rem,min(640px,calc(100vh-17rem)))] @2xl/content:!p-4"><figure>
       <div className="aspect-square w-full overflow-hidden rounded-lg bg-photo swap">
         {hot
           ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />
@@ -94,10 +94,10 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
       </div>
       <figcaption className="mt-3 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Cách xem ảnh">
+          <Segments aria-label="Cách xem ảnh">
           <Button variant="segment" size="segment" aria-pressed={!heat} onClick={plain}>Ảnh</Button>
           <Button variant="segment" size="segment" aria-pressed={heat} aria-disabled={busy} disabled={!model} aria-describedby={why ? "cam-why" : undefined} onClick={show}>{busy ? "Đang tính…" : "Grad-CAM"}</Button>
-          </div>
+          </Segments>
           {why && <span id="cam-why" className="note">{why}</span>}
         </div>
         {error}

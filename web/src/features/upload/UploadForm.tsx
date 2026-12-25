@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { cn } from "cn";
 import { Notice } from "@/components/Common";
-import { Card } from "@/components/Glass";
+import { Card, Chip } from "@/components/Glass";
 import { Problem } from "@/components/Gate";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -109,14 +109,15 @@ export function UploadForm({ org, cases, onSending, onNamed, onFailed }: { org: 
   return (
     <Card flat aria-labelledby="pick" className="space-y-5">
       <h2 id="pick">Chọn ảnh</h2>
-      <div className={cn("grid items-start gap-5", cases && "@4xl/content:grid-cols-[28fr_72fr] @4xl/content:gap-8")}>
+      <div className={cn("grid items-start gap-5", cases && "@min-[54rem]/content:grid-cols-[28fr_72fr] @min-[54rem]/content:gap-8")}>
       {cases && <PickCase org={org} value={caseId} onChange={setCaseId} disabled={!!sending} />}
-      <div className={cn("flex min-w-0 flex-col items-center gap-3 rounded-lg border border-dashed border-input bg-card p-6 text-center transition-colors duration-200 @2xl/content:py-10", over && "border-solid border-link bg-accent")}
+      <div className={cn("inset flex min-w-0 flex-col items-center gap-3 rounded-xl border border-dashed border-input p-6 text-center transition-colors duration-200 @2xl/content:py-10", over && "border-solid border-link !bg-accent")}
         onDragOver={(e) => { e.preventDefault(); setOver(!sending); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!sending) add([...e.dataTransfer.files]); }}>
         <input ref={input} type="file" multiple accept=".jpg,.jpeg,.png,.tif,.tiff" className="hidden" aria-label="Tệp ảnh" tabIndex={-1}
           onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; add(f); }} />
-        <Button variant={rows.length ? "outline" : "default"} disabled={!!sending} onClick={() => input.current?.click()}><ImagePlus aria-hidden="true" />{rows.length ? "Thêm ảnh" : "Chọn ảnh"}</Button>
+        <Chip className={cn("size-14 transition-transform duration-200 [&_svg]:size-6", over && "scale-110")}><ImagePlus /></Chip>
+        <Button variant={rows.length ? "outline" : "default"} disabled={!!sending} onClick={() => input.current?.click()}>{rows.length ? "Thêm ảnh" : "Chọn ảnh"}</Button>
         <p className="note">{over ? "Thả ra để thêm ảnh." : "hoặc kéo thả vào đây."} JPG, PNG, TIFF; tối đa 25 MB mỗi ảnh, {MAX_FILES} ảnh mỗi lần.</p>
       </div>
       </div>
@@ -127,7 +128,7 @@ export function UploadForm({ org, cases, onSending, onNamed, onFailed }: { org: 
             <TableBody>{rows.map((x) => (
               <TableRow key={x.key}>
                 <TableCell>{x.preview
-                  ? <a href={x.preview} target="_blank" rel="noreferrer" aria-label={`Mở lớn ${x.file.name}`} className="block h-28 w-36 overflow-hidden rounded-md bg-photo">
+                  ? <a href={x.preview} target="_blank" rel="noreferrer" aria-label={`Mở lớn ${x.file.name}`} className="block h-28 w-36 overflow-hidden rounded-lg bg-photo">
                       <img src={x.preview} alt="" className="size-full object-contain" /></a>
                   : <span className="note block w-36">{x.type === "image/tiff" ? "Trình duyệt không xem trước được TIFF. Hãy mở ảnh bằng phần mềm khác để kiểm tra." : "Không có bản xem"}</span>}</TableCell>
                 <TableCell className="min-w-40 [overflow-wrap:anywhere]">{x.file.name}<span className="note num block">{megabytes(x.file.size)}</span></TableCell>

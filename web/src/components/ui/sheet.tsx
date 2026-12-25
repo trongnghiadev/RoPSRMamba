@@ -12,17 +12,17 @@ function SheetContent({ className, children, ...props }: React.ComponentProps<ty
   const focus = useReturnFocus()
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay data-slot="sheet-overlay" className="fixed inset-0 z-50 bg-ink/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <SheetPrimitive.Overlay data-slot="sheet-overlay" className="fixed inset-0 z-50 bg-deep-2/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         aria-describedby={undefined}
         {...focus}
-        className={cn("fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-popover shadow-lg data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:duration-300 data-[state=open]:slide-in-from-left", className)}
+        className={cn("fixed inset-y-0 left-0 z-50 flex w-72 overflow-hidden rounded-r-xl max-w-[85vw] flex-col bg-popover shadow-lg data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:duration-300 data-[state=open]:slide-in-from-left", className)}
         {...props}
       >
         {children}
         <SheetPrimitive.Close asChild>
-          <Button variant="ghost" size="icon" className="absolute top-2 right-2" aria-label="Đóng menu"><XIcon aria-hidden="true" /></Button>
+          <Button variant="shell" size="icon" className="absolute top-3 right-3" aria-label="Đóng menu"><XIcon aria-hidden="true" /></Button>
         </SheetPrimitive.Close>
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>

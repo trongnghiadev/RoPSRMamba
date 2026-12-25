@@ -312,7 +312,7 @@ test("drift: bấm biểu đồ thì chọn đúng cửa sổ; nói đúng vư�
   const line = (n: number) => screen.getByText((_, e) => e?.tagName === "P" && e.textContent!.startsWith(`Cửa sổ ${n}:`)).textContent;
   await screen.findByRole("combobox");
   expect(line(12)).toMatch(/PSI 0,2, không vượt ngưỡng 0,5\./);
-  fireEvent.click(document.querySelectorAll("svg.plot .dot")[0]);
+  fireEvent.click(document.querySelectorAll("svg.plot .bar")[0]);
   expect(line(11)).toMatch(/PSI 0,9, vượt ngưỡng 0,5\./);
   d = drifted({ closed: 1, windows: [win(0.3)] });
   await act(() => vi.advanceTimersByTimeAsync(10_000));
@@ -377,9 +377,9 @@ test("drift: đặc trưng đang báo đứng đầu, rồi tới đặc trưng 
   open(<DriftPage />, { "/orgs/o/drift": () => reply(drifted({ closed: 1, alert: ["resolution"], features: Object.fromEntries(names.map((f) => [f, feature])),
     windows: [{ ...w, psi: { brightness: null, blur_lapvar: 1.7, resolution: 5 }, alert: ["resolution"], counts: Object.fromEntries(names.map((f) => [f, [40, 30, 30]])) }] })) });
   await screen.findByRole("heading", { name: "Đang có cảnh báo drift về cỡ ảnh" });
-  expect(screen.getAllByRole("heading", { level: 2 }).slice(2).map((h) => h.textContent)).toEqual(["Cỡ ảnh", "Độ nét", "Độ sáng"]);
+  expect(screen.getAllByRole("heading", { level: 2 }).slice(3).map((h) => h.textContent)).toEqual(["Cỡ ảnh", "Độ nét", "Độ sáng"]);
   const row = (n: string) => screen.getByRole("link", { name: n }).closest("li")!.textContent;
-  expect(row("Cỡ ảnh")).toMatch(/gấp 10 lần ngưỡng.*đang báo/);
+  expect(row("Cỡ ảnh")).toMatch(/Đang báo.*gấp 10 lần ngưỡng/);
   expect(row("Độ nét")).toMatch(/gấp 3,4 lần ngưỡng \(PSI 1,7, ngưỡng 0,5\)$/);
   expect(row("Độ sáng")).toMatch(/không đủ số đo$/);
   expect(screen.getByText(/Nên kiểm tra máy chụp và cách chụp/)).toBeTruthy();

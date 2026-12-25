@@ -40,11 +40,11 @@ function Detail({ id, timeline }: { id: string; timeline: boolean }) {
   return (
     <>
       <PageHead title={TITLE} back={back} />
-      <div className="grid items-start gap-4 @2xl/content:grid-cols-[55fr_45fr] @4xl/content:grid-cols-[45fr_55fr]">
+      <div className="grid items-start gap-4 @2xl/content:grid-cols-[55fr_45fr] @min-[54rem]/content:grid-cols-[45fr_55fr]">
         <Photo id={id} image={d} model={prediction.data?.model_version ?? null} simulated={!!prediction.data?.simulated} why={why} />
         <div className="grid min-w-0 gap-4">
           <Result {...prediction} />
-          <Card flat turn={2}><dl className="grid gap-x-8 gap-y-4 @xl/content:@max-2xl/content:grid-cols-2 @4xl/content:grid-cols-2">
+          <Card flat turn={2}><dl className="grid gap-3 @xl/content:@max-2xl/content:grid-cols-2 @min-[54rem]/content:grid-cols-2">
             <Fact name={d.source === "upload" ? "Nhãn" : "Nhãn của bộ dữ liệu"}>
               <div className="flex flex-wrap items-center gap-2"><RopBadge value={ropOf(d.label)}>{fullLabel(d.label)}</RopBadge>{d.qc_flags.includes("plus_mapping_unverified") && <Origin of="unconfirmed" />}</div>
               {notes.length > 0 && <p className="note mt-1">Lưu ý: {notes.join("; ")}</p>}
@@ -83,6 +83,7 @@ function Result({ data: p, error }: Got<Prediction>) {
             </div>
           )}
           <div className="min-w-0">
+            <p className="name mb-1">Kết luận</p>
             <RopBadge value={p.pred === "rop"} />
             {!has && <span className="ml-2 inline-flex gap-2">{marks}</span>}
             {has && known && <p className="mt-3">{score >= limit ? <>Điểm từ ngưỡng <span className="num">{bar(limit)}</span> trở lên.</> : <>Điểm dưới ngưỡng <span className="num">{bar(limit)}</span>.</>} Vạch trên cung là ngưỡng.</p>}
@@ -101,10 +102,10 @@ function SimilarImages({ id }: { id: string }) {
       <h2 className="flex flex-wrap items-center gap-3">Ảnh tương tự trong đơn vị {data?.simulated && <Origin of="simulated" />}</h2>
       <p className="note mt-2 mb-4">Đã bỏ các ảnh biết là của cùng bệnh nhân. Xếp theo độ giống của vector đặc trưng. Giống về hình ảnh không có nghĩa là cùng chẩn đoán.{data?.simulated ? " Vector đang dùng là giả lập." : ""}</p>
       {error ? <Problem error={error} /> : !data ? <Loading className="h-60" text="Đang tìm…" /> : data.results.length === 0 ? <Notice>Không có ảnh nào khác để so.</Notice> : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-6 text-sm @2xl/content:grid-cols-4 @4xl/content:grid-cols-8">{data.results.map((x) => (
+        <ul className="grid grid-cols-2 gap-3 text-sm @2xl/content:grid-cols-4 @2xl/content:gap-4">{data.results.map((x) => (
           <li key={x.image_id}>
-            <Link href={`/image/?id=${x.image_id}`} className="block rounded-md">
-              <span className="mb-2 block aspect-[4/3] w-full overflow-hidden rounded-md bg-photo"><Picture url={x.thumb} alt="" brief /></span>
+            <Link href={`/image/?id=${x.image_id}`} className="inset lift block h-full rounded-xl border border-transparent p-2 pb-3 @2xl/content:p-3">
+              <span className="mb-3 block aspect-[4/3] w-full overflow-hidden rounded-lg bg-photo"><Picture url={x.thumb} alt="" brief /></span>
               <RopBadge value={ropOf(x.label)}>{imageLabel(x.label)}</RopBadge>
               <span className="link mt-1 block">Độ giống <span className="num">{dec(x.score, 3)}</span>{x.duplicate ? ", gần như trùng" : ""}</span>
               <span className="note block">{x.device ?? "không ghi máy chụp"}{x.same_patient === null ? "; không rõ có cùng bệnh nhân" : ""}</span>
@@ -129,7 +130,7 @@ function Joint({ name, problems, last = false, children }: { name: string; probl
     <li className={cn("relative pb-5 pl-9", last && "pb-0")}>
       {!last && <span aria-hidden="true" className={cn("absolute top-6 bottom-0 left-[9px] border-l-2 border-input", bad && "border-dashed")} />}
       <Icon aria-hidden="true" className={cn("absolute top-0.5 left-0 size-5", bad ? "text-warning" : "text-success")} />
-      <h3 className="text-sm">{name}<span className="sr-only">{bad ? ": thiếu hoặc không khớp" : ": đủ"}</span></h3>
+      <h3>{name}<span className="sr-only">{bad ? ": thiếu hoặc không khớp" : ": đủ"}</span></h3>
       {problems.map((p) => <p key={p} className="text-sm font-medium">{problemText(p)}</p>)}
       <p className="text-sm [overflow-wrap:anywhere]">{children}</p>
     </li>

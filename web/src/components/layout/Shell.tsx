@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
-import { QuickSearch, ThemeSwitch } from "@/components/layout/Header";
+import { Account, QuickSearch, ThemeSwitch } from "@/components/layout/Header";
 import { Link } from "@/components/Link";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { IMAGE_PAGE, isAt, PAGES } from "@/lib/pages";
@@ -20,40 +20,46 @@ function useArrival() {
   }, [path]);
 }
 
-function Body({ children }: { children: React.ReactNode }) {
+/** Thanh đầu trang nổi. Dải bao quanh vẽ lại đúng phần biển sâu phía sau, nên nội dung cuộn lên thì khuất sau dải chứ không lòi ra ở mép. */
+const TopBar = ({ children }: { children: React.ReactNode }) => (
+  <div data-slot="topbar" className="deep sticky top-0 z-20 -mx-3 px-3 pt-3 pb-3 md:pt-4 md:pb-4">
+    <header className="float float-bar flex h-16 items-center gap-2 rounded-full px-2.5 sm:gap-3 sm:px-3">{children}</header>
+  </div>
+);
+
+function Stage({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <main id="main" tabIndex={-1} className="@container/content mx-auto w-full max-w-[90rem] flex-1 px-4 py-5 outline-none lg:px-6">
+    <div className="stage flex flex-1 flex-col">
+      <main id="main" tabIndex={-1} className="@container/content mx-auto w-full max-w-[96rem] flex-1 px-4 pt-6 pb-5 outline-none sm:px-6 lg:px-8 lg:pt-8">
         <LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user">{children}</MotionConfig></LazyMotion>
       </main>
-      <footer className="mx-auto w-full max-w-[90rem] px-4 pt-1 pb-4 lg:px-6"><p className="note max-w-none">Dữ liệu công khai đã khử định danh, người dùng mô phỏng. Không dùng để chẩn đoán.</p></footer>
-    </>
+      <footer className="mx-auto w-full max-w-[96rem] px-4 pt-1 pb-5 sm:px-6 lg:px-8"><p className="note max-w-none">Dữ liệu công khai đã khử định danh, người dùng mô phỏng. Không dùng để chẩn đoán.</p></footer>
+    </div>
   );
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me, signOut } = useSession();
   useArrival();
-  const skip = <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Tới nội dung</a>;
+  const skip = <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-card focus:px-4 focus:py-2 focus:text-card-foreground">Tới nội dung</a>;
   if (!me) return (
-    <div className="flex min-h-svh flex-col bg-background">
+    <div className="deep flex min-h-svh flex-col px-3 pb-3 md:px-4 md:pb-4">
       {skip}
-      <header className="mx-auto flex h-16 w-full max-w-[90rem] items-center justify-between px-4 lg:px-6"><Link href="/" className="inline-flex min-h-11 items-center text-lg font-semibold tracking-tight">ROP</Link><ThemeSwitch /></header>
-      <Body>{children}</Body>
+      <TopBar><Link href="/" className="inline-flex min-h-11 items-center rounded-full px-3 text-lg font-semibold tracking-tight">ROP</Link><div className="ml-auto"><ThemeSwitch /></div></TopBar>
+      <Stage>{children}</Stage>
     </div>
   );
   return (
     <SidebarProvider>
       {skip}
-      <AppSidebar me={me} signOut={signOut} />
+      <AppSidebar me={me} />
       <SidebarInset>
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur-lg md:rounded-t-xl">
+        <TopBar>
           <SidebarTrigger />
-          <div aria-hidden="true" className="h-6 w-px bg-border" />
           <QuickSearch me={me} signOut={signOut} />
-          <div className="ml-auto"><ThemeSwitch /></div>
-        </header>
-        <Body>{children}</Body>
+          <div className="ml-auto flex items-center gap-2"><ThemeSwitch /><Account me={me} signOut={signOut} /></div>
+        </TopBar>
+        <Stage>{children}</Stage>
       </SidebarInset>
     </SidebarProvider>
   );

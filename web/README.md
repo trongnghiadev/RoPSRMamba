@@ -61,7 +61,8 @@ npm --prefix web run dev
 
 **[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) mô tả đầy đủ màu, chữ, khoảng cách, component, biểu đồ, trạng thái và mẫu từng trang.** Đọc trước khi thêm hay sửa giao diện. Vài điều hay cần nhất:
 
-- Màu chủ đạo xanh nước biển, có nền sáng và nền tối. Mọi trang dùng thẻ phẳng (`Card` ở `src/components/Glass.tsx`); riêng trang trực tiếp giữ kính mờ, ô chuyển sắc và hình con mắt. Chữ trên các ô chuyển sắc luôn là màu `ink`, vì chữ trắng không đủ tương phản.
+- Màu chủ đạo xanh nước biển, có nền sáng và nền tối. Bốn lớp chồng nhau: biển sâu, khung nổi, sân khấu, thẻ kính (`Card` ở `src/components/Glass.tsx`). Trang trực tiếp giữ nền biển sáng, ô chuyển sắc và hình con mắt. Chữ trên các ô chuyển sắc luôn là màu `ink`, vì chữ trắng không đủ tương phản.
+- Chữ nằm thẳng trên sân khấu chỉ dùng `foreground`; chữ phụ và liên kết màu chỉ dùng trong thẻ.
 - Thanh bên thu gọn được (Ctrl+B), tìm nhanh bằng Ctrl+K. Xếp cột theo bề rộng phần nội dung (`@4xl/content:`), không theo màn hình.
 - Chuyển động dùng `motion`. Số chạy giữa hai lần đọc API, không tự dao động. Chuyển động lặp để trang trí chỉ có ở trang trực tiếp và có nút tạm dừng; mọi trang theo cài đặt giảm chuyển động của máy.
 - `public/eye.webp` là hình minh họa do `tools/draw_eye.py` tính bằng công thức, không lấy từ ảnh bệnh nhân.

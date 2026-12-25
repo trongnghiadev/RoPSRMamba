@@ -3,11 +3,11 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 const alertVariants = cva(
-  "grid w-full grid-cols-[auto_1fr] items-start gap-x-3 rounded-md px-4 py-3 text-base [&>svg]:mt-1 [&>svg]:size-4",
+  "grid w-full grid-cols-[auto_1fr] items-start gap-x-3 solid rounded-lg px-4 py-3 text-base [&>svg]:mt-1 [&>svg]:size-4",
   {
     variants: {
       variant: {
-        neutral: "border bg-muted [&>svg]:text-neutral",
+        neutral: "bg-muted [&>svg]:text-neutral",
         success: "bg-success-soft [&>svg]:text-success",
         warning: "bg-warning-soft [&>svg]:text-warning",
         error: "bg-error-soft [&>svg]:text-error",

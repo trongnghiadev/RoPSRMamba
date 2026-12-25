@@ -1,7 +1,7 @@
 import { against, headline, times, shares, status } from "@/lib/drift";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, loadSession, message, request, saveSession } from "@/lib/api";
-import { day, ticks } from "@/lib/format";
+import { day, initials, ticks } from "@/lib/format";
 import { delay } from "@/lib/live";
 import { type Cell, describe as text, grid, shade } from "@/lib/shared";
 import { labelText, positions, ropScore, rowOf, type Label, type Timeline, type Visit } from "@/lib/timeline";
@@ -136,4 +136,8 @@ test("drift: chỉ nói không có cảnh báo khi cửa sổ mới nhất đo �
 test("vạch chia nhỏ hơn 1 chỉ khi được phép", () => {
   expect(ticks(0.4, 4, 0)).toHaveLength(5);
   expect(ticks(2)).toEqual([0, 1, 2]);
+});
+
+test("hai chữ đại diện của tài khoản", () => {
+  expect(["usr_qt_ostrava", "u1", "đỗ an", "x"].map(initials)).toEqual(["qo", "u1", "đa", "x"]);
 });
