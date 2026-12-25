@@ -6,6 +6,7 @@ import { Fact, Loading, Notice, Origin, PageHead, Rop } from "@/components/Commo
 import { Gate, Problem } from "@/components/Gate";
 import { Card, CardHead, Dial } from "@/components/Card";
 import { Photo, Picture } from "@/components/Photo";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { bar, beside, day, dec } from "@/lib/format";
 import { flagNames, fullLabel, type Got, imageLabel, type ImageInfo, labelNotes, type Lineage, type Prediction, problemText, ropOf, type Similar, useGet } from "@/lib/image";
@@ -28,19 +29,29 @@ function Pick({ timeline, user }: { timeline: boolean; user: string }) {
   return <Detail key={`${user} ${id}`} id={encodeURIComponent(id)} timeline={timeline} />;
 }
 
+const COLUMNS = "grid items-start gap-4 @2xl/content:grid-cols-[55fr_45fr] @min-[54rem]/content:grid-cols-[45fr_55fr]";
+
+/** Khung chờ cùng bố cục với trang thật, để chân trang không bị đẩy đi khi dữ liệu về. */
+const Waiting = () => (
+  <div role="status">
+    <span className="sr-only">Đang tải…</span>
+    <div className={COLUMNS}><Skeleton className="mx-auto aspect-square w-full max-w-[640px]" /><div className="grid gap-4"><Skeleton className="h-64" /><Skeleton className="h-80" /></div></div>
+  </div>
+);
+
 function Detail({ id, timeline }: { id: string; timeline: boolean }) {
   const image = useGet<ImageInfo>(`/images/${id}`);
   const prediction = useGet<Prediction>(`/images/${id}/prediction`);
   const d = image.data;
   if (image.error) return <><PageHead title={TITLE} /><Problem error={image.error} /></>;
-  if (!d) return <><PageHead title={TITLE} /><Loading className="mx-auto aspect-square w-full max-w-[544px]" /></>;
+  if (!d) return <><PageHead title={TITLE} /><Waiting /></>;
   const flags = flagNames([...d.qc_flags, ...(prediction.data?.flags ?? [])]), notes = labelNotes(d.qc_flags);
   const back = timeline && d.case_id && <Link href={`/timeline/?case=${encodeURIComponent(d.case_id)}`} className="link inline-flex min-h-6 items-center gap-1"><ArrowLeft className="size-4" aria-hidden="true" />Dòng thời gian của bệnh nhân</Link>;
   const why = noPrediction(prediction.error) ? "Cần có dự đoán trước khi tính Grad-CAM." : prediction.error ? "Chưa đọc được dự đoán nên chưa tính được Grad-CAM." : null;
   return (
     <>
       <PageHead title={TITLE} back={back} />
-      <div className="grid items-start gap-4 @2xl/content:grid-cols-[55fr_45fr] @min-[54rem]/content:grid-cols-[45fr_55fr]">
+      <div className={COLUMNS}>
         <Photo id={id} image={d} model={prediction.data?.model_version ?? null} simulated={!!prediction.data?.simulated} why={why} />
         <div className="grid min-w-0 gap-4">
           <Result {...prediction} />
