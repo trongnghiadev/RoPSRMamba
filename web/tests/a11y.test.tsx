@@ -133,8 +133,10 @@ test("mô phỏng nhận diện: dừng được, và đứng yên khi máy đ�
   expect(shown()).toBe("/scan-still.webp");
   for (const [now, src] of [[false, "/scan.webp"], [true, "/scan-still.webp"]] as const) {          // đổi cài đặt lúc trang đang mở
     calm = now;
-    act(() => heard.forEach((f) => f()));
-    expect(shown()).toBe(src);
+    await waitFor(() => {          // trang có thể chưa kịp đăng ký lắng nghe lúc nút vừa hiện ra
+      act(() => heard.forEach((f) => f()));
+      expect(shown()).toBe(src);
+    });
   }
 });
 
