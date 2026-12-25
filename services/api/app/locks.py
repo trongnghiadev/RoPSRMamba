@@ -5,10 +5,16 @@ và chỉ được nhận khi lớn hơn `last_fence` đã ghi. Không dùng Red
 """
 import secrets
 
-# SET NX PX rồi INCR fence trong một lượt gọi; không lấy được thì trả nil
+# SET NX PX rồi INCR fence trong một lượt gọi; không lấy được thì trả nil.
+# ARGV[3] là fence lớn nhất MongoDB đã nhận: Redis mất dữ liệu thì đếm tiếp từ đó, không đếm lại từ 1
 ACQUIRE = """
 if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then
-  return redis.call('INCR', KEYS[2])
+  local f = redis.call('INCR', KEYS[2])
+  if f <= tonumber(ARGV[3]) then
+    f = tonumber(ARGV[3]) + 1
+    redis.call('SET', KEYS[2], f)
+  end
+  return f
 end
 return false
 """
@@ -23,9 +29,12 @@ class Lock:
         self.key, self.fence_key = f"lock:{name}", f"fence:{name}"
         self.token, self.fence = None, None
 
-    def acquire(self):
+    def acquire(self, last_fence=0):
+        """`last_fence`: giá trị đang ghi ở document được bảo vệ. Không truyền thì sau khi Redis mất dữ liệu, mọi lần ghi bị từ chối
+        cho tới khi bộ đếm vượt lại số cũ. Chỉ giúp chạy tiếp được: số cấp trước đó mà chưa ghi có thể lớn hơn số mới, nên khi ghi phải
+        truyền `read_fence`."""
         token = secrets.token_hex(16)
-        f = self.r.eval(ACQUIRE, 2, self.key, self.fence_key, token, self.ttl_ms)
+        f = self.r.eval(ACQUIRE, 2, self.key, self.fence_key, token, self.ttl_ms, int(last_fence or 0))
         if f is None:
             return None
         self.token, self.fence = token, int(f)
@@ -38,8 +47,16 @@ class Lock:
         return bool(self.token) and self.r.eval(EXTEND, 1, self.key, self.token, int(ttl_ms or self.ttl_ms)) == 1
 
 
-def fenced_update(coll, _id, fence, fields):
-    """Ghi có điều kiện fence; trả False khi một tiến trình giữ khóa mới hơn đã ghi trước (mình đã mất khóa)."""
-    res = coll.update_one({"_id": _id, "$or": [{"last_fence": {"$lt": fence}}, {"last_fence": {"$exists": False}}]},
-                          {"$set": dict(fields, last_fence=fence)})
-    return res.modified_count == 1
+def fenced_update(coll, _id, fence, fields, read_fence=None):
+    """Ghi có điều kiện fence; trả False khi một tiến trình giữ khóa mới hơn đã ghi trước (mình đã mất khóa).
+
+    `read_fence`: `last_fence` đã đọc sau khi lấy khóa, trước khi làm (0 nếu chưa có). Nên luôn truyền. Chỉ so lớn hơn thì người giữ khóa cũ
+    vẫn ghi được khi người mới đã đọc mà chưa ghi, và cả hai lần ghi đều được nhận."""
+    unset = {"last_fence": {"$exists": False}}
+    if read_fence is None:
+        cond = {"$or": [{"last_fence": {"$lt": fence}}, unset]}
+    elif fence <= read_fence:
+        return False
+    else:
+        cond = {"last_fence": read_fence} if read_fence else {"$or": [{"last_fence": 0}, unset]}
+    return coll.update_one({"_id": _id, **cond}, {"$set": dict(fields, last_fence=fence)}).modified_count == 1

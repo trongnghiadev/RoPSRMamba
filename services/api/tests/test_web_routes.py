@@ -94,6 +94,28 @@ def test_dev_login_refuses_aws(monkeypatch):
         app()
 
 
+def test_permissions_are_read_once_without_redis(db):
+    c, head = app(), token(db, "doc")
+    assert c.get("/me", headers=head).status_code == 200
+    queries = lambda: db.client.admin.command("serverStatus")["opcounters"]["query"]       # noqa: E731
+    before = queries()
+    c.get("/me", headers=head)
+    assert queries() - before == 2                                            # người dùng và đơn vị, mỗi thứ một lần
+
+
+@needs_redis
+def test_permissions_changed_while_filling_the_cache(db, rds):
+    api = create_app(MONGO_URI, DB, REDIS_URL)
+    cache, head, real = api.state.cache, token(db, "doc"), api.state.cache.set_json
+
+    def set_json(key, value, ttl):                                             # quyền đổi sau khi đọc, trước khi ghi cache
+        if key == "perm:doc":
+            db.users.update_one({"_id": "doc"}, {"$set": {"status": "disabled"}})
+        real(key, value, ttl)
+    cache.set_json = set_json
+    assert TestClient(api).get("/me", headers=head).json()["detail"] == "user_disabled" and not rds.exists("perm:doc")
+
+
 def test_patients(db):
     c = app()
     r = c.get("/orgs/o1/patients", headers=token(db, "doc"))

@@ -853,3 +853,88 @@ Giới hạn:
   94–100 % số lần. Phép kiểm này chỉ nói về trường hợp không có liên hệ, không chứng minh độ rộng ±18 ở Ostrava là đúng.
 - Nhãn ROP có hay không là nhãn thống nhất từ các bộ dữ liệu, mỗi bộ gán theo cách riêng. HVDROPDB không có mã bệnh nhân và FARFUM không có nhãn ROP nên
   không vào bảng đầu.
+
+## E12: cache Redis (cục bộ, 25/12/2026)
+
+`e12_cache.py`: API thật chạy bằng uvicorn, gọi qua HTTP, trên bản sao `rop_e12` và Redis DB 11 (cả hai tự xóa khi xong). Một đơn vị, ROP-VL.
+
+```powershell
+python -m experiments.e12_cache latency    # khoảng 1 phút mỗi phần
+python -m experiments.e12_cache session
+python -m experiments.e12_cache revoke
+python -m experiments.e12_cache down
+```
+
+Độ trễ p50 / p95 (ms) và số lệnh MongoDB cho mỗi yêu cầu. "Trượt" là trượt key dữ liệu; quyền và mô hình đang dùng vẫn nằm trong cache:
+
+| Route | Có cache | Trượt | Không cache | 10 người cùng lúc: có / không cache (p50) | Lệnh MongoDB: có / trượt / không |
+|---|---|---|---|---|---|
+| Trạng thái job | 3,4 / 4,5 | 5,2 / 7,1 | 5,0 / 6,9 | 16,5 / 22,9 | 0 / 1 / 3 |
+| Dự đoán của ảnh | 5,1 / 7,0 | 6,9 / 9,0 | 6,8 / 9,0 | 22,7 / 30,9 | 1 / 2 / 5 |
+| Danh sách ca | 4,0 / 5,4 | 8,3 / 11,0 | 7,1 / 9,1 | 20,1 / 29,5 | 0 / 1 / 3 |
+| Dashboard | 3,3 / 5,0 | 20,1 / 26,6 | 20,2 / 24,2 | 16,0 / 56,9 | 0 / 4 / 6 |
+
+- **Cache đáng nhất ở dashboard** (nhanh hơn 6 lần). Ba route kia chỉ nhanh hơn 1,3–1,8 lần vì truy vấn đã có index và MongoDB nằm cùng máy.
+- **Lợi ích chính là bớt việc cho MongoDB.** Mười phiên giả lập trong 30 giây (hỏi trạng thái job mỗi 2 giây, mở một ảnh mỗi giây, danh sách ca và dashboard mỗi
+  10 giây), 476 yêu cầu: 356 lệnh MongoDB khi có cache, 2.046 khi không, tức ít hơn 5,7 lần. Tỉ lệ trúng: quyền 99 %, danh sách ca 95 %, job 94 %, dự đoán 90 %,
+  dashboard 83 %. Các tỉ lệ này phụ thuộc cách dùng giả định.
+- **Số lệnh Redis cao hơn dự tính:** 4–5 lệnh cho mỗi yêu cầu, thiết kế ước tính 2. Bản đầu còn cao hơn, 6–7, vì bộ đếm tần suất gói trong `MULTI`/`EXEC` không cần thiết;
+  đã bỏ. Nếu hạn mức 500 nghìn lệnh mỗi tháng tính từng lệnh thì đủ khoảng 100–125 nghìn yêu cầu, không phải 200 nghìn.
+- **Thu hồi quyền:** 40 lần đổi quyền, bốn luồng hỏi liên tục, cache quyền bị xóa liên tục để ép nạp lại đúng lúc đổi. Trong 1.007 câu hỏi gửi sau khi lệnh đổi quyền trả lời,
+  không câu nào còn vào được bằng token cũ. Lệnh đổi quyền mất 38 ms (p50). Đối chứng không xóa key: 1.438/1.438 câu vẫn vào được, nên phép đo có phát hiện được lỗi.
+- **Redis bị ngắt hoặc treo trong 8 giây:** không yêu cầu nào lỗi (955 và 951 yêu cầu). Mỗi lần API thử lại Redis thì một yêu cầu mất tới 225–239 ms, các yêu cầu khác chỉ chậm
+  bằng khi không có cache. API thử lại sau mỗi 5 giây, nên dùng lại cache trong vòng khoảng 5 giây sau khi Redis chạy lại.
+
+Phép đo tìm ra một việc thừa đã sửa: khi không có Redis, API vẫn đọc quyền lần thứ hai để canh cache (5 lệnh MongoDB cho mỗi lần hỏi trạng thái job, nay còn 3).
+
+Giới hạn: MongoDB, Redis và API cùng một máy, không có độ trễ mạng tới Atlas và Upstash. Độ trễ tuyệt đối đổi tới 1,5 lần giữa các lần chạy khi máy bận, chỉ nên so các cột với nhau.
+Phần phiên giả lập chạy một lần mỗi cấu hình. Thu hồi quyền chỉ đo với một tiến trình API và Redis đang chạy; nếu Redis lỗi đúng lúc đổi quyền, tiến trình khác có thể còn cho xem
+theo quyền cũ tối đa 15 phút.
+
+## E18: khóa phân tán (cục bộ, 25/12/2026)
+
+`e18_locks.py`, trên database nháp `rop_e18` và Redis DB 12. Tách hai yếu tố: khóa (không, lease trong MongoDB, Redis) và cách ghi (kiểm rồi ghi, hay ghi có điều kiện trong MongoDB).
+
+```powershell
+python -m experiments.e18_locks burst      # khoảng 1 phút mỗi phần
+python -m experiments.e18_locks stall
+python -m experiments.e18_locks outage
+python -m experiments.e18_locks latency
+```
+
+200 yêu cầu cùng lúc, 5 đợt (10 và 50 yêu cầu cho cùng kết luận). "Làm" là số lần làm việc nặng, trung vị:
+
+| Tình huống | Không khóa, kiểm rồi ghi | Không khóa, ghi có điều kiện | Lease MongoDB | Khóa Redis |
+|---|---|---|---|---|
+| Job đồng bộ J1 | làm 129, **sai 5/5 đợt** (dữ liệu ghi lặp) | làm 132, đúng | làm 1, đúng | làm 1, đúng |
+| Kích hoạt mô hình | 67 lần được nhận, **sai 5/5** | 1 lần được nhận | 1 | 1 |
+| Ngân sách ε (đủ cho 4 câu) | 200 câu được trả lời, **sai 5/5** | đúng 4 câu | 1 câu, còn lại phải hỏi lại | như lease |
+| Nạp lại cache dashboard | chạy truy vấn 200 lần | – | 1 lần | 1 lần |
+| Phiên phát lại | 200 phiên chồng nhau, **sai 5/5** | – | 1 phiên | 1 phiên |
+
+Tiêm lỗi, mỗi ô 10 lần. Kịch bản ép đúng thứ tự xấu nhất, nên kết quả cho biết có chặn được không, không phải xác suất xảy ra:
+
+| Lỗi | Kiểm rồi ghi, dù có khóa | Ghi có điều kiện |
+|---|---|---|
+| Người giữ khóa treo quá TTL, người mới đã làm xong | sai 10/10 ở cả ba tình huống | 0/10 |
+| Người giữ khóa tỉnh lại và ghi trước khi người mới ghi | sai 10/10 ở cả ba | 0/10; riêng job **chỉ so fencing token thì vẫn sai 10/10** |
+| Redis bị ngắt khi có 11 yêu cầu cùng lúc | sai 10/10 | 0/10 |
+
+| Lấy khóa, p50 / p95 (ms) | 1 luồng | 10 luồng |
+|---|---|---|
+| Lease MongoDB | 3,0 / 4,0 | 5,4 / 8,3 |
+| Khóa Redis | 0,6 / 0,8 | 1,5 / 2,7 |
+
+- **Tính đúng đến từ ghi có điều kiện, không đến từ khóa.** Không khóa mà ghi có điều kiện thì không sai lần nào; có khóa mà kiểm rồi ghi thì sai ngay khi khóa hết hạn hoặc Redis mất.
+- **Khóa chỉ để khỏi làm thừa,** và ở việc này lease MongoDB làm tốt như Redis. Redis hơn ở chỗ lấy khóa nhanh khoảng 5 lần trên máy này và không tốn thao tác MongoDB (lease tốn 2). Hai bên
+  không bền như nhau: lease được ghi xuống đĩa trước khi trả lời.
+- **Khóa ngân sách ε làm người dùng phải hỏi lại:** gửi song song thì chỉ một câu được nhận dù ngân sách đủ bốn.
+
+Ba lỗi tìm ra và đã sửa trong `services/api/app`:
+
+1. Chỉ so fencing token lớn hơn thì chưa đủ: người giữ khóa cũ ghi trước khi người mới ghi thì cả hai đều được nhận. `fenced_update` nay nhận thêm `read_fence`, số đã đọc trước khi làm.
+2. Redis mất dữ liệu thì bộ đếm fencing chạy lại từ 1, và mọi lần chạy bị từ chối cho tới khi vượt số cũ (sau 50 lần chạy thì bị từ chối 50 lần). `Lock.acquire(last_fence)` đếm tiếp từ số trong MongoDB.
+3. `get_or_fill` không đọc lại cache sau khi lấy được khóa, nên yêu cầu tới trễ có lúc chạy lại truy vấn (2 lần thay vì 1, ở 200 yêu cầu).
+
+Giới hạn: 200 luồng trong một tiến trình, không phải 200 Lambda. `fenced_update` chưa có job nào gọi: J1 vẫn chưa có khóa. Ở mô hình và ngân sách ε, lúc treo nằm trước cả lệnh ghi có điều kiện; bằng
+chứng về ghi chen nhau lấy từ phần bắn đồng thời và phần Redis bị ngắt. Chưa đo số byte Athena quét. Cần đo lại trên Atlas, Upstash và Lambda.

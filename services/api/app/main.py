@@ -132,7 +132,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         perm = cache.get_json(key) if reading else None
         if perm is None:
             perm = permissions(p["sub"])
-            if reading:
+            if reading and cache.usable:             # không có Redis thì không ghi gì, nên không cần đọc lại
                 cache.set_json(key, perm, PERM_TTL)
                 now = permissions(p["sub"])          # quyền bị đổi giữa lúc đọc và lúc ghi cache thì bản vừa ghi đã cũ
                 if now != perm:

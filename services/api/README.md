@@ -62,7 +62,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 - **Điều cần rà về bảo mật** (`GET /admin/security`): chỉ kiểm những gì đọc được trong MongoDB và cấu hình của API, không thay cho kiểm tra IAM, mạng hay phụ thuộc. Quyền hỗ trợ (`support_grants`) mới được liệt kê, chưa route nào mở ca theo quyền đó.
 - **Rate limit:** `rl:{user}:{route}:{phút}` bằng `INCR` + `EXPIRE`, mặc định 120 request/phút (`RATE_LIMIT_PER_MIN`).
 - **Redis chỉ là cache:** lỗi Redis coi như trượt cache, API đọc MongoDB. Sau một lỗi, API bỏ qua Redis ít nhất 5 s (lâu hơn nếu lần lỗi chậm). Đo trên prototype: request đầu tiên sau khi tắt container Redis mất 8 s (chờ tra DNS tên `redis`), các request sau khoảng 7 ms.
-- **Khóa phân tán** (`app/locks.py`): `SET NX PX` + `INCR fence` trong một script Lua; nhả và gia hạn đều so token. Tính đúng do MongoDB giữ bằng `fenced_update` (`last_fence`).
+- **Khóa phân tán** (`app/locks.py`): `SET NX PX` + `INCR fence` trong một script Lua; nhả và gia hạn đều so token. Tính đúng do MongoDB giữ bằng `fenced_update`: đọc `last_fence` của document, truyền vào `acquire(last_fence)` (Redis mất dữ liệu thì bộ đếm chạy tiếp); có khóa rồi đọc lại và truyền vào `read_fence` khi ghi. Số đo ở E12 và E18, `experiments/README.md`.
 - **Token giả lập:** người dùng mô phỏng không có mật khẩu. `python -m services.api.mint_token <user_id>` in token; trang web dùng `POST /dev/login`, chỉ mở khi `DEV_LOGIN=1`.
 
 Test chạy trên bản sao `rop_api_test` (không đụng `rop_ops`) và Redis DB 15. Có test ép khóa hết hạn giữa chừng: tiến trình cũ ghi với fence cũ bị MongoDB từ chối.
