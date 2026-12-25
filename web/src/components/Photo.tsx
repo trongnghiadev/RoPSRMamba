@@ -32,6 +32,9 @@ const alarm = (text: string) => <Notice kind="error">{text}</Notice>;
 
 /** `model`: mô hình của dự đoán đang hiện trên trang. Bản đồ nhiệt của mô hình khác không được đặt cạnh dự đoán đó.
  *  `why`: lý do chưa bấm được Grad-CAM. */
+/** Bề rộng khung ảnh, chung với khung chờ của trang. */
+export const PHOTO_WIDTH = "mx-auto w-full max-w-[640px] @2xl/content:max-w-[max(20rem,min(640px,calc(100vh-17rem)))]";
+
 export function Photo({ id, image, model, simulated, why }: { id: string; image: ImageInfo; model: string | null; simulated: boolean; why: string | null }) {
   const [cam, setCam] = useState<GradCam | null>(null);
   const [heat, setHeat] = useState(false);
@@ -86,7 +89,7 @@ export function Photo({ id, image, model, simulated, why }: { id: string; image:
   const hot = heat && cam;
   const uncut = image.qc_flags.includes("fov_not_found");
   return (
-    <Card className="mx-auto w-full max-w-[640px] !p-3 @2xl/content:sticky @2xl/content:top-20 @2xl/content:max-w-[max(20rem,min(640px,calc(100vh-17rem)))] @2xl/content:!p-4"><figure>
+    <Card className={`${PHOTO_WIDTH} !p-3 @2xl/content:sticky @2xl/content:top-20 @2xl/content:!p-4`}><figure>
       <div className="aspect-square w-full overflow-hidden rounded-lg bg-photo swap">
         {hot
           ? <Picture key="cam" url={cam.url} alt="Ảnh đáy mắt phủ bản đồ nhiệt Grad-CAM" renew={async () => { const g = await read(); return other(g.model_version) ? null : g.url; }} />

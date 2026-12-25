@@ -383,7 +383,7 @@ Biểu tượng lấy từ Lucide, 16px ở mọi chỗ, 20px ở chuỗi truy v
 | `Input` | ô gõ chữ | luôn có nhãn |
 | `AlertDialog` | nền của `Confirm` | không dùng trực tiếp |
 | `Alert` | nền của `Notice` | không dùng trực tiếp |
-| `Skeleton` | nền của `Loading` | không dùng trực tiếp |
+| `Skeleton` | nền của `Loading` | không dùng trực tiếp, trừ khung chờ nhiều phần của trang chi tiết ảnh |
 | `Sidebar` | nền của `AppSidebar` | Ctrl+B để thu gọn hay mở, nhớ trên máy |
 | `Sheet` | thanh bên trên màn hình nhỏ | đóng bằng Esc, bấm ra ngoài hoặc chọn trang |
 | `DropdownMenu` | menu tài khoản, menu đổi nền | |
@@ -470,7 +470,7 @@ Không dùng thư viện biểu đồ, khác với shadcn-admin (Recharts): các
 
 | Trạng thái | Cách hiện |
 |---|---|
-| Đang tải lần đầu | `Loading` ở chỗ nội dung sẽ hiện |
+| Đang tải lần đầu | `Loading` ở chỗ nội dung sẽ hiện; trang nhiều phần thì khung chờ cao gần bằng trang thật để chân trang không bị đẩy đi |
 | Trống | `Notice` nói vì sao trống, và làm gì tiếp nếu có việc để làm |
 | Một phần lỗi | `Problem` ở đúng phần đó; phần còn lại vẫn dùng được |
 | Đọc lại bị lỗi | giữ số cũ, làm mờ còn 85%, thêm câu "Số bên dưới là lần đọc được gần nhất." (trang tải ảnh: "Bảng bên dưới…"); số vẫn ghi đúng khoảng xem của nó |
