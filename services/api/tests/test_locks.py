@@ -55,6 +55,35 @@ def test_stale_holder_write_rejected(rds, runs):
 
 
 @needs_redis
+def test_stale_holder_writing_first_does_not_let_both_in(rds, runs):
+    """A treo quá TTL, B đã đọc trạng thái cũ, rồi A tỉnh lại và ghi trước: fence của A chưa bị ai vượt nên A được nhận, và B phải bị từ chối."""
+    a, b = Lock(rds, "job:J1", 100), Lock(rds, "job:J1", 5000)
+    fa = a.acquire()
+    time.sleep(0.15)
+    fb = b.acquire()
+    assert fenced_update(runs, "J1", fa, {"by": "a"}, read_fence=0) is True               # cả hai đều đọc khi chưa ai ghi
+    assert fenced_update(runs, "J1", fb, {"by": "b"}, read_fence=0) is False
+    assert runs.find_one({"_id": "J1"})["by"] == "a"
+    assert fenced_update(runs, "J1", fb + 1, {"by": "c"}, read_fence=fa) is True           # đọc lại rồi thì ghi được
+
+
+@needs_redis
+def test_fence_continues_after_redis_loses_its_data(rds, runs):
+    runs.update_one({"_id": "J1"}, {"$set": {"last_fence": 40}})
+    rds.flushdb()
+    a = Lock(rds, "job:J1", 5000)
+    assert fenced_update(runs, "J1", a.acquire(), {"by": "a"}) is False          # đếm lại từ 1: bị từ chối oan
+    a.release()
+    b, c = Lock(rds, "job:J1", 5000), Lock(rds, "job:J1", 5000)
+    assert b.acquire(last_fence=40) == 41 and fenced_update(runs, "J1", 41, {"by": "b"}) is True
+    b.release()
+    assert c.acquire(last_fence=7) == 42                                         # số cũ hơn không kéo bộ đếm lùi lại
+    # người giữ số 60 từ trước khi Redis mất dữ liệu, chưa ghi: số lớn hơn nhưng đã đọc trạng thái cũ
+    assert fenced_update(runs, "J1", 60, {"by": "old"}, read_fence=40) is False
+    assert Lock(rds, "job:J2", 5000).acquire(last_fence=None) == 1               # document mới chưa có last_fence
+
+
+@needs_redis
 def test_single_flight_one_fill(rds):
     c, calls, out = Cache(REDIS_URL), [], []
 
@@ -68,6 +97,22 @@ def test_single_flight_one_fill(rds):
     assert len(calls) == 1
     assert all(v == {"n": 42} for v, _ in out)
     assert sorted({how for _, how in out}) == ["fill", "waited"]
+
+
+@needs_redis
+def test_late_miss_does_not_fill_again(rds):
+    """Đọc trượt, rồi tới lúc lấy được khóa thì người khác đã nạp xong: phải dùng bản đó, không tính lại."""
+    c, calls = Cache(REDIS_URL), []
+    real, first = c.get_json, [True]
+
+    def get_json(key):
+        if first.pop() if first else False:
+            c.set_json(key, {"n": 42}, 60)             # người khác nạp ngay sau lần đọc trượt này
+            return None
+        return real(key)
+    c.get_json = get_json
+    assert c.get_or_fill("dash:q1:dv1", 60, lambda: calls.append(1) or {"n": 0}) == ({"n": 42}, "waited")
+    assert not calls and rds.get("lock:fill:dash:q1:dv1") is None
 
 
 def test_redis_down_lock_raises_and_cache_falls_back():

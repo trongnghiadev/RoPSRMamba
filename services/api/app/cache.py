@@ -77,7 +77,7 @@ class Cache:
         key = f"rl:{user_id}:{route}:{int(time.time() // 60)}"
 
         def f(r):
-            p = r.pipeline()
+            p = r.pipeline(transaction=False)      # một lượt gửi, không cần MULTI/EXEC: hai lệnh thay vì bốn
             p.incr(key)
             p.expire(key, 60)
             return p.execute()[0]
@@ -111,6 +111,9 @@ class Cache:
             return json.loads(json.dumps(fill(), default=str)), "no_cache"
         if got is not None:
             try:
+                v = self.get_json(key)                 # người trước vừa nạp xong rồi nhả khóa, sau lần đọc trượt ở trên
+                if v is not None:
+                    return v, "waited"
                 val = json.loads(json.dumps(fill(), default=str))
                 self.set_json(key, val, ttl)
                 return val, "fill"
