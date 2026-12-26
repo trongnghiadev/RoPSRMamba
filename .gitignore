@@ -10,6 +10,9 @@ seed/rop_ops/
 work/
 infra/cdk.out/
 
+# Địa chỉ trang web đang chạy, chỉ để trên máy deploy
+infra/cdk.context.json
+
 # Bí mật
 .env
 .env.*

@@ -2,6 +2,7 @@
   "app": "python3 app.py",
   "context": {
     "retainData": "true",
+    "cloudFront": "false",
     "@aws-cdk/core:defaultCrossStackReferences": "strong",
     "@aws-cdk/aws-s3:serverAccessLogsUseBucketPolicy": true
   }

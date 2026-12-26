@@ -587,10 +587,26 @@ def test_browser_upload_only_from_the_given_site():
 
 # ---------- RopServe ----------
 
-@pytest.fixture(scope="module")
-def serve():
-    app, *_ = synth()
+def serve_app(front):
+    app, *_ = synth(cloudFront=front)
     return app, Template.from_stack(app.node.find_child("RopServe"))
+
+
+@pytest.fixture(scope="module")
+def cdn():
+    """Có CloudFront, đúng đề tài."""
+    return serve_app("true")
+
+
+@pytest.fixture(scope="module")
+def gateway():
+    """API Gateway phục vụ luôn trang web."""
+    return serve_app("false")
+
+
+@pytest.fixture(scope="module", params=["cdn", "gateway"])
+def serve(request):
+    return request.getfixturevalue(request.param)
 
 
 def one(t, kind):
@@ -601,7 +617,9 @@ def test_serve_only_the_sign_in_route_takes_a_cognito_token(serve):
     """Route đổi token phải có JWT authorizer. Mọi route còn lại dùng token của API, API tự kiểm."""
     t = serve[1]
     routes = {v["Properties"]["RouteKey"]: v["Properties"] for v in resources(t, "AWS::ApiGatewayV2::Route").values()}
-    assert set(routes) == {"POST /api/auth/token", "ANY /api/{proxy+}"}
+    site = {k for k in routes if not k.split()[1].startswith("/api/")}
+    assert set(routes) - site == {"POST /api/auth/token", "ANY /api/{proxy+}"} 
+    assert site == ({"GET /", "GET /{proxy+}"} if "AWS::CloudFront::Distribution" not in {v["Type"] for v in resources(t).values()} else set())
     assert routes["POST /api/auth/token"]["AuthorizationType"] == "JWT" and routes["ANY /api/{proxy+}"].get("AuthorizationType", "NONE") == "NONE"
     jwt = one(t, "AWS::ApiGatewayV2::Authorizer")
     client, = resources(t, "AWS::Cognito::UserPoolClient")
@@ -619,8 +637,8 @@ def test_serve_users_are_created_by_an_admin(serve):
     assert all(flat(u).startswith("https://") and flat(u).endswith("/sign-in/") for u in client["CallbackURLs"] + client["LogoutURLs"])
 
 
-def test_serve_site_is_private_and_api_is_never_cached(serve):
-    t = serve[1]
+def test_serve_site_is_private_and_api_is_never_cached(cdn):
+    t = cdn[1]
     site = one(t, "AWS::S3::Bucket")
     assert set(site["PublicAccessBlockConfiguration"].values()) == {True} and "WebsiteConfiguration" not in site
     conf = one(t, "AWS::CloudFront::Distribution")["DistributionConfig"]
@@ -633,10 +651,106 @@ def test_serve_site_is_private_and_api_is_never_cached(serve):
     assert [(s["Action"], s["Principal"]) for s in reads] == [("s3:GetObject", {"Service": "cloudfront.amazonaws.com"})] and "AWS:SourceArn" in flat(list(reads[0]["Condition"]["StringEquals"]))
 
 
-def test_serve_csp(serve):
+def function(t, name):
+    return next(v["Properties"] for v in resources(t, "AWS::Lambda::Function").values() if v["Properties"].get("FunctionName") == name)
+
+
+def test_serve_both_ways_send_the_same_security_headers(cdn, gateway):
+    sent = flat(function(gateway[1], "rop-site")["Environment"]["Variables"]["HEADERS"])
+    conf = one(cdn[1], "AWS::CloudFront::ResponseHeadersPolicy")["ResponseHeadersPolicyConfig"]["SecurityHeadersConfig"]
+    same = {"content-security-policy": flat(conf["ContentSecurityPolicy"]["ContentSecurityPolicy"]), "x-content-type-options": "nosniff",
+            "x-frame-options": conf["FrameOptions"]["FrameOption"], "referrer-policy": conf["ReferrerPolicy"]["ReferrerPolicy"],
+            "strict-transport-security": f"max-age={conf['StrictTransportSecurity']['AccessControlMaxAgeSec']}"}
+    assert "ContentTypeOptions" in conf and len(conf) == len(same) and same["x-frame-options"] == "DENY"
+    assert sent == "{" + ",".join(f'"{k}":"{v}"' for k, v in same.items()) + "}"
+
+
+def test_serve_gateway_mode_needs_no_cloudfront(gateway):
+    """Hàm trả tệp chỉ ghi được log của mình; không có bucket web, không có CloudFront."""
+    t = gateway[1]
+    assert not [v["Type"] for v in resources(t).values() if v["Type"].startswith(("AWS::CloudFront::", "AWS::S3::"))]
+    role, = resources(t, "AWS::IAM::Role")
+    mine = [s for v in resources(t, "AWS::IAM::Policy").values() if v["Properties"]["Roles"] == [{"Ref": role}] for s in v["Properties"]["PolicyDocument"]["Statement"]]
+    assert {a for s in mine for a in as_list(s["Action"])} == {"logs:CreateLogStream", "logs:PutLogEvents"}
+    log, = resources(t, "AWS::Logs::LogGroup").keys() & {k for k in resources(t) if k.startswith("SiteLogs")}
+    assert [s["Resource"] for s in mine] == [{"Fn::GetAtt": [log, "Arn"]}]
+    assert "execute-api" in flat(one(t, "AWS::Cognito::UserPoolClient")["CallbackURLs"][0])
+    with pytest.raises(ValueError, match="cloudFront"):
+        synth(cloudFront="yes")
+
+
+@pytest.mark.parametrize("value, cloudfront", [(None, True), (True, True), ("true", True), (False, False), ("false", False)])
+def test_serve_switch_reads_json_booleans(value, cloudfront):
+    """Gõ false không có dấu nháy mà vẫn ra CloudFront thì deploy nhầm."""
+    app = synth(cloudFront=value)[0]
+    assert ("AWS::CloudFront::Distribution" in {v["Type"] for v in resources(Template.from_stack(app.node.find_child("RopServe"))).values()}) is cloudfront
+
+
+def test_site_handler(tmp_path, monkeypatch):
+    """Trang nào cũng trả index.html; tệp lạ và đường dẫn đi ra ngoài thư mục thì 404."""
+    import base64
+    import gzip
+    import os
+
+    from services.site import handler as site
+    monkeypatch.setattr(site, "HEADERS", {"x-frame-options": "DENY"})
+    root = tmp_path / "site"
+    (tmp_path / "site2").mkdir()
+    (tmp_path / "site2" / "ben-canh.js").write_text("x")
+    (root / "assets").mkdir(parents=True)
+    (root / "index.html").write_text("trang", encoding="utf-8")
+    (root / "assets" / "a-1.js").write_text("js", encoding="utf-8")
+    (root / "assets" / "a-1.js.gz").write_bytes(gzip.compress(b"js"))
+    (root / "la.txt").write_text("x")
+    (tmp_path / "bimat.js").write_text("x")
+
+    def get(path, **h):
+        r = site.handler({"rawPath": path, "headers": h}, None, root=os.path.realpath(root))
+        assert r["headers"]["x-frame-options"] == "DENY", path                       # cả 200 lẫn 404
+        return r["statusCode"], r["headers"], base64.b64decode(r["body"]) if r.get("isBase64Encoded") else r["body"]
+    for path in ("/", "/live/", "/admin/jobs", "/sign-in/"):
+        code, head, body = get(path)
+        assert (code, body.decode(), head["cache-control"]) == (200, "trang", "no-cache") and head["content-type"].startswith("text/html")
+    code, head, body = get("/assets/a-1.js")
+    assert (code, body) == (200, b"js") and "immutable" in head["cache-control"] and "content-encoding" not in head and head["content-type"].startswith("text/javascript")
+    assert head["vary"] == "accept-encoding"
+    code, head, body = get("/assets/a-1.js", **{"Accept-Encoding": "gzip, br"})
+    assert head["content-encoding"] == "gzip" and gzip.decompress(body) == b"js"
+    for path in ("/khong-co.js", "/../bimat.js", "/assets/../../bimat.js", "//bimat.js", "/la.txt", "/assets/a-1.js.gz", "/../site2/ben-canh.js", "/assets/khong-co.js", "/a\0.js"):
+        code, head, _ = get(path)
+        assert (code, head["cache-control"]) == (404, "no-store"), path
+
+
+def test_site_bundle(tmp_path, monkeypatch):
+    import gzip
+
+    from rop_infra import serve as s
+    monkeypatch.setattr(s, "SITE", str(tmp_path / "out"))
+    with pytest.raises(RuntimeError, match="web/out"):
+        s.SiteBundle().try_bundle(str(tmp_path / "goi"))
+    (tmp_path / "out" / "assets").mkdir(parents=True)
+    (tmp_path / "out" / "index.html").write_text("trang", encoding="utf-8")
+    (tmp_path / "out" / "assets" / "a.woff2").write_bytes(b"f")
+    for f in ("a.js", "a.css"):
+        (tmp_path / "out" / "assets" / f).write_text(f, encoding="utf-8")
+    (tmp_path / "goi").mkdir()
+    old = s.site_hash()
+    assert s.SiteBundle().try_bundle(str(tmp_path / "goi"))
+    assert gzip.decompress((tmp_path / "goi/site/index.html.gz").read_bytes()).decode() == "trang" and (tmp_path / "goi/handler.py").exists()
+    assert (tmp_path / "goi/site/assets/a.woff2").exists() and not (tmp_path / "goi/site/assets/a.woff2.gz").exists()
+    assert [gzip.decompress((tmp_path / f"goi/site/assets/{f}.gz").read_bytes()).decode() for f in ("a.js", "a.css")] == ["a.js", "a.css"]
+    (tmp_path / "out" / "index.html").write_text("trang 2", encoding="utf-8")
+    new = s.site_hash()
+    assert new != old
+    (tmp_path / "handler.py").write_text("khác", encoding="utf-8")                   # sửa hàm mà không sửa trang cũng phải deploy lại
+    monkeypatch.setattr(s, "SITE_CODE", str(tmp_path / "handler.py"))
+    assert s.site_hash() != new
+
+
+def test_serve_csp(cdn):
     import base64
     import hashlib
-    csp = flat(one(serve[1], "AWS::CloudFront::ResponseHeadersPolicy")["ResponseHeadersPolicyConfig"]["SecurityHeadersConfig"]["ContentSecurityPolicy"]["ContentSecurityPolicy"])
+    csp = flat(one(cdn[1], "AWS::CloudFront::ResponseHeadersPolicy")["ResponseHeadersPolicyConfig"]["SecurityHeadersConfig"]["ContentSecurityPolicy"]["ContentSecurityPolicy"])
     rules = dict(r.split(" ", 1) for r in csp.split("; "))
     assert rules["default-src"] == "'none'" and rules["frame-ancestors"] == "'none'" and "unsafe" not in rules["script-src"] and "*" not in csp and "http:" not in csp
     page = open("../web/index.html", encoding="utf-8").read()
@@ -648,20 +762,20 @@ def test_serve_csp(serve):
 def test_serve_function(serve):
     """Không tạo role mới, không đặt bí mật vào biến môi trường, không bật đăng nhập giả lập."""
     t = serve[1]
-    fn = next(v["Properties"] for v in resources(t, "AWS::Lambda::Function").values() if v["Properties"].get("FunctionName") == "rop-api")
+    fn = function(t, "rop-api")
     env = fn["Environment"]["Variables"]
     assert flat(fn["Role"]).endswith("role/rop-api") and fn["Timeout"] < 30 and fn["Runtime"] == "python3.12"
     assert not {"DEV_LOGIN", "MONGO_URI", "API_TOKEN_SECRET", "REDIS_URL"} & set(env) and "mongodb" not in json.dumps(env)
     assert flat(env["QUEUE_URL"]).endswith("/rop-inference") and {"COGNITO_CLIENT_ID", "COGNITO_DOMAIN", "BUCKET"} <= set(env)
     assert [k for k, v in resources(t, "AWS::IAM::Role").items() if "Api" in k] == []
     stage = one(t, "AWS::ApiGatewayV2::Stage")
-    assert stage["DefaultRouteSettings"]["ThrottlingRateLimit"] == 20
+    assert stage["DefaultRouteSettings"]["ThrottlingRateLimit"] == (20 if "AWS::CloudFront::Distribution" in {v["Type"] for v in resources(t).values()} else 50)
     assert not re.search(r"sourceIp|querystring|claims|\$context\.path", flat(stage["AccessLogSettings"]["Format"]), re.I)
 
 
 def test_serve_params_are_readable_by_the_api_role(stacks, serve):
     """Tham số SSM mà hàm đọc phải nằm trong phần role rop-api được đọc."""
-    env = next(v["Properties"]["Environment"]["Variables"] for v in resources(serve[1], "AWS::Lambda::Function").values() if v["Properties"].get("FunctionName") == "rop-api")
+    env = function(serve[1], "rop-api")["Environment"]["Variables"]
     stmts = role_statements(stacks[2])["Api"]
     for action in ("ssm:GetParameters",):
         allowed = [r.split(":parameter")[1] for r in actions_on(stmts, action)]
