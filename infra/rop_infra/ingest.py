@@ -73,8 +73,9 @@ class IngestStack(Stack):
         fn.add_event_source(sources.SqsEventSource(queue, batch_size=10, max_batching_window=Duration.seconds(5),
                                                    report_batch_item_failures=True, max_concurrency=5))
 
+        # "=" trong bộ lọc phải viết %3D; viết thẳng "=" thì S3 vẫn nhận cấu hình nhưng không gửi thông báo nào
         bucket.add_event_notification(s3.EventType.OBJECT_CREATED, s3n.SqsDestination(queue),
-                                      s3.NotificationKeyFilter(prefix="landing/source="))
+                                      s3.NotificationKeyFilter(prefix="landing/source%3D"))
 
         alarm = cw.Alarm(self, "DlqNotEmpty", alarm_name="rop-ingest-dlq",
                          metric=dlq.metric_approximate_number_of_messages_visible(period=Duration.minutes(5)),
