@@ -34,7 +34,11 @@ def build(app):
     inference = InferenceStack(app, "RopInference", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic,
                                image_digest=app.node.try_get_context("inferenceImage"), drift_baseline=app.node.try_get_context("driftBaseline"))
     inference.add_stack_dependency(catalog)
-    serve = ServeStack(app, "RopServe", env=env, bucket_name=base.bucket.bucket_name, vector_search=app.node.try_get_context("vectorSearch"))
+    front = app.node.try_get_context("cloudFront") or "true"
+    if front not in ("true", "false"):
+        raise ValueError(f"cloudFront phải là true hoặc false, không phải {front!r}")
+    serve = ServeStack(app, "RopServe", env=env, bucket_name=base.bucket.bucket_name, vector_search=app.node.try_get_context("vectorSearch"),
+                       cloudfront=front == "true")
     serve.add_stack_dependency(catalog)
     instance = app.node.try_get_context("sparkInstanceId")
     if instance:                                  # máy EC2 chạy Spark (tuần 8); chưa có thì không tạo state machine
