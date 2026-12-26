@@ -1012,3 +1012,42 @@ python -m experiments.e7_lambda report
 - **So với GPU, chỉ theo bảng giá:** một endpoint SageMaker `ml.g4dn.xlarge` giá 0,8106 USD/giờ, tính cả lúc không có ảnh, khoảng 592 USD nếu bật cả tháng. Số tiền một giờ đó trả được khoảng 27.600 ảnh trên Lambda. Dưới mức này thì Lambda rẻ hơn. Lần đo này mới đạt khoảng 13.900 ảnh/giờ với 3 lời gọi cùng lúc, nên chưa kiểm được Lambda có chạy tới mức đó hay không.
 
 Giới hạn: chi phí chỉ gồm thời gian chạy và lời gọi Lambda theo giá niêm yết, chưa có SQS, S3, MongoDB và chưa trừ hạn mức miễn phí; các lần chạy trong bảng không có lần khởi động nguội nào. Số ảnh/phút gồm cả đường mạng từ máy cá nhân tới AWS. Khởi động nguội mới có 5 mẫu, lấy trong một đợt. Chưa đo tốc độ trên GPU và PyTorch CPU. Độ trễ người dùng thấy, qua hàng đợi và cơ sở dữ liệu, thuộc E13.
+
+## E8: tiêm lỗi (26/12/2026)
+
+Đo trên máy với dữ liệu tổng hợp và database nháp. Tiến trình bị giết thật, chạy lại, rồi so trạng thái cuối với lần chạy không lỗi: document, bản trùng, tệp thiếu hoặc thừa (phần Spark so ảnh và phiên bản của từng dòng).
+
+```powershell
+python -m experiments.e8_faults lambda
+python -m experiments.e8_faults images
+python -m experiments.e8_faults colab
+docker compose -f docker/compose.yaml run --rm --no-deps spark python3 -m experiments.e8_spark
+```
+
+| Lỗi | Số lần thử | Mất hoặc trùng dữ liệu sau khi chạy lại |
+|---|---|---|
+| Hàm nạp ảnh chết ở từng lệnh ghi (11 điểm) | 44 | 0 |
+| Hàm dự đoán chết ở từng lệnh ghi (11 điểm) | 44 | 0 |
+| Hàm Grad-CAM chết ở từng lệnh ghi (4 điểm) | 16 | 0 |
+| Job Spark J1 bị giết (3 điểm) | 9 | 0 |
+| Phiên huấn luyện bị giết, mỗi phiên 3 lần | 12 | 0; trọng số trùng từng byte với chạy liền |
+| Ảnh hỏng đi cùng ảnh tốt trong một lô | 240 lô | ảnh tốt được nạp đủ 240/240 |
+
+- **Hàm Lambda:** mỗi điểm được thử chết ngay trước và ngay sau lệnh ghi. Trong 104 lần thử, 52 lần định giết một lần và 52 lần định giết hai lần liên tiếp. Chỉ 29 trong 52 lần sau chết đủ hai, vì lần giao sau có thể ghi ít hơn nên không tới điểm đó nữa. Giao lại tin lần nữa cũng không đổi gì. Chết đủ ba lần thì tin vào DLQ, lượt dọn đóng job với lý do `timed_out`, và chạy lại từ DLQ thì job có đủ kết quả.
+- **Bộ đếm trực tiếp có thể thiếu.** Hàm chết sau khi ghi kết quả vào job nhưng trước khi cộng bộ đếm trong Redis thì trang theo dõi thiếu ảnh đó: 28 trên 44 lần thử, trong đó 26 lần thiếu một ảnh và 2 lần chết hai lần nên thiếu hai ảnh. Không lần nào đếm thừa. Số chính xác vẫn ở MongoDB.
+- **Iceberg so với ghi Parquet thẳng:** cùng khoảng đọc, cùng ba giai đoạn bị giết, mỗi ô 3 lần và cả 3 lần cho cùng kết quả.
+
+| Cách ghi | Lúc bị giết | Người đọc thấy ngay sau đó | Dòng trùng sau khi chạy lại |
+|---|---|---|---|
+| J1, MERGE vào Iceberg | tệp dữ liệu đầu tiên vừa xuất hiện | bản cũ nguyên vẹn | 0 |
+| J1, MERGE vào Iceberg | đang commit | bản cũ nguyên vẹn | 0 |
+| J1, MERGE vào Iceberg | đã commit, chưa ghi watermark | bản mới đầy đủ | 0 |
+| Nối thêm Parquet | tệp dữ liệu đầu tiên vừa xuất hiện | bản cũ nguyên vẹn | 0 |
+| Nối thêm Parquet | đang commit | mới có 62–63 trên 1.000 dòng | 1.000 |
+| Nối thêm Parquet | đã commit, chưa ghi watermark | bản mới đầy đủ | 1.000 |
+
+  Với Parquet, commit là dời từng tệp ra thư mục bảng. Job chết lúc đó để lại 15 trên 16 tệp trong `_temporary`, và job chạy sau dời luôn các tệp này vào bảng cùng với tệp của chính nó. Iceberg không trùng, nhưng job chết trước khi commit để lại 1–3 tệp dữ liệu không snapshot nào dùng. Người đọc không thấy các tệp này, chúng chỉ tốn chỗ cho tới khi dọn (`remove_orphan_files`).
+- **Đầu ra Colab ghi dở:** cả bốn trạng thái (chưa có manifest, Parquet chép dở, Parquet mới với manifest cũ, chưa chạy đủ shard) đều bị J1 từ chối kèm lý do.
+- **Ảnh hỏng:** tệp rỗng, trang HTML và tệp cụt bị từ chối ở cả JPEG, PNG, TIFF. PNG bị đổi bit cũng bị từ chối nhờ mã kiểm trong tệp. **JPEG và TIFF bị đổi bit hay mất một khối ở giữa vẫn được nhận**, vì hai định dạng này không có mã kiểm. Ảnh gửi từ trang web tránh được trường hợp này khi hỏng trên đường truyền, vì trình duyệt gửi kèm SHA-256 để S3 đối chiếu. Ảnh chép thẳng vào `landing/` hoặc đã hỏng từ nguồn thì chưa phát hiện được.
+
+Giới hạn: SQS và S3 là bản thay thế trên máy, chưa giết hàm thật trên AWS và chưa thử hai lần giao chạy song song. Chưa phủ phần ghi thống kê drift (đang tắt) và nhánh hàm báo lỗi `internal_error` ở lần giao cuối. J1 thử với 3.000 document trên một máy, mỗi điểm 3 lần, warehouse là thư mục chứ không phải Glue Catalog. TIFF chỉ thử loại không nén. Phần huấn luyện dùng mạng nhỏ trên CPU và checkpoint ghi vào đĩa, không phải Google Drive. Chưa thử MongoDB hay Redis ngắt giữa chừng (E18 có phần Redis).
