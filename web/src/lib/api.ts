@@ -6,7 +6,8 @@ export class ApiError extends Error {
   }
 }
 
-export type Session = { userId: string; token: string };
+/** `idToken`, `leave`: chỉ có khi đăng nhập bằng Cognito, để xin lại token và để đăng xuất. */
+export type Session = { userId: string; token: string; idToken?: string; leave?: string };
 
 const KEY = "rop.session";
 
@@ -51,6 +52,22 @@ export const mint = async (userId: string): Promise<Session> => {
   return { userId, token };
 };
 
+export type SignInMode = { mode: "dev" | "off" } | { mode: "cognito"; client_id: string; domain: string };
+
+export const signInMode = (): Promise<SignInMode> => call("/auth/config");
+
+/** Đổi ID token của Cognito lấy token của API. API Gateway từ chối ID token hết hạn trước khi tới API, nên lỗi đó không có mã riêng. */
+export const exchange = async (idToken: string): Promise<Session> => {
+  try {
+    const { token, user_id } = await call("/auth/token", { method: "POST", headers: { Authorization: `Bearer ${idToken}` } });
+    return { userId: user_id, token, idToken };
+  } catch (e) {
+    throw e instanceof ApiError && e.code === "http_401" ? new ApiError(401, "session_expired") : e;
+  }
+};
+
+const again = async (s: Session): Promise<Session> => (s.idToken ? { ...s, ...(await exchange(s.idToken)) } : mint(s.userId));
+
 export const RENEWED = "rop:renewed";
 let renewing: { old: string; next: Promise<Session> } | null = null;
 
@@ -58,7 +75,7 @@ let renewing: { old: string; next: Promise<Session> } | null = null;
 async function renew(s: Session): Promise<Session> {
   const now = loadSession();
   if (now?.userId === s.userId && now.token !== s.token) return now;
-  if (renewing?.old !== s.token) renewing = { old: s.token, next: mint(s.userId) };
+  if (renewing?.old !== s.token) renewing = { old: s.token, next: again(s) };
   const mine = renewing;
   try {
     const next = await mine.next;
@@ -92,10 +109,15 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 /** Gửi một thay đổi kèm nội dung JSON. */
 export const send = <T,>(method: "POST" | "PATCH", path: string, body: unknown = {}) => request<T>(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+// cổng 8000 chỉ có nghĩa với người đang chạy cả hệ thống trên máy mình
+const CHECK = ["localhost", "127.0.0.1"].includes(location.hostname) ? "Kiểm tra API đang chạy ở cổng 8000" : "Thử lại sau ít phút";
+
 const MESSAGES: Record<string, string> = {
-  network: "Không kết nối được API. Kiểm tra API đang chạy ở cổng 8000.",
+  network: `Không kết nối được API. ${CHECK}.`,
   signed_out: "Bạn chưa đăng nhập.",
   invalid_token: "Phiên đăng nhập không hợp lệ. Hãy đăng nhập lại.",
+  session_expired: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+  sign_in_interrupted: "Lần đăng nhập vừa rồi chưa xong. Bấm Đăng nhập để thử lại.",
   user_disabled: "Tài khoản này đã bị khóa.",
   org_locked: "Đơn vị của tài khoản này đang bị khóa.",
   missing_permission: "Tài khoản này không có quyền xem mục này.",
@@ -132,5 +154,5 @@ const MESSAGES: Record<string, string> = {
 
 export function message(e: unknown): string {
   if (!(e instanceof ApiError)) return "Có lỗi ngoài dự kiến. Tải lại trang để thử lại.";
-  return MESSAGES[e.code] ?? (e.status >= 500 ? "API không trả lời được. Kiểm tra API đang chạy ở cổng 8000, rồi xem nhật ký của API." : `API từ chối yêu cầu (${e.code}).`);
+  return MESSAGES[e.code] ?? (e.status >= 500 ? `API không trả lời được. ${CHECK}.` : `API từ chối yêu cầu (${e.code}).`);
 }

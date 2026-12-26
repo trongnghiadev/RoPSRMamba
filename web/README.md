@@ -43,6 +43,8 @@ npm --prefix web run dev
 
 Mở http://localhost:3000 và chọn một người dùng mô phỏng. API ở chỗ khác thì đặt `API_URL`. Trang gọi API qua `/api`; muốn bản build gọi thẳng chỗ khác thì đặt `VITE_API_BASE` lúc build.
 
+Trên AWS không có danh sách tài khoản: trang đăng nhập đưa người dùng sang trang của Cognito rồi nhận lại mã một lần (PKCE, `src/lib/cognito.ts`). Trang web hỏi `GET /auth/config` để biết đang ở chế độ nào, nên cả hai nơi dùng chung một bản build.
+
 Mỗi bảng ở trang thống kê chung trừ ngân sách ε thật trong MongoDB mà API đang dùng.
 
 **Xem ảnh và Grad-CAM:** API thường không có kho tệp nên trang chi tiết chỉ hiện số liệu. Dừng nó (`docker compose -f docker/compose.yaml stop api`) rồi chạy bản đọc ảnh từ `data/raw`, từ thư mục gốc repo:

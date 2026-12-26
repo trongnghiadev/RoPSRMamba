@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ApiError, loadSession, mint, RENEWED, request, saveSession } from "./api";
+import { ApiError, loadSession, mint, RENEWED, request, saveSession, type Session } from "./api";
 import { newClient } from "./query";
 
 export type Me = { id: string; name: string; org_id: string | null; permissions: string[] };
-type State = { me: Me | null; ready: boolean; error: unknown; signIn: (id: string) => Promise<void>; signOut: () => void; expire: (why: unknown) => void; left: boolean };
+type State = { me: Me | null; ready: boolean; error: unknown; signIn: (by: string | Promise<Session>) => Promise<void>; signOut: () => void; expire: (why: unknown) => void; left: boolean };
+// signIn: mã một tài khoản mô phỏng, hoặc phiên đang được Cognito cấp
 // left: vừa tự đăng xuất, nên lần đăng nhập sau không quay lại trang cũ. expire: phiên bị API từ chối, giữ lý do để trang đăng nhập nói ra
 
 const Ctx = createContext<State | null>(null);
@@ -34,12 +35,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return () => removeEventListener(RENEWED, again);
   }, []);
 
-  const signIn = useCallback(async (id: string) => {
+  const signIn = useCallback(async (by: string | Promise<Session>) => {
     const mine = ++turn.current;
     const late = () => turn.current !== mine;
     let next: Me;
     try {
-      const s = await mint(id);
+      const s = await (typeof by === "string" ? mint(by) : by);
       if (late()) return;
       saveSession(s);
       next = await request<Me>("/me");
@@ -62,7 +63,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setLeft(byChoice);
     setMe(null);
   }, [client]);
-  const signOut = useCallback(() => close(null, true), [close]);
+  const signOut = useCallback(() => {
+    const leave = loadSession()?.leave;
+    close(null, true);
+    if (leave) location.assign(leave);
+  }, [close]);
   const expire = useCallback((why: unknown) => close(why, false), [close]);
   return <Ctx.Provider value={{ me, ready, error, signIn, signOut, expire, left }}><QueryClientProvider client={client}>{children}</QueryClientProvider></Ctx.Provider>;
 }
