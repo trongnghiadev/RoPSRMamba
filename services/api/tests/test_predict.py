@@ -257,3 +257,31 @@ def test_live_counters_without_redis(db):
     db.users.insert_one({"_id": "boss", "org_id": "o1", "effective_mask": Int64(1 << 14), "perm_version": 1, "status": "active"})
     r = TestClient(create_app(MONGO_URI, DB, "")).get("/orgs/o1/live", headers=token(db, "boss"))
     assert (r.status_code, r.json()["detail"]) == (503, "live_unavailable")
+
+
+class Sqs:
+    """SQS giả: chỉ biết hàng đợi chính và DLQ của nó."""
+    def __init__(self, redrive=True, dlq=True):
+        self.redrive, self.dlq, self.asked = redrive, dlq, []
+
+    def get_queue_attributes(self, QueueUrl, AttributeNames):
+        self.asked.append(QueueUrl)
+        if QueueUrl.endswith("/q"):
+            a = {"ApproximateNumberOfMessages": "3", "ApproximateNumberOfMessagesNotVisible": "1"}
+            a |= {"RedrivePolicy": '{"deadLetterTargetArn":"arn:aws:sqs:ap-south-1:0:q-dlq","maxReceiveCount":3}'} if self.redrive else {}
+        elif not self.dlq:
+            raise RuntimeError("AccessDenied")
+        else:
+            a = {"ApproximateNumberOfMessages": "2", "ApproximateNumberOfMessagesNotVisible": "5"}
+        return {"Attributes": {k: v for k, v in a.items() if k in AttributeNames}}            # như SQS thật: không hỏi thì không trả
+
+
+def test_queue_counts_dead_messages():
+    def stats(**kw):
+        q = SqsQueue.__new__(SqsQueue)
+        q.sqs, q.url = Sqs(**kw), "https://sqs/0/q"
+        return q.stats(), q.sqs.asked
+    assert stats() == ({"kind": "sqs", "waiting": 3, "running": 1, "dead": 7}, ["https://sqs/0/q", "https://sqs/0/q-dlq"])
+    # không biết thì để trống, không báo 0; số tin đang chờ vẫn phải có
+    for kw in ({"redrive": False}, {"dlq": False}):
+        assert stats(**kw)[0] == {"kind": "sqs", "waiting": 3, "running": 1, "dead": None}

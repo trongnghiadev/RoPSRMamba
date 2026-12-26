@@ -541,15 +541,19 @@ def test_inference_sweep_schedule(inference):
 
 
 def test_inference_grants(inference):
-    """API chỉ được gửi tin; hàm chỉ đọc hàng đợi chính và gửi vào topic cảnh báo. Không tạo role mới, không có dấu *."""
-    acts = {}
+    """API chỉ được gửi tin và đếm tin; hàm chỉ đọc hàng đợi chính và gửi vào topic cảnh báo. Không tạo role mới, không có dấu *."""
+    acts, dead = {}, []
     for v in resources(inference[1], "AWS::IAM::Policy").values():
         for s in v["Properties"]["PolicyDocument"]["Statement"]:
             for a in as_list(s["Action"]):
                 acts.setdefault(v["Properties"]["Roles"][0], set()).add(a)
+            if "InferenceDlq" in flat(s["Resource"]):                      # DLQ: API chỉ đếm tin, không ai khác được đụng tới
+                dead.append((v["Properties"]["Roles"][0], s["Action"], len(as_list(s["Resource"]))))
+                continue
             want = "BudgetAlerts" if s["Action"] == "sns:Publish" else "InferenceQueue"
             assert all(want in flat(r) and "*" not in flat(r) for r in as_list(s["Resource"]))
     assert acts["rop-api"] == {"sqs:SendMessage", "sqs:GetQueueAttributes"}
+    assert dead == [("rop-api", "sqs:GetQueueAttributes", 1)]
     assert {"sqs:ReceiveMessage", "sqs:DeleteMessage"} <= acts["rop-inference"] and "sqs:SendMessage" not in acts["rop-inference"] and "sns:Publish" in acts["rop-inference"]
     assert set(acts) == {"rop-api", "rop-inference"} and resources(inference[1], "AWS::IAM::Role") == {}
 
@@ -618,7 +622,7 @@ def test_serve_only_the_sign_in_route_takes_a_cognito_token(serve):
     t = serve[1]
     routes = {v["Properties"]["RouteKey"]: v["Properties"] for v in resources(t, "AWS::ApiGatewayV2::Route").values()}
     site = {k for k in routes if not k.split()[1].startswith("/api/")}
-    assert set(routes) - site == {"POST /api/auth/token", "ANY /api/{proxy+}"} 
+    assert set(routes) - site == {"POST /api/auth/token", "ANY /api/{proxy+}"}
     assert site == ({"GET /", "GET /{proxy+}"} if "AWS::CloudFront::Distribution" not in {v["Type"] for v in resources(t).values()} else set())
     assert routes["POST /api/auth/token"]["AuthorizationType"] == "JWT" and routes["ANY /api/{proxy+}"].get("AuthorizationType", "NONE") == "NONE"
     jwt = one(t, "AWS::ApiGatewayV2::Authorizer")
