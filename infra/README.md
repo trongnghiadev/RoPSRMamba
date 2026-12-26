@@ -31,7 +31,7 @@ CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tà
 
 Glue job dùng role `rop-spark`: script đặt ở `s3://rop-lake-<account>/code/`, `--TempDir s3://rop-lake-<account>/tmp/`, log Spark UI (nếu bật) cũng dưới `tmp/`. Role không có quyền trên bucket `aws-glue-assets-*` mà console tạo mặc định, nên job tạo bằng console phải sửa ba đường dẫn này. Iceberg dùng catalog `glue_catalog` (`--datalake-formats iceberg`); role đọc được database `default` cho trường hợp bật `--enable-glue-datacatalog`, nhưng không ghi được vào đó. Trên Glue, số worker tính cả driver: 2 worker G.1X chỉ có 1 executor.
 
-Chưa có role nào ghi `models/`: mô hình được đưa lên khi làm phần huấn luyện.
+Không role nào ghi được `models/`: gói mô hình do quản trị viên chép lên bằng tài khoản của mình.
 
 Mọi tài nguyên có tag `project=rop-lake`. Muốn lọc chi phí theo tag này trong Cost Explorer, phải bật nó làm cost allocation tag trong trang Billing (chỉ có hiệu lực với chi phí phát sinh sau khi bật). Không có NAT Gateway, Elastic IP, VPC endpoint hay dịch vụ nào trong §9.4.
 
@@ -77,7 +77,7 @@ Trước khi deploy `RopIngest`:
 - Đặt URI Atlas (không chứa mật khẩu, đăng nhập bằng role) vào SSM `/rop/ingest/mongo_uri`, kiểu `String` hoặc `SecureString` với khóa `aws/ssm`, dạng `mongodb+srv://<cluster>/?authMechanism=MONGODB-AWS&authSource=%24external`.
 - Trên Atlas: role `rop-ingest` phải là database user kiểu IAM Role, ghi được `images` và `uploads` (thiếu quyền ở `uploads` thì ảnh tải từ trang web vẫn vào `images` nhưng tin bị giao lại rồi rơi vào DLQ); IP access list mở `0.0.0.0/0` vì Lambda không nằm trong VPC (không dùng NAT).
 
-Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); khi `RopInference` cũng chạy thì tổng khoảng 1,3 triệu, vượt hạn mức (ước tính khoảng 0,12 USD/tháng với giá 0,40 USD mỗi triệu request; xem lại bảng giá trước khi deploy).
+Thông báo S3 chỉ áp dụng cho object mới; ảnh đã có trong `landing/` không tự được nạp. Lambda đọc hàng đợi bằng long polling liên tục (khoảng 650 nghìn request SQS/tháng, dưới hạn mức miễn phí 1 triệu); cộng cả `RopInference` thì tổng khoảng 1,3 triệu, vượt hạn mức (ước tính khoảng 0,12 USD/tháng với giá 0,40 USD mỗi triệu request).
 
 Deploy `RopInference` gồm hai lần, vì hàm cần image có sẵn trong ECR:
 
@@ -85,7 +85,7 @@ Deploy `RopInference` gồm hai lần, vì hàm cần image có sẵn trong ECR:
 2. Đẩy image lên kho (`docker build --provenance=false …`, cách build ở `services/inference/README.md`), lấy digest của nó.
 3. Thêm `"inferenceImage": "sha256:<digest>"` vào `context` trong `infra/cdk.json`, commit, rồi chạy lại lệnh ở bước 1: tạo hàm và lịch. Muốn theo dõi drift thì thêm cả `"driftBaseline": "models/…"` (key của tệp mốc đã chép vào bucket); không có thì hàm không đếm drift và không gửi thông báo nào.
 
-Đừng truyền digest bằng `-c`: lần deploy sau quên tham số thì CDK xóa hàm và lịch, trong khi API vẫn nhận yêu cầu. `--exclusively` để không deploy lại `RopBase`: thiếu `-c alertEmail` thì stack đó mất đăng ký email cảnh báo. Thời gian Grad-CAM trên Lambda chưa đo, nên chưa chắc lô 5 tin Grad-CAM vừa 120 s. Trước bước 3 cần có SSM `/rop/inference/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`) và `/rop/redis/url`, và user Atlas của role `rop-inference` cần thêm quyền đọc `images`.
+Đừng truyền digest bằng `-c`: lần deploy sau quên tham số thì CDK xóa hàm và lịch, trong khi API vẫn nhận yêu cầu. `--exclusively` để không deploy lại `RopBase`: thiếu `-c alertEmail` thì stack đó mất đăng ký email cảnh báo. Grad-CAM trên Lambda đo một lần: 4,2 giây cho một ảnh DenseNet-121 khi hàm đã khởi động sẵn; lần gọi đầu tiên sau khi deploy mất thêm khoảng 15 giây. Lô 5 tin dự kiến vừa 120 s; chưa thử lô đầy. Trước bước 3 cần có SSM `/rop/inference/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`) và `/rop/redis/url`, và user Atlas của role `rop-inference` ghi được `jobs`, `predictions`, đọc được `models`, `images`.
 
 Deploy `RopServe` (trang web, API, đăng nhập). Chuẩn bị trước:
 
