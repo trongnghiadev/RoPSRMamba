@@ -141,6 +141,8 @@ def test_budgets(stacks):
     assert e["BudgetLimit"]["Amount"] == 10 and e["CostFilters"] == {"Service": ["AWS Glue"]}
     # một kỳ duy nhất phủ hết dự án (12/2026–11/2027), không bị đặt lại giữa chừng
     assert e["TimeUnit"] == "ANNUALLY" and e["TimePeriod"]["Start"] == "1796083200"
+    # gói Free trả bằng tín dụng: budget trừ tín dụng thì luôn thấy 0
+    assert len(bud) == 2 and all(p["Budget"]["CostTypes"] == {"IncludeCredit": False} for p in bud.values())
     for p in bud.values():
         assert {s["SubscriptionType"] for n in p["NotificationsWithSubscribers"] for s in n["Subscribers"]} == {"SNS"}
     pol = list(resources(b, "AWS::SNS::TopicPolicy").values())[0]["Properties"]["PolicyDocument"]["Statement"]
