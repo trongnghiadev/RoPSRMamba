@@ -5,6 +5,8 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 | Route | Quyền cần | Cache Redis |
 |---|---|---|
 | `GET /me` | đã đăng nhập | không cache; tên người, đơn vị và tên các quyền |
+| `GET /auth/config` | không | trang web hỏi đăng nhập bằng cách nào: `dev`, `cognito` hoặc `off` |
+| `POST /auth/token` | ID token của Cognito | chỉ có khi đặt `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN`; đổi lấy token 15 phút của API. Chỉ tin kết quả kiểm token mà API Gateway gắn vào sự kiện, nên gọi ngoài Lambda luôn nhận 401 |
 | `GET /dev/users`, `POST /dev/login` | không | chỉ có khi `DEV_LOGIN=1`; đăng nhập giả lập bằng tên người dùng mô phỏng. Chỉ trả lời khi gọi qua `localhost`, từ chối khởi động trên Lambda, ECS; không chặn được máy khác trong mạng nếu API nghe ở `0.0.0.0` |
 | `GET /jobs/{id}` | `RESULT_VIEW` | `job:{id}:v1`, 10 s khi đang chạy, 1 giờ khi xong |
 | `POST /predict` | `RESULT_RERUN` | không cache; 1–20 ảnh, trả 202 và `job_id` |
@@ -70,6 +72,7 @@ FastAPI cho prototype (đề tài §6.14, §6.14.1; phân quyền theo `DE_XUAT_
 - **Rate limit:** `rl:{user}:{route}:{phút}` bằng `INCR` + `EXPIRE`, mặc định 120 request/phút (`RATE_LIMIT_PER_MIN`).
 - **Redis chỉ là cache:** lỗi Redis coi như trượt cache, API đọc MongoDB. Sau một lỗi, API bỏ qua Redis ít nhất 5 s (lâu hơn nếu lần lỗi chậm). Đo trên prototype: request đầu tiên sau khi tắt container Redis mất 8 s (chờ tra DNS tên `redis`), các request sau khoảng 7 ms.
 - **Khóa phân tán** (`app/locks.py`): `SET NX PX` + `INCR fence` trong một script Lua; nhả và gia hạn đều so token. Tính đúng do MongoDB giữ bằng `fenced_update`: đọc `last_fence` của document, truyền vào `acquire(last_fence)` (Redis mất dữ liệu thì bộ đếm chạy tiếp); có khóa rồi đọc lại và truyền vào `read_fence` khi ghi. Số đo ở E12 và E18, `experiments/README.md`.
+- **Trên AWS** (`lambda_handler.py`, stack `RopServe` ở `infra/`): `cognito:username` phải bằng `_id` trong `users`. Cognito chỉ xác nhận người đăng nhập là ai; quyền, khóa tài khoản và khóa đơn vị vẫn do MongoDB quyết định, kiểm lại mỗi lần đổi token và mỗi request.
 - **Token giả lập:** người dùng mô phỏng không có mật khẩu. `python -m services.api.mint_token <user_id>` in token; trang web dùng `POST /dev/login`, chỉ mở khi `DEV_LOGIN=1`.
 
 Test chạy trên bản sao `rop_api_test` (không đụng `rop_ops`) và Redis DB 15. Có test ép khóa hết hạn giữa chừng: tiến trình cũ ghi với fence cũ bị MongoDB từ chối.

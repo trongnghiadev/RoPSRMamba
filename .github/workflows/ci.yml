@@ -79,7 +79,7 @@ jobs:
           python -m pytest -q -rs -p no:cacheprovider services/ingest/tests | tee ingest.log
           ! grep -q skipped ingest.log          # không được bỏ qua phần cần MongoDB
 
-      - name: API - khóa phân tán, kích hoạt mô hình hai người, yêu cầu suy luận (MongoDB replica set, Redis)
+      - name: API - khóa phân tán, kích hoạt mô hình hai người, yêu cầu suy luận, đăng nhập trên Lambda (MongoDB replica set, Redis)
         env:
           MONGO_URI: mongodb://localhost:27018/?directConnection=true
         run: |
@@ -88,7 +88,7 @@ jobs:
           docker exec rs mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]})'
           for i in $(seq 30); do docker exec rs mongosh --quiet --eval 'if (!db.hello().isWritablePrimary) quit(1)' && break; sleep 1; done
           pip install --quiet -r services/api/requirements.txt
-          python -m pytest -q -rs -p no:cacheprovider services/api/tests/test_registry.py services/api/tests/test_locks.py services/api/tests/test_predict.py services/api/tests/test_lineage.py services/api/tests/test_similar.py services/api/tests/test_timeline.py services/api/tests/test_shared_stats.py services/api/tests/test_web_routes.py | tee api.log
+          python -m pytest -q -rs -p no:cacheprovider services/api/tests/test_registry.py services/api/tests/test_locks.py services/api/tests/test_predict.py services/api/tests/test_lineage.py services/api/tests/test_similar.py services/api/tests/test_timeline.py services/api/tests/test_shared_stats.py services/api/tests/test_web_routes.py services/api/tests/test_lambda.py | tee api.log
           ! grep -q skipped api.log
 
       - name: Hạ tầng CDK (synth + cdk-nag, không deploy)
