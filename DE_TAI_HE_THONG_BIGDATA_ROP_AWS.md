@@ -4,7 +4,7 @@
 
 **Tên tiếng Anh:** A Serverless Lakehouse on AWS for Multi-Source Retinopathy of Prematurity Fundus Images: Ingestion, Distributed Processing, Data Versioning and Model Serving
 
-**Phiên bản 2.7 — 22/12/2026** (v2.7: MongoDB Atlas xác thực bằng AWS IAM thay cho mật khẩu, mỗi IAM role của thành phần là một database user; v2.6: thêm thí nghiệm E19 so sánh có/không pipeline về độ đúng và thời gian truy vấn, bộ đáp án chuẩn `ref.query_answers`, RQ11; v2.5: thêm khóa phân tán bằng Redis có fencing token §6.14.1 và thí nghiệm E18; v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
+**Phiên bản 2.8 — 26/12/2026** (v2.8: §7.4 thay bằng số đo thật của E1–E19, trừ E9 và E13 chưa đo, kèm danh sách phần còn thiếu; v2.7: MongoDB Atlas xác thực bằng AWS IAM thay cho mật khẩu, mỗi IAM role của thành phần là một database user; v2.6: thêm thí nghiệm E19 so sánh có/không pipeline về độ đúng và thời gian truy vấn, bộ đáp án chuẩn `ref.query_answers`, RQ11; v2.5: thêm khóa phân tán bằng Redis có fencing token §6.14.1 và thí nghiệm E18; v2.4: thêm 5 tính năng mở rộng §6.15 — phát lại lượt khám thời gian thực và drift trực tuyến, thẻ sức khỏe bộ dữ liệu, thống kê chung có bảo vệ riêng tư, tìm ca tương tự, dòng thời gian bệnh nhân; v2.3: thêm cache Redis — Upstash serverless §6.14; v2.2: bổ sung truy vấn MongoDB bằng PySpark §6.11, prototype và sửa dữ liệu §6.12, thống kê bằng R §6.13, so sánh với phương án khác §7.3, thực nghiệm và kết quả §7.4; v2.1: kho vận hành chuyển từ DynamoDB sang MongoDB Atlas M0, đồng bộ sang lakehouse bằng MongoDB Spark Connector) · Trạng thái: đề xuất · Thay thế v1.0 (v1.0 bám theo kiến trúc tham chiếu SageMaker; v2.x thiết kế lại từ yêu cầu) · Liên quan: `DE_XUAT_HE_THONG_WEBSITE.md`, `DE_CUONG_NGHIEN_CUU_RoP_SR_Mamba_V4.1.md`
 
 > **Định hướng.** Trọng tâm là **kỹ thuật hệ thống dữ liệu lớn**: lakehouse trên S3 với bảng **Apache Iceberg**, xử lý phân tán bằng **Apache Spark** (một nút EC2 cho phát triển, **AWS Glue jobs** cho thí nghiệm mở rộng), điều phối bằng **Step Functions**, kiểm soát chất lượng và phiên bản dữ liệu, phục vụ mô hình **serverless**. Phần học sâu là một **khách hàng của lakehouse**: dùng các CNN có sẵn và ensemble, huấn luyện trên **Google Colab Pro (GPU T4)**.
 >
@@ -694,12 +694,12 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 ### 7.4. Thực nghiệm và kết quả
 
 **Quy trình chung:**
-- **Ghi đủ bối cảnh mỗi lần chạy** vào `ops.pipeline_runs`: `data_version`, `code_commit`, engine, cấu hình máy, thời gian, số dòng vào/ra, vCPU-giờ.
-- **Số đo hiệu năng** lặp ≥ 5 lần, bỏ lần chạy đầu (khởi động), báo trung vị và IQR.
-- **Dữ liệu nhân bản 10×/50×** cho E3, E10 sinh tổng hợp từ dữ liệu thật và **chỉ dùng đo hiệu năng**, không dùng huấn luyện hay thống kê.
-- **Bảng và biểu đồ kết quả** sinh tự động từ báo cáo Quarto (§6.13, A7), không chép tay.
+- **Ghi đủ bối cảnh mỗi lần chạy** vào `ops.pipeline_runs` hoặc tệp kết quả của thí nghiệm: `data_version`, `code_commit`, engine, cấu hình máy, thời gian, số dòng vào/ra, vCPU-giờ. **Hiện chưa làm đủ:** E3, E10, E19 ghi engine, cỡ dữ liệu, máy, thời gian và số dòng ra, nhưng thiếu `code_commit`, `data_version` và vCPU-giờ; phần lớn tệp kết quả khác còn thiếu nhiều hơn.
+- **Số đo hiệu năng** lặp ≥ 5 lần, báo trung vị kèm khoảng thấp nhất – cao nhất. E3, E10, E19 bỏ lần chạy đầu (khởi động). Chỗ nào chưa đủ 5 lần thì ghi rõ.
+- **Dữ liệu nhân bản** (10× cho E3, E10; 100× cho E5; dự kiến 50× cho E3) sinh tổng hợp từ dữ liệu thật và **chỉ dùng đo hiệu năng**, không dùng huấn luyện hay thống kê.
+- **Bảng kết quả đầy đủ** (147 dòng, kèm mẫu, khoảng, nơi đo và tệp nguồn) sinh tự động bằng `experiments/results_table.py`. Các bảng dưới đây chỉ tóm tắt; `experiments/README.md` ghi cách đo, giới hạn và các kết quả phụ của từng thí nghiệm.
 
-#### 7.4.1. Kết quả đã có (đo trên dữ liệu thật, 21/12/2026)
+#### 7.4.1. Khảo sát dữ liệu và prototype (21–22/12/2026)
 
 | Hạng mục | Kết quả |
 |---|---|
@@ -708,31 +708,54 @@ Mỗi thành phần chính được đánh giá **so với ít nhất một các
 | Chất lượng dữ liệu | 24 ảnh trùng mâu thuẫn nhãn; 114 ảnh mang mã bệnh khác ROP mà thẻ dữ liệu không ghi nghĩa (DG13); 22 ảnh trùng giữa Shenzhen ↔ ROP-VL (4 cặp khác nhãn); metadata ngoài khoảng ở 4 bệnh nhân; EXIF chứa ngày khám/serial máy ở 2.507 ảnh (chi tiết §6.12) |
 | Khử trùng lặp | dHash/tương quan ảnh thu nhỏ cho rất nhiều cặp trùng giả giữa các ảnh đáy mắt; tương quan chi tiết mạch máu vùng trung tâm tách rõ cặp trùng (≥ 0,82) và không trùng (≤ 0,3) → cơ sở cho thiết kế `J4_dedup` và tập chuẩn của E2 |
 | Phân bố nhãn | Ostrava có 6.004 ảnh nhưng chỉ 18 bệnh nhân ROP; AP-ROP chỉ 1 bệnh nhân → số ảnh lớn không đồng nghĩa với đa dạng; ảnh hưởng tới A2, A6 và chia tập |
-| MongoDB | Dump mẫu 13 collection (≈ 24 MB, < 5% giới hạn M0) qua toàn bộ kiểm tra validator, tham chiếu chéo, phân quyền; chưa nạp vào máy chủ thật |
+| MongoDB | Dump mẫu 13 collection (≈ 24 MB, < 5% giới hạn M0) qua toàn bộ kiểm tra validator, tham chiếu chéo, phân quyền. Sau đó đã nạp lên Atlas M0, đủ 10.958 bản ghi ảnh |
 | Prototype cục bộ (22/12/2026) | MongoDB → PySpark → R → API chạy trong Docker. Q1–Q10 đúng 34/34 mục so với `ref.query_answers`; 12/12 quy tắc sửa đúng data contract (10.958 → 10.812 ảnh dùng được); báo cáo R A1–A5; API 16/16 test, vẫn trả đúng khi tắt Redis |
-| E10 (cục bộ) | 10×: đẩy `$match/$project` xuống Mongo 1,43 s so với lọc trong Spark 2,12 s (truy vấn theo nguồn × nhãn); Parquet đã đồng bộ nhanh hơn đẩy xuống 1,9–4,8 lần ở truy vấn quét gần hết collection; ở 1× ba cách không khác nhau rõ (chi tiết `experiments/README.md`) |
-| E3 (cục bộ) | Job QC + Q2 ở 10×: Polars 0,043 s, Pandas 0,107 s, DuckDB 0,386 s, Spark 1 nút 0,679 s → ở cỡ dữ liệu này Spark chậm nhất; điểm hòa vốn cần đo ở 50× và trên Glue jobs |
-| E19 (cục bộ) | 24 câu hỏi đếm: không pipeline sai 11/24 (ví dụ 11.141 thay vì 10.958 ảnh, HVDROPDB sai 47%, bỏ sót 22 cặp trùng giữa nguồn), có pipeline đúng 24/24; không pipeline nhanh hơn ở 1× (0,66 s so với 3,07 s) |
-| Thẻ sức khỏe (E15, phần rò rỉ) | Chia ngẫu nhiên theo ảnh 8:1:1, 100 lần: ảnh test có bệnh nhân nằm trong train ở Ostrava 100%, FARFUM 100%, Shenzhen 77,1% (95% các lần chia trong 70,2–85,3%), ROP-VL 66,1% (60,4–71,5%); HVDROPDB không có ID bệnh nhân nên không đánh giá được |
 
-#### 7.4.2. Kết quả cần đo (chưa chạy)
+#### 7.4.2. Kết quả thí nghiệm (đến 26/12/2026)
 
-| Thí nghiệm | Bảng kết quả dự kiến | Cách đọc kết quả |
+"Máy" là một máy cá nhân, MongoDB và Redis chạy cùng máy, nên chưa có độ trễ mạng tới Atlas và Upstash.
+
+| Thí nghiệm | Nơi đo | Kết quả chính | Đọc kết quả |
+|---|---|---|---|
+| E1 Thu nhận | AWS | 893 ảnh/phút (824–994, 7 đợt 1.500 ảnh); độ trễ S3 → MongoDB p50 14,8 giây, p95 41,1 giây; 0 tin lỗi trên 11.141 tệp | Nạp lại không sinh bản ghi trùng. Đây là cập nhật bản ghi có sẵn, không phải chèn mới; độ trễ chỉ tính trên ảnh Ostrava và chưa gồm bước ghi cuối |
+| E2 Khử trùng | Máy | 22 cặp trùng giữa Shenzhen và ROP-VL: SHA256 tìm được 0; dHash precision 0,429, recall 0,955; J4 cả hai bằng 1. Mẫu phân tầng 200 cặp ứng viên có người gán hoặc duyệt nhãn: J4 precision 0,833, recall 1 | J4 hơn SHA256 về recall. Đáp án 22 cặp cũng đến từ một phép đo mạch máu nên chưa phải kiểm chứng độc lập; 10 cặp J4 nhầm đều là khung hình liên tiếp của cùng một lượt khám |
+| E3 Engine | Máy | QC tổng hợp + Q2 ở 10×: Polars 0,043 giây, Pandas 0,107, DuckDB 0,386, Spark một nút 0,679 | Ở 1× và 10×, Spark chậm nhất; **chưa thấy điểm hòa vốn** |
+| E4 Định dạng huấn luyện | Colab | PNG: tệp lẻ 106 ảnh/giây, tar 119, Parquet 116. JPEG: 222, 254, 277. Một lượt đọc PNG cần 10.164 request S3 với tệp lẻ, 190 với tar (tính). GPU rảnh khi huấn luyện MobileNetV3-Large (3 lần đo): 34–41% với PNG, 3–9% với JPEG | JPEG nhanh hơn hẳn nhưng mất thông tin nên giữ PNG trong tar; lợi chính của tar là ít request. DenseNet-121 không bị ảnh hưởng vì chậm hơn mọi cách nạp. Đọc từ đĩa máy ảo, một phiên |
+| E5 Cách lưu bảng | Máy | Phải đọc ở 100× (tính): câu đếm 507 MB với CSV, 0,47 với Parquet; lấy mọi cột của một nguồn 507 với CSV, 104 với CSV nén, 132 với Parquet, 3,72 với Iceberg chia theo nguồn. Ở 1×, gộp 499 tệp vụn còn 5: 0,596 → 0,112 giây | Định dạng cột có lợi khi chỉ cần vài cột; lấy mọi cột thì lợi đến từ phân vùng. Ở cỡ thật, bảng chỉ vài MB nên cách lưu chưa làm tiền quét khác nhau, tệp vụn mới là vấn đề |
+| E6 Tái lập | Máy | Ba lần dựng từ đầu cho cùng một checksum trên 8.003 ảnh | Đạt, trên cùng một máy và cùng phiên bản thư viện |
+| E7 Suy luận | AWS | DenseNet-121 p50 552 ms, p95 1.031 ms (1 đợt 100 ảnh); khởi động nguội 2,28 giây (5 lần), riêng lần gọi đầu sau khi deploy 15,3 giây (1 lần); 231 ảnh/phút với 3 lời gọi cùng lúc (**1 lần đo**); 0,029 USD cho 1.000 ảnh | Gọi thẳng hàm, chi phí chỉ gồm Lambda theo giá niêm yết. Theo bảng giá, dưới khoảng 27.600 ảnh/giờ thì rẻ hơn một endpoint GPU, nhưng mới đo tới khoảng 13.900 ảnh/giờ. INT8 không đạt tiêu chí đặt trước ở cả bốn mô hình nên dùng FP32 |
+| E8 Độ bền | Máy | Giết hàm Lambda giữa chừng (104 lần thử), giết Spark J1 (9 lần thử), 12 phiên huấn luyện bị ngắt 36 lần: không mất, không trùng. Nối thêm Parquet: 6/9 lần có dòng trùng | Đạt trên máy, nhờ các lệnh ghi kết quả lặp lại được (theo khóa cố định ở MongoDB, `MERGE` ở Iceberg) và huấn luyện chạy tiếp từ checkpoint. Dữ liệu tổng hợp, SQS và S3 là bản thay thế, phiên huấn luyện là mạng nhỏ trên CPU, không phải Colab. Bộ đếm trực tiếp trên Redis đếm thiếu ở 28/44 lần, số đúng vẫn ở MongoDB. JPEG và TIFF hỏng ở giữa vẫn được nhận |
+| E10 PySpark đọc MongoDB | Máy | Ở 10×, đếm theo nguồn × nhãn: đẩy lọc xuống MongoDB 1,43 giây, lọc trong Spark 2,12, Parquet đã đồng bộ 0,294. Chỉ lấy hai nguồn: 0,206, 0,237 và 0,379 | Truy vấn quét gần hết collection nên đọc bản đã đồng bộ. Truy vấn chọn lọc thì đọc thẳng MongoDB nhanh hơn Parquet, còn đẩy lọc và lọc trong Spark chưa khác nhau rõ; ở 1× cả ba cách cũng vậy. Mới đo 3 truy vấn |
+| E11 Sửa dữ liệu | Máy | Gộp thô, chia theo ảnh so với sửa đủ: ảnh test có ảnh cùng nhóm trong train 89,3% và 0%; AUC hồi quy logistic 0,961 và 0,926, thổi phồng 0,035 (CI 95%: 0,017–0,049); 5-NN 0,959 và 0,805, thổi phồng 0,154 (0,085–0,202) | Gần như toàn bộ mức thổi phồng do **chia theo ảnh**; chưa thấy tác dụng riêng của các bước sửa khác. Đặc trưng cố định, chưa phải CNN tinh chỉnh |
+| E12 Cache Redis | Máy | p50 có và không cache: dashboard 3,32 và 20,2 ms, danh sách ca 4,02 và 7,05 ms. Một phiên giả lập (**1 lần mỗi cấu hình**): 356 lệnh MongoDB khi có cache, 2.046 khi không. 0/1.007 request lọt sau khi thu hồi quyền; Redis bị ngắt thì không yêu cầu nào lỗi | Cache đáng nhất ở dashboard; lợi ích chính là bớt lệnh MongoDB. Mỗi yêu cầu tốn 4–5 lệnh Redis, cao hơn mức 2 lệnh dự tính |
+| E14 Drift trực tuyến | Máy | Cửa sổ 100 ảnh, luồng RetCam 3 của Ostrava: đổi máy chụp được báo ở mọi lần, sau trung vị 152–155 ảnh; tối 20% bắt được 93,3%, mờ nhẹ 40,1%. Ngưỡng PSI 0,2 báo nhầm gần như mọi lần; ngưỡng hiệu chỉnh theo từng nguồn báo nhầm 0% ở RetCam 3, 3,6% ở Phoenix ICON, 7,1% ở cả ba máy; riêng luồng Phoenix ICON chỉ gồm ảnh test thì báo nhầm **50%** số lần | Phải hiệu chỉnh ngưỡng theo nguồn, và mức báo nhầm chưa chắc giữ được với bệnh nhân mới. Mô phỏng với lượt khám xếp ngẫu nhiên; ROP-VL theo đúng ngày khám thì mốc cùng kiểu báo nhầm ở mọi cửa sổ, phải lấy mốc mới hơn và bỏ cỡ ảnh. So với KS, MMD và kiểm theo ngày, mọi cách đều thấy đổi máy, không cách nào tốt nhất ở mọi sự cố |
+| E15 Thẻ sức khỏe | Máy | Chia ngẫu nhiên theo ảnh 8:1:1, 100 lần, ảnh test có bệnh nhân nằm trong train: Ostrava 100%, FARFUM 100%, Shenzhen 77,1% (95% các lần chia trong 70,2–85,3%), ROP-VL 66,1% (60,4–71,5%). Bốn trong năm bộ có tệp trùng nhau hoàn toàn mà khác nhãn: Ostrava 38 tệp, Shenzhen 6, HVDROPDB 4, ROP-VL 2 | Mọi bộ có mã bệnh nhân đều phải chia theo bệnh nhân. HVDROPDB không có mã bệnh nhân nên không đánh giá được. Đủ các mục ở thẻ sức khỏe từng bộ (`reports/health_card.qmd`) |
+| E16 Ca tương tự | Máy | Cách đang dùng (tính chính xác) p50 175 ms, p95 230 ms ở đơn vị lớn nhất. FAISS: HNSW recall@10 thấp nhất 0,9997, IVF dò 8 cụm 0,938. Ảnh lân cận cùng nhãn: **không đạt** luật đặt ra, ở Ostrava chỉ hơn mức ngẫu nhiên 7 ± 18 điểm % với ảnh có ROP | Ở cỡ hiện tại, với MongoDB cùng máy, chưa cần tìm gần đúng. Danh sách để xem ảnh giống, không để đoán nhãn |
+| E17 Riêng tư | Máy | Sai số tương đối của các ô được hiện, trung vị / p90, ở ε mặc định: ROP theo tuổi thai × cân nặng (0,5) 1,8% / 8,8%; giai đoạn × máy chụp (0,3) 2,5% / 14,5%; bệnh nhân theo tháng (0,5) 5,6% / 19,2%. 98,5–99,0% bệnh nhân nằm trong ô được hiện | Xu hướng tuổi thai thấp → tỉ lệ ROP cao được giữ. Ở bảng ROP, 19% số ô có từ 5 người trở lên cũng bị ẩn. Mỗi tháng thêm một bản thì lộ dần theo thời gian |
+| E18 Khóa phân tán | Máy | Gọi đồng thời, không khóa, kiểm rồi ghi: sai 45/45; ghi có điều kiện: 0/45 dù không khóa. Giữ khóa bị treo quá hạn, ép đúng thứ tự xấu nhất: kiểm rồi ghi sai 60/60 với cả lease MongoDB và khóa Redis, ghi có điều kiện 0/60 | **Tính đúng đến từ ghi có điều kiện, không từ khóa.** Khóa chỉ tránh làm thừa, và lease MongoDB làm việc này tốt như Redis; Redis lấy khóa nhanh hơn khoảng 5 lần (p50 0,6 so với 3,0 ms). Với job đồng bộ, chỉ so fencing token thì vẫn sai 10/20 |
+| E19 Có và không pipeline | Máy | 24 câu hỏi đếm: không pipeline sai 11, có pipeline sai 0. Thời gian 0,658 và 3,07 giây | Lợi ở **độ đúng**, không ở tốc độ: ví dụ đếm 11.141 thay vì 10.958 ảnh. Ở 1× không pipeline nhanh hơn khoảng 4,7 lần |
+| Mô hình | Máy | DenseNet-121 trên tập test (1.088 ảnh): AUC 0,950 (CI 95%: 0,926–0,974), độ nhạy 0,851, độ đặc hiệu 0,942 ở ngưỡng 0,5. Shenzhen (743 ảnh): AUC 0,993. FARFUM (850 ảnh có ROP): **độ nhạy chỉ 0,653** (0,546–0,757). Bỏ hẳn một bộ khi huấn luyện rồi chấm chính bộ đó: AUC 0,943–0,965 | Ở mức ảnh, trung bình bốn mô hình đạt 0,956, chưa hơn đủ theo quy tắc đặt trước nên giữ một mô hình; ở mức bệnh nhân, trung bình hơn 0,024 khi lấy điểm cao nhất, cần kiểm lại trên dữ liệu mới. Ostrava trong test chỉ có 5 nhóm bệnh nhân dương; Shenzhen cùng bệnh viện với ROP-VL. Ngưỡng đặt ở bộ này không giữ được ở bộ khác. Không dùng để chẩn đoán |
+| A1–A6, A8 | Máy | Báo cáo R/Quarto (§6.13) | A8 chỉ mô tả trên Ostrava |
+
+#### 7.4.3. Phần chưa đo
+
+| Thí nghiệm | Còn thiếu | Cách đọc khi có số |
 |---|---|---|
-| E1, E10 | Thời gian, số document theo chế độ đọc (toàn phần/tăng dần; có/không đẩy lọc) | Tăng dần + đẩy lọc phải giảm rõ số document kéo về; nếu không, xem lại index `updated_at` |
-| E2 | Precision/recall từng phương pháp dedup | Phương pháp của đề tài phải đạt recall cao hơn SHA256 và precision cao hơn dHash trên tập chuẩn |
-| E3 | Thời gian, chi phí theo kích thước × engine; hệ số mở rộng | Xác định kích thước mà Spark bắt đầu nhanh/rẻ hơn một tiến trình (có thể là không, với 10.000 ảnh — báo cáo trung thực) |
-| E4–E7 | Như mô tả ở §7.1 | So với phương án ở §7.3 |
-| E8 | Danh sách lỗi tiêm vào và kết quả (mất/trùng dữ liệu hay không) | Đạt khi không có mất/trùng |
-| E9 | Chi phí thực tế theo dịch vụ | So với ngân sách §9.3 và ước tính kiến trúc tham chiếu |
-| E11 | AUC (CI 95%) của (a), (b), (c); số ảnh/bệnh nhân rò rỉ | Chênh lệch (a) − (c) là mức chỉ số bị thổi phồng do dữ liệu chưa sửa |
-| E13, E14 | Thông lượng, độ trễ theo hệ số tua; độ trễ phát hiện drift, báo nhầm | Tìm giới hạn đầu tiên bị chạm (Lambda, M0 hay Redis) — đó là điểm cần nâng cấp khi lên quy mô thật |
-| E15 | 5 thẻ sức khỏe; bảng rò rỉ khi chia theo ảnh | Bộ nào nguy hiểm nhất nếu chia theo ảnh; mức AUC bị thổi phồng |
-| E16 | Recall@10, p95, P/R dedup | Vector Search chỉ đáng dùng nếu recall@10 ≥ 0,95 so với brute force |
-| E17 | Đường sai số theo ε | Chọn ε mặc định: sai số đủ nhỏ để các xu hướng chính (ví dụ tuổi thai thấp → tỉ lệ ROP cao) vẫn giữ nguyên |
-| E18 | Bảng 5 tình huống × 3 phương án; kết quả tiêm lỗi | (a) phải lộ ra làm trùng hoặc vi phạm; (c) không vi phạm trong mọi lần tiêm lỗi nhờ fencing; nếu (b) cũng đủ thì ghi trung thực rằng Redis chỉ hơn về độ trễ và tải M0 |
-| E19 | Bảng câu hỏi × (A/B): sai số so với đáp án chuẩn, thời gian, byte quét, chi phí | (A) dự kiến sai ở mọi câu hỏi đếm ảnh/bệnh nhân (ví dụ đếm 11.141 tệp thay vì 10.958 ảnh khác nhau, đếm hai lần ảnh trùng giữa nguồn); nếu (A) nhanh hơn ở 1× thì ghi trung thực và tìm điểm (B) bắt đầu nhanh hơn ở 10× |
-| A1–A8 | Bảng mô tả, kiểm định, mô hình hỗn hợp, đồ thị | Theo §6.13 |
+| E9 | Toàn bộ: chi phí thật theo dịch vụ từ Cost Explorer | So với ngân sách §9.3 và ước tính kiến trúc tham chiếu |
+| E13 | Toàn bộ lần chạy trên AWS ở hệ số tua 100×/1.000×/5.000×; script đo đã có | Tìm giới hạn đầu tiên bị chạm (Lambda, M0 hay Redis), đó là điểm cần nâng cấp khi lên quy mô thật |
+| E1, E10 | Đồng bộ MongoDB → Iceberg và đọc trực tiếp Atlas M0, đủ số lần đo; số kết nối và thao tác đỉnh so với giới hạn M0; các truy vấn còn lại của Q1–Q10 theo ba cách đọc | Tăng dần phải giảm rõ số document kéo về; nếu không, xem lại index `updated_at` |
+| E3, A7 | Mức 50× và Glue jobs 2/4/8 worker; vCPU-giờ và chi phí; phân tích hệ số mở rộng | Tìm kích thước mà Spark bắt đầu nhanh hoặc rẻ hơn một tiến trình. Có thể không có với dữ liệu cỡ này, và sẽ ghi đúng như vậy |
+| E4 | Thời gian đồng bộ từ S3; ảnh hưởng của JPEG tới AUC | JPEG chỉ đáng dùng nếu AUC không giảm |
+| E5 | Thời gian và số byte tính tiền thật trên Athena | So với số tính trên máy |
+| E6 | Dựng lại trên máy khác hoặc phiên bản thư viện khác; đọc lại tag cũ sau khi thêm nguồn mới; chi phí lưu tag so với sao chép manifest và DVC | Đạt khi checksum không đổi và tag cũ đọc ra đúng dữ liệu cũ |
+| E7 | Lặp thông lượng đủ 5 lần; đi qua hàng đợi; tốc độ trên GPU và PyTorch CPU | Số hiện có mới là một lần đo |
+| E8 | Giết hàm thật trên AWS; hai lần giao tin chạy song song; phiên Colab thật với checkpoint trên Google Drive | Đạt khi không mất, không trùng |
+| E11 | CNN tinh chỉnh trên GPU | Mức thổi phồng có thể khác, vì CNN có thể nhớ ảnh nhiều hơn |
+| E12, E18 | Đo lại với Atlas, Upstash và Lambda; so với cache trong `/tmp` của từng Lambda; số byte Athena quét khi cache hết hạn | Kiểm xem kết luận còn đúng khi có độ trễ mạng |
+| E14 | Chạy qua S3, Lambda, Redis; dữ liệu có ngày khám thật ngoài ROP-VL | Báo nhầm theo thứ tự thật là số quyết định |
+| E16 | Atlas Vector Search, FAISS trên Lambda | Chỉ đáng dùng nếu recall@10 ≥ 0,95 so với tính chính xác |
+| E17 | Chạy bảng thống kê qua Athena | Số đếm trước khi thêm nhiễu phải giống bản trên máy |
+| E19 | Bản AWS và mức 10×; byte quét, chi phí | Tìm điểm mà cách có pipeline bắt đầu nhanh hơn |
 
 ---
 
