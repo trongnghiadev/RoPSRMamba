@@ -30,6 +30,20 @@ def test_summary_throughput_and_peak():
     assert s["failed_messages"] == 1 and s["latency_s"] == {"n": 2, "p50": 2.0, "p95": 2.9, "max": 3.0}
 
 
+def test_mean_concurrency_and_finish_time():
+    inv = e1.invocations(call("a", 10, 10000) + call("b", 10, 5000) + call("c", 20, 5000, '{"updated": 16}'))
+    s = e1.summary(inv)
+    assert s["mean_concurrency"] == 1.0                                    # 20 giây chạy trong đợt dài 20 giây
+    assert s["done_50_s"] == 20 and e1.finish(inv, .2) == 10               # 4 trong 20 ảnh xong ở giây 10
+
+
+def test_latency_pairs_by_key_inside_the_run():
+    wrote = {"landing/source=ostrava/x.jpg": 100.0, "landing/source=ostrava/y.jpg": 100.0, "landing/source=ostrava/z.jpg": 112.0}
+    docs = [("landing/source=ostrava/x.jpg", 107.5), ("landing/source=ostrava/y.jpg", 300.0),        # y thuộc đợt khác
+            ("landing/source=ostrava/z.jpg", 111.6), ("landing/source=farfum/x.jpg", 105.0)]          # farfum/x không có giờ ghi S3
+    assert e1.latencies(docs, wrote, 101, 120) == ([7.5], 1)
+
+
 def test_overall_is_median_and_iqr():
     assert e1.overall([{"images_per_min": v} for v in (10, 20, 30, 40, 50)]) == {"runs": 5, "median": 30, "q1": 20, "q3": 40}
     assert e1.overall([]) is None

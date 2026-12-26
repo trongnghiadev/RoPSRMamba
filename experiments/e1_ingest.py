@@ -2,8 +2,9 @@
 
     python -m experiments.e1_ingest --bucket <bucket> --mongo-host <cụm Atlas> --since 2026-12-26T01:44:00Z
 
-Mỗi quãng hàm chạy liên tục (nghỉ dưới GAP giây) là một đợt. Độ trễ = `updated_at` trong MongoDB trừ giờ S3 ghi object,
-chỉ tính cho object được ghi trong chính đợt đó; khi gửi hàng nghìn ảnh cùng lúc, phần lớn độ trễ là thời gian chờ trong hàng đợi.
+Mỗi quãng hàm chạy liên tục (nghỉ dưới GAP giây) là một đợt. Độ trễ = `updated_at` trong MongoDB trừ giờ S3 ghi object, tính cho
+ảnh được xử lý trong đợt và có object ghi từ `--since` trở đi; ảnh nạp bằng tin gửi thẳng vào hàng đợi không có số này.
+Hàm lấy `updated_at` ngay trước khi ghi bronze, ảnh nhỏ và MongoDB, nên độ trễ chưa gồm các bước ghi đó.
 Kết quả ghi vào `work/e1/<giờ bắt đầu>.json`.
 """
 import argparse
@@ -58,6 +59,21 @@ def peak(inv):
     return top
 
 
+def finish(inv, q):
+    """Số giây từ đầu đợt đến khi xong phần q của số ảnh (tính theo lúc từng lần gọi kết thúc)."""
+    total, n = sum(sum(x["counts"].values()) for x in inv), 0
+    for x in sorted(inv, key=lambda x: x["end"]):
+        n += sum(x["counts"].values())
+        if n >= q * total:
+            return x["end"] - inv[0]["start"]
+
+
+def latencies(docs, wrote, lo, hi):
+    """(độ trễ từng ảnh cập nhật trong [lo, hi], số ảnh bị loại vì giờ S3 muộn hơn giờ cập nhật)."""
+    v = [u - wrote[k] for k, u in docs if k in wrote and lo <= u <= hi]
+    return [x for x in v if x >= 0], sum(x < 0 for x in v)
+
+
 def quantile(v, q):
     v = sorted(v)
     i = q * (len(v) - 1)
@@ -73,7 +89,9 @@ def summary(run, latency=()):
     images, sec = sum(by.values()), max(x["end"] for x in run) - run[0]["start"]
     per = [x["ms"] / sum(x["counts"].values()) for x in run if x["counts"]]
     return {"images": images, "seconds": round(sec, 1), "images_per_min": round(60 * images / sec) if sec else None, "results": dict(by),
-            "invocations": len(run), "peak_concurrency": peak(run), "cold_starts": sum(x["init_ms"] is not None for x in run),
+            "invocations": len(run), "peak_concurrency": peak(run),
+            "mean_concurrency": round(sum(x["ms"] for x in run) / 1000 / sec, 1) if sec else None,
+            "done_50_s": round(finish(run, .5), 1), "done_95_s": round(finish(run, .95), 1), "cold_starts": sum(x["init_ms"] is not None for x in run),
             "failed_messages": sum(x["failed"] for x in run), "crashed": sum(x["crashed"] for x in run),
             "ms_per_image_median": round(statistics.median(per), 1) if per else None,
             "latency_s": {"n": len(latency), "p50": round(quantile(latency, .5), 1), "p95": round(quantile(latency, .95), 1), "max": round(max(latency), 1)} if latency else None}
@@ -102,13 +120,13 @@ def main():
     for p in boto3.client("s3", region_name=REGION).get_paginator("list_objects_v2").paginate(Bucket=a.bucket, Prefix="landing/source="):
         wrote.update({o["Key"]: o["LastModified"].timestamp() for o in p.get("Contents", []) if o["LastModified"] >= since})
     images = MongoClient(f"mongodb+srv://{a.mongo_host}/?authMechanism=MONGODB-AWS&authSource=%24external", tz_aware=True)["rop_ops"].images
-    seen = [(d["updated_at"].timestamp(), wrote.get(f"landing/source={d['source']}/{d['source_path']}"))
+    docs = [(f"landing/source={d['source']}/{d['source_path']}", d["updated_at"].timestamp())
             for d in images.find({"updated_at": {"$gte": since}}, {"source": 1, "source_path": 1, "updated_at": 1})]
     rows = []
     for r in runs(inv):
         lo, hi = r[0]["start"], max(x["end"] for x in r)
-        rows.append({"start": datetime.fromtimestamp(lo, timezone.utc).isoformat(timespec="seconds"),
-                     **summary(r, [u - w for u, w in seen if w and lo <= u <= hi and u >= w])})
+        lat, dropped = latencies(docs, wrote, lo, hi)
+        rows.append({"start": datetime.fromtimestamp(lo, timezone.utc).isoformat(timespec="seconds"), **summary(r, lat), "latency_dropped": dropped})
         print(json.dumps(rows[-1], ensure_ascii=False))
     res = {"since": a.since, "min_images": a.min_images, "images_per_min": overall([r for r in rows if r["images"] >= a.min_images]), "runs": rows}
     print("thông lượng (ảnh/phút):", res["images_per_min"])

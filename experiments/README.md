@@ -973,12 +973,16 @@ Nạp toàn bộ 5 nguồn: 11.141 tệp ảnh của 10.958 ảnh khác nhau. S�
 | Chỉ số | Trung vị của 7 đợt | Khoảng |
 |---|---|---|
 | Thông lượng (ảnh/phút) | 893 (IQR 854–911) | 824–994 |
-| Độ trễ S3 → MongoDB, p50 (giây) | 14,8 | 10,8–17,5 |
-| Độ trễ S3 → MongoDB, p95 (giây) | 41,1 | 29,9–49,7 |
+| Xong một nửa đợt (giây từ lúc hàm bắt đầu chạy) | 42,9 | 32,3–46,4 |
+| Xong 95% đợt (giây) | 92,9 | 79,6–96,8 |
+| Độ trễ S3 → MongoDB, riêng Ostrava, p50 (giây) | 14,8 | 10,8–17,5 |
+| Độ trễ S3 → MongoDB, riêng Ostrava, p95 (giây) | 41,1 | 29,9–49,7 |
+| Số hàm chạy cùng lúc, trung bình | 2,7 | 2,4–2,9 |
 | Thời gian xử lý một ảnh trong hàm (ms) | 182 | 147–187 |
 
 - **Không có lỗi:** 0 tin lỗi trên 11.141, hàng đợi lỗi rỗng.
 - **Không trùng:** số bản ghi giữ nguyên 10.958. So với bản sao lưu trước khi nạp, chỉ `s3.bronze`, `s3.thumb` và `updated_at` đổi. Đọc thử 150 ảnh: điểm ảnh giống gốc và không còn EXIF.
-- **Độ trễ chủ yếu là chờ trong hàng đợi:** cả 7 đợt đều chạm mức 5 lần gọi song song. Khi tải lần lượt 20 ảnh thì trung vị là 11,8 giây, lâu nhất 21,0 giây.
+- **Chưa xác định được nút thắt.** Cả 7 đợt đều có lúc chạm giới hạn 5 hàm, nhưng trung bình chỉ 2,7 hàm bận, nên chưa thể nói tăng giới hạn này thì nhanh hơn.
+- **Tải lần lượt 20 ảnh, không có hàng chờ:** trung vị vẫn 11,8 giây, lâu nhất 21,0 giây. Hàng đợi được cấu hình gom tin tối đa 5 giây trước khi gọi hàm; phần còn lại chưa tách riêng để đo.
 
-Giới hạn: độ trễ chỉ tính trên ảnh Ostrava (khoảng 800 ảnh mỗi đợt), vì bốn nguồn kia được nạp bằng tin gửi thẳng vào hàng đợi, không ghi lại object. Giờ của S3 làm tròn đến giây. Mọi ảnh đều đã có bản ghi từ trước nên đây là thời gian cập nhật, chưa phải chèn mới. Các đợt chạy nối tiếp trong một buổi. Chưa đo đồng bộ MongoDB → Iceberg trên AWS và số thao tác đỉnh trên Atlas.
+Giới hạn: độ trễ chỉ tính trên ảnh Ostrava (khoảng 800 ảnh mỗi đợt), vì bốn nguồn kia được nạp bằng tin gửi thẳng vào hàng đợi, không ghi lại object; không suy số này ra cho khoảng 700 ảnh còn lại của mỗi đợt, vốn được gửi sau. Hàm lấy `updated_at` ngay trước khi ghi ảnh và ghi MongoDB, nên độ trễ chưa gồm các bước ghi đó. Giờ của S3 làm tròn đến giây. Mọi ảnh đều đã có bản ghi từ trước nên đây là thời gian cập nhật, chưa phải chèn mới. Các đợt chạy nối tiếp trong một buổi. Chưa đo đồng bộ MongoDB → Iceberg trên AWS và số thao tác đỉnh trên Atlas.
