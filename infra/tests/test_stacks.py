@@ -549,7 +549,7 @@ def test_inference_grants(inference):
                 acts.setdefault(v["Properties"]["Roles"][0], set()).add(a)
             want = "BudgetAlerts" if s["Action"] == "sns:Publish" else "InferenceQueue"
             assert all(want in flat(r) and "*" not in flat(r) for r in as_list(s["Resource"]))
-    assert acts["rop-api"] == {"sqs:SendMessage"}
+    assert acts["rop-api"] == {"sqs:SendMessage", "sqs:GetQueueAttributes"}
     assert {"sqs:ReceiveMessage", "sqs:DeleteMessage"} <= acts["rop-inference"] and "sqs:SendMessage" not in acts["rop-inference"] and "sns:Publish" in acts["rop-inference"]
     assert set(acts) == {"rop-api", "rop-inference"} and resources(inference[1], "AWS::IAM::Role") == {}
 
@@ -583,3 +583,128 @@ def test_browser_upload_only_from_the_given_site():
     for bad in ("*", "http://rop.example.com", "https://*", "https://rop.example.com/"):
         with pytest.raises(ValueError):
             lake_cors(webOrigin=bad)
+
+
+# ---------- RopServe ----------
+
+@pytest.fixture(scope="module")
+def serve():
+    app, *_ = synth()
+    return app, Template.from_stack(app.node.find_child("RopServe"))
+
+
+def one(t, kind):
+    return next(iter(resources(t, kind).values()))["Properties"]
+
+
+def test_serve_only_the_sign_in_route_takes_a_cognito_token(serve):
+    """Route đổi token phải có JWT authorizer. Mọi route còn lại dùng token của API, API tự kiểm."""
+    t = serve[1]
+    routes = {v["Properties"]["RouteKey"]: v["Properties"] for v in resources(t, "AWS::ApiGatewayV2::Route").values()}
+    assert set(routes) == {"POST /api/auth/token", "ANY /api/{proxy+}"}
+    assert routes["POST /api/auth/token"]["AuthorizationType"] == "JWT" and routes["ANY /api/{proxy+}"].get("AuthorizationType", "NONE") == "NONE"
+    jwt = one(t, "AWS::ApiGatewayV2::Authorizer")
+    client, = resources(t, "AWS::Cognito::UserPoolClient")
+    pool, = resources(t, "AWS::Cognito::UserPool")
+    assert jwt["JwtConfiguration"]["Audience"] == [{"Ref": client}] and pool in flat(jwt["JwtConfiguration"]["Issuer"]) and jwt["IdentitySource"] == ["$request.header.Authorization"]
+
+
+def test_serve_users_are_created_by_an_admin(serve):
+    t = serve[1]
+    pool, client = one(t, "AWS::Cognito::UserPool"), one(t, "AWS::Cognito::UserPoolClient")
+    assert pool["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"] is True and pool["UserPoolTier"] == "LITE" and "SmsConfiguration" not in pool
+    assert client["AllowedOAuthFlows"] == ["code"] and client["AllowedOAuthScopes"] == ["openid"] and client["GenerateSecret"] is False
+    # chỉ còn đường qua trang của Cognito: không API nào nhận thẳng mật khẩu
+    assert client["ExplicitAuthFlows"] == ["ALLOW_REFRESH_TOKEN_AUTH"]          # thiếu thuộc tính này thì Cognito tự bật SRP
+    assert all(flat(u).startswith("https://") and flat(u).endswith("/sign-in/") for u in client["CallbackURLs"] + client["LogoutURLs"])
+
+
+def test_serve_site_is_private_and_api_is_never_cached(serve):
+    t = serve[1]
+    site = one(t, "AWS::S3::Bucket")
+    assert set(site["PublicAccessBlockConfiguration"].values()) == {True} and "WebsiteConfiguration" not in site
+    conf = one(t, "AWS::CloudFront::Distribution")["DistributionConfig"]
+    assert "CustomErrorResponses" not in conf                     # sẽ thay cả lỗi JSON của API
+    api, = conf["CacheBehaviors"]
+    assert api["PathPattern"] == "/api/*" and api["CachePolicyId"] == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"            # CachingDisabled
+    assert api["OriginRequestPolicyId"] == "b689b0a8-53d0-40ab-baf2-68738e2966ac"                                      # AllViewerExceptHostHeader
+    assert {conf["DefaultCacheBehavior"]["ViewerProtocolPolicy"], api["ViewerProtocolPolicy"]} == {"redirect-to-https", "https-only"}
+    reads = [s for v in resources(t, "AWS::S3::BucketPolicy").values() for s in v["Properties"]["PolicyDocument"]["Statement"] if s["Effect"] == "Allow"]
+    assert [(s["Action"], s["Principal"]) for s in reads] == [("s3:GetObject", {"Service": "cloudfront.amazonaws.com"})] and "AWS:SourceArn" in flat(list(reads[0]["Condition"]["StringEquals"]))
+
+
+def test_serve_csp(serve):
+    import base64
+    import hashlib
+    csp = flat(one(serve[1], "AWS::CloudFront::ResponseHeadersPolicy")["ResponseHeadersPolicyConfig"]["SecurityHeadersConfig"]["ContentSecurityPolicy"]["ContentSecurityPolicy"])
+    rules = dict(r.split(" ", 1) for r in csp.split("; "))
+    assert rules["default-src"] == "'none'" and rules["frame-ancestors"] == "'none'" and "unsafe" not in rules["script-src"] and "*" not in csp and "http:" not in csp
+    page = open("../web/index.html", encoding="utf-8").read()
+    script = page.split("<script>")[1].split("</script>")[0]
+    assert f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'" in rules["script-src"]
+    assert "amazoncognito.com" in rules["connect-src"] and ".s3." in rules["connect-src"] and ".s3." in rules["img-src"]
+
+
+def test_serve_function(serve):
+    """Không tạo role mới, không đặt bí mật vào biến môi trường, không bật đăng nhập giả lập."""
+    t = serve[1]
+    fn = next(v["Properties"] for v in resources(t, "AWS::Lambda::Function").values() if v["Properties"].get("FunctionName") == "rop-api")
+    env = fn["Environment"]["Variables"]
+    assert flat(fn["Role"]).endswith("role/rop-api") and fn["Timeout"] < 30 and fn["Runtime"] == "python3.12"
+    assert not {"DEV_LOGIN", "MONGO_URI", "API_TOKEN_SECRET", "REDIS_URL"} & set(env) and "mongodb" not in json.dumps(env)
+    assert flat(env["QUEUE_URL"]).endswith("/rop-inference") and {"COGNITO_CLIENT_ID", "COGNITO_DOMAIN", "BUCKET"} <= set(env)
+    assert [k for k, v in resources(t, "AWS::IAM::Role").items() if "Api" in k] == []
+    stage = one(t, "AWS::ApiGatewayV2::Stage")
+    assert stage["DefaultRouteSettings"]["ThrottlingRateLimit"] == 20
+    assert not re.search(r"sourceIp|querystring|claims|\$context\.path", flat(stage["AccessLogSettings"]["Format"]), re.I)
+
+
+def test_serve_params_are_readable_by_the_api_role(stacks, serve):
+    """Tham số SSM mà hàm đọc phải nằm trong phần role rop-api được đọc."""
+    env = next(v["Properties"]["Environment"]["Variables"] for v in resources(serve[1], "AWS::Lambda::Function").values() if v["Properties"].get("FunctionName") == "rop-api")
+    stmts = role_statements(stacks[2])["Api"]
+    for action in ("ssm:GetParameters",):
+        allowed = [r.split(":parameter")[1] for r in actions_on(stmts, action)]
+        for name in (v for k, v in env.items() if k.endswith("_PARAM")):
+            assert any(name.startswith(a.rstrip("*")) for a in allowed), (name, allowed)
+
+
+def test_serve_package_has_every_module_it_imports():
+    """Thiếu một tệp thì hàm hỏng lúc khởi động, sau khi đã deploy."""
+    import ast
+    import os
+
+    from rop_infra import serve as s
+    have = set(s.sources())
+    for f in [x for x in have if x.endswith(".py")]:
+        for n in ast.walk(ast.parse(open(os.path.join(s.ROOT, f), encoding="utf-8").read())):
+            names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module, *(f"{n.module}.{a.name}" for a in n.names)] if isinstance(n, ast.ImportFrom) and n.module and not n.level else []
+            for m in names:
+                p = m.replace(".", "/") + ".py"
+                if m.split(".")[0] in ("services", "spark") and os.path.exists(os.path.join(s.ROOT, p)):
+                    assert p in have, f"{f} dùng {p} nhưng gói không có"
+    assert "seed/permissions.json" in have and not [f for f in have if "/tests/" in f]
+
+
+def test_serve_bundle_matches_the_api_requirements():
+    from rop_infra.serve import BUNDLE
+    pins = dict(b.split("==") for b in BUNDLE)
+    want = dict(re.sub(r"\[.*?\]", "", r).split("==") for r in open("../services/api/requirements.txt", encoding="utf-8").read().split())
+    for p in ("fastapi", "pymongo", "numpy", "opendp", "redis", "mangum"):
+        assert pins[p] == want[p]
+
+
+def test_serve_page_function():
+    """Địa chỉ trang nào cũng trả index.html, tệp thì giữ nguyên."""
+    import subprocess
+
+    from rop_infra.serve import PAGE_JS
+    uris = ["/", "/live/", "/admin/jobs", "/assets/a-1.js", "/icon.webp"]
+    out = subprocess.run(["node", "-e", PAGE_JS + f"\nconsole.log(JSON.stringify({json.dumps(uris)}.map(u => handler({{request: {{uri: u}}}}).uri)))"], capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == ["/index.html"] * 3 + uris[3:]
+
+
+def test_serve_nothing_forbidden(serve):
+    assert not [v["Type"] for v in resources(serve[1]).values() if any(v["Type"].startswith(f) for f in [*FORBIDDEN, "AWS::WAFv2::"])]
+    with pytest.raises(ValueError, match="vectorSearch"):
+        synth(vectorSearch="knn")

@@ -5,6 +5,7 @@
     cdk deploy RopBase -c alertEmail=<email> -c webOrigin=https://<tên miền>   cho trang web đó gửi ảnh thẳng lên bucket
     cdk destroy --all -c retainData=false       xóa cả bucket (mặc định bucket được giữ lại)
     cdk deploy RopPipeline -c sparkInstanceId=i-…   state machine build_data_version cho đúng máy EC2 đó
+    cdk deploy RopServe --exclusively           trang web, API và đăng nhập (đọc infra/README.md trước)
     cdk deploy RopInference --exclusively       hàm suy luận chỉ có khi cdk.json ghi inferenceImage (digest trên ECR)
 """
 import os
@@ -17,6 +18,7 @@ from rop_infra.catalog import CatalogStack
 from rop_infra.inference import InferenceStack
 from rop_infra.ingest import IngestStack
 from rop_infra.pipeline import PipelineStack
+from rop_infra.serve import ServeStack
 
 REGION = "ap-south-1"
 
@@ -32,6 +34,8 @@ def build(app):
     inference = InferenceStack(app, "RopInference", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic,
                                image_digest=app.node.try_get_context("inferenceImage"), drift_baseline=app.node.try_get_context("driftBaseline"))
     inference.add_stack_dependency(catalog)
+    serve = ServeStack(app, "RopServe", env=env, bucket_name=base.bucket.bucket_name, vector_search=app.node.try_get_context("vectorSearch"))
+    serve.add_stack_dependency(catalog)
     instance = app.node.try_get_context("sparkInstanceId")
     if instance:                                  # máy EC2 chạy Spark (tuần 8); chưa có thì không tạo state machine
         PipelineStack(app, "RopPipeline", env=env, instance_id=instance)

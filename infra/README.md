@@ -15,15 +15,18 @@ CDK Python, vùng cố định `ap-south-1` (Mumbai): tổ chức quản lý tà
 | `RopIngest` | Hàng đợi SQS `rop-ingest` (+ DLQ `rop-ingest-dlq`, giao tối đa 3 lần, giữ 14 ngày), thông báo S3 cho `landing/source=` (bộ lọc viết `landing/source%3D`, vì S3 không khớp dấu `=` viết thẳng) | Trong hạn mức miễn phí của SQS |
 | | Lambda `rop-ingest` (mã ở `services/ingest/`, Python 3.12, 1 GB, 60 s, tối đa 5 bản chạy song song để giữ tải lên Atlas M0); dùng role `rop-ingest`; log giữ 14 ngày; cảnh báo khi DLQ có tin, gửi vào `rop-budget-alerts` | Trong hạn mức miễn phí của Lambda |
 | `RopInference` (chưa deploy) | Kho ECR `rop-inference` (tag không ghi đè được; image không tag bị xóa sau 7 ngày, image có tag cũ phải xóa tay) | Theo dung lượng nén, khoảng 0,32 GB mỗi image |
-| | Hàng đợi SQS `rop-inference` (+ DLQ, giao tối đa 3 lần, giữ 14 ngày), cảnh báo khi DLQ có tin; role `rop-api` chỉ được gửi tin | Xem ghi chú request SQS ở dưới |
+| | Hàng đợi SQS `rop-inference` (+ DLQ, giao tối đa 3 lần, giữ 14 ngày), cảnh báo khi DLQ có tin; role `rop-api` chỉ được gửi tin và đọc số tin đang chờ | Xem ghi chú request SQS ở dưới |
 | | Lambda `rop-inference` (image ở `services/inference/`, 3 GB, 120 s, tối đa 3 bản chạy song song) và lịch mỗi giờ đóng các job kẹt; chỉ tạo khi `cdk.json` có `inferenceImage`. Hàm được gửi thông báo drift vào topic SNS cảnh báo | Trong hạn mức miễn phí của Lambda nếu suy luận trên mẫu |
+| `RopServe` (chưa deploy) | CloudFront trước bucket riêng chứa trang web (chỉ CloudFront đọc được); `/api/*` đi tới API Gateway, không lưu đệm. Kèm CSP và các header bảo mật. Không có WAF (tối thiểu khoảng 5 USD/tháng) | Trong hạn mức miễn phí của CloudFront |
+| | API Gateway HTTP API `rop-api` (20 request/giây, dồn tối đa 40) và Lambda `rop-api` (mã ở `services/api/`, Python 3.12, 1 GB, 29 s); dùng role `rop-api`; log giữ 14 ngày, không ghi IP hay tên người dùng | Theo số request, rất nhỏ khi trình diễn |
+| | Cognito user pool `rop-users`: chỉ quản trị tạo được tài khoản, mật khẩu nhập ở trang của Cognito | Trong hạn mức miễn phí (gói Lite) |
 
 | Role | Đọc | Ghi | Khác |
 |---|---|---|---|
 | `rop-ingest` | `landing/` | `objects/bronze/`, `objects/thumbs/` | `landing/` bất biến, không ai trong các role được ghi trừ đường upload của API |
 | `rop-spark` | `landing/`, `objects/`, `warehouse/`, `code/` (script job), `tmp/` | `warehouse/`, `objects/silver/`, `shards/`, `tmp/` (kèm xóa, cho ghi đè và dọn snapshot Iceberg) | Role của Glue job; ghi mọi database Glue; chỉ Glue của chính tài khoản được dùng; log ở `/aws-glue/` |
 | `rop-inference` | `models/`, `objects/bronze/`, `objects/silver/` | `outputs/` | |
-| `rop-api` | `outputs/`, `objects/bronze/`, `objects/thumbs/`, `warehouse/gold.db/`, `athena-results/` | `landing/source=upload/`, `athena-results/` | Chỉ đọc database `gold`; chạy truy vấn trong workgroup `rop` |
+| `rop-api` | `outputs/`, `objects/bronze/`, `objects/silver/`, `objects/thumbs/`, `warehouse/gold.db/`, `athena-results/` | `landing/source=upload/`, `athena-results/` | Chỉ đọc database `gold`; chạy truy vấn trong workgroup `rop` |
 
 Glue job dùng role `rop-spark`: script đặt ở `s3://rop-lake-<account>/code/`, `--TempDir s3://rop-lake-<account>/tmp/`, log Spark UI (nếu bật) cũng dưới `tmp/`. Role không có quyền trên bucket `aws-glue-assets-*` mà console tạo mặc định, nên job tạo bằng console phải sửa ba đường dẫn này. Iceberg dùng catalog `glue_catalog` (`--datalake-formats iceberg`); role đọc được database `default` cho trường hợp bật `--enable-glue-datacatalog`, nhưng không ghi được vào đó. Trên Glue, số worker tính cả driver: 2 worker G.1X chỉ có 1 executor.
 
@@ -80,6 +83,32 @@ Deploy `RopInference` gồm hai lần, vì hàm cần image có sẵn trong ECR:
 3. Thêm `"inferenceImage": "sha256:<digest>"` vào `context` trong `infra/cdk.json`, commit, rồi chạy lại lệnh ở bước 1: tạo hàm và lịch. Muốn theo dõi drift thì thêm cả `"driftBaseline": "models/…"` (key của tệp mốc đã chép vào bucket); không có thì hàm không đếm drift và không gửi thông báo nào.
 
 Đừng truyền digest bằng `-c`: lần deploy sau quên tham số thì CDK xóa hàm và lịch, trong khi API vẫn nhận yêu cầu. `--exclusively` để không deploy lại `RopBase`: thiếu `-c alertEmail` thì stack đó mất đăng ký email cảnh báo. Thời gian Grad-CAM trên Lambda chưa đo, nên chưa chắc lô 5 tin Grad-CAM vừa 120 s. Trước bước 3 cần có SSM `/rop/inference/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`) và `/rop/redis/url`, và user Atlas của role `rop-inference` cần thêm quyền đọc `images`.
+
+Deploy `RopServe` (trang web, API, đăng nhập). Chuẩn bị trước:
+
+- Tài khoản này bị giới hạn vùng, còn CloudFront là dịch vụ toàn cầu. Xem đọc được không: `aws cloudfront list-functions` và `aws cognito-idp list-user-pools --max-results 1 --region ap-south-1`. Đọc được chưa chắc tạo được; bị chặn thì stack tự hoàn lại.
+- `cdk deploy RopCatalog --exclusively` để role `rop-api` đọc được `objects/silver/`, và `RopInference` bước 1 để có hàng đợi.
+- SSM `/rop/api/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`), `/rop/redis/url`, và `/rop/api/token_secret`: khóa ký token của API, kiểu `SecureString`, ít nhất 32 ký tự ngẫu nhiên. Thiếu một trong ba thì hàm không khởi động. Đổi khóa thì mọi phiên đang mở phải xin token mới.
+- Trên Atlas, user của role `rop-api` có quyền `read` trên cả `rop_ops` (trang quản trị liệt kê collection và dung lượng) và ghi được `jobs`, `audit_logs`, `users`, `organizations`, `models`, `uploads`, `privacy_ledger`, `privacy_releases`.
+
+Rồi:
+
+1. `cdk deploy RopServe --exclusively`. Lệnh in ra `SiteUrl`, `SiteBucket`, `UserPoolId`.
+2. Thêm `"webOrigin": "<SiteUrl>"` vào `context` trong `infra/cdk.json`, commit, rồi `cdk deploy RopBase --exclusively`, để trang web gửi được ảnh lên bucket. Nếu email cảnh báo được đăng ký bằng `-c alertEmail` thì phải kèm lại tham số đó, không thì mất đăng ký; đăng ký bằng tay thì không bị ảnh hưởng.
+3. Build và đưa trang web lên. Phải ghi rõ kiểu tệp `.js`, `.css`: AWS CLI trên Windows đoán kiểu theo registry, đoán sai thì trình duyệt không chạy tệp. Đưa `assets/` lên trước, và đừng xóa tệp cũ ngay, vì trang đang mở vẫn cần chúng:
+
+```powershell
+npm --prefix web run build
+aws s3 sync web/out "s3://<SiteBucket>" --exclude "*" --include "assets/*.js" --content-type text/javascript --cache-control "public,max-age=31536000,immutable"
+aws s3 sync web/out "s3://<SiteBucket>" --exclude "*" --include "assets/*.css" --content-type text/css --cache-control "public,max-age=31536000,immutable"
+aws s3 sync web/out "s3://<SiteBucket>" --exclude "*" --include "assets/*.woff*" --cache-control "public,max-age=31536000,immutable"
+aws s3 sync web/out "s3://<SiteBucket>" --exclude "assets/*" --cache-control no-cache
+```
+
+4. Tạo tài khoản: vào console Cognito, pool `rop-users`, tạo người dùng có tên đúng bằng `_id` trong collection `users` (ví dụ `usr_bs_rop_vl`), tự đặt mật khẩu tạm; lần đăng nhập đầu Cognito bắt đổi. Quyền vẫn lấy từ MongoDB: có tài khoản Cognito mà không có trong `users` thì không vào được.
+5. Mở `SiteUrl` và thử ngay hai chỗ chưa kiểm được trên máy: trang đăng nhập của Cognito có hiện ra không, và sau khi nhập mật khẩu `POST /api/auth/token` có trả 200 không (CloudFront phải chuyển header `Authorization` tới API Gateway).
+
+Mã băm của đoạn script trong `web/index.html` nằm trong CSP, nên sửa đoạn đó thì phải deploy lại `RopServe` trước khi đưa trang lên. Phiên Cognito dài 8 giờ; token của API vẫn 15 phút, nên thu hồi quyền hay khóa tài khoản ở trang quản trị có hiệu lực ngay. Sửa tay trên Atlas thì người đó còn *xem* được tới 15 phút vì quyền nằm trong Redis; chỉ khóa ở Cognito thì phiên đang mở còn dùng được tới 8 giờ. Tài khoản AWS này chỉ cho 10 hàm Lambda chạy cùng lúc: nạp ảnh giữ tối đa 5, suy luận tối đa 3, nên đừng nạp ảnh hàng loạt trong lúc trình diễn. Hàm để lâu không dùng phải khởi động lại; đo trên máy với CPU cỡ 1 GB mất khoảng 4–5 giây, chưa đo trên AWS.
 
 `RopPipeline` chưa deploy được: máy EC2 chạy Spark, image trên ECR và mã ở `/opt/rop/` (`repo/`, `spark.env`) là việc tuần 8, và các job J5, J8 còn ghi tệp bằng đường dẫn cục bộ, chưa ghi thẳng lên S3. Kiểm tra trên máy: `cdk synth -c sparkInstanceId=i-0123456789abcdef0 RopPipeline`. Chưa có engine Glue (đề tài chỉ dùng Glue cho E3).
 
