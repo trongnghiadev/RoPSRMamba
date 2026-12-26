@@ -20,6 +20,11 @@ const API = process.env.API_URL ?? "http://127.0.0.1:8000";
 export default defineConfig({
   plugins: [react(), tailwindcss(), folders()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") } },
-  build: { outDir: "out", emptyOutDir: true },
+  build: {
+    outDir: "out", emptyOutDir: true,
+    // Phần dùng chung gom vào một tệp, mỗi trang chỉ tải thêm tệp của nó. Không có CloudFront thì mỗi tệp là một lần gọi Lambda,
+    // mà tài khoản mới chỉ chạy được 10 hàm cùng lúc: chia vụn thì mở trang bị từ chối vài tệp.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: "shared", minShareCount: 2 }] } } },
+  },
   server: { host: "127.0.0.1", port: 3000, strictPort: true, proxy: { "/api": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") } } },
 });
