@@ -12,7 +12,7 @@ python -m services.ropctl replay --speed 60000 --orgs ostrava --device "ostrava=
 
 Cần MongoDB và Redis của prototype, `data/raw`, dump seed, mô hình đã đăng ký ở `work/lake/models/`, và các gói trong `requirements.txt` của `services/api`, `services/ingest`, `services/inference`. `--dry-run` chỉ in lịch.
 
-- **Chạy cục bộ:** ingest, API, hàm suy luận và bộ phát hiện drift là mã thật; S3 là thư mục tạm, SQS là hàng đợi trong bộ nhớ. Thông lượng, độ trễ đo được là của máy đang chạy, **không phải của Lambda**. Chưa có chế độ gửi lên AWS.
+- **Chạy cục bộ:** ingest, API, hàm suy luận và bộ phát hiện drift là mã thật; S3 là thư mục tạm, SQS là hàng đợi trong bộ nhớ. Thông lượng, độ trễ đo được là của máy đang chạy, **không phải của Lambda**. Đo trên AWS thì dùng `experiments/e13_replay.py`, cùng lịch phát lại.
 - **Tách khỏi dữ liệu chính:** ghi vào database `rop_replay` và Redis số 14. Mỗi lần chạy xóa kết quả lần trước của đúng các đơn vị được chọn. Một đơn vị chỉ có một phiên phát lại (`lock:replay:{org}`); mất khóa thì dừng. Hai phiên song song phải dùng cùng mô hình.
 - **Thời gian:** ngày khám của các bộ rải nhiều năm và phần lớn là giả lập (`simulated_fields`), nên lịch chỉ giữ thứ tự và bỏ ngày không có ca. Giờ trong ngày và khoảng 20 giây giữa hai ảnh là quy ước của công cụ. Hệ số tua `--speed 1440` là một ngày thành một phút.
 - **Bỏ ảnh cũ:** `--since "rop_vl=2022-01-01"` chỉ lấy ca khám từ ngày đó. Cần cho ROP-VL vì mốc drift lấy từ ảnh 9/2022–10/2023: ảnh trước 2015 bị báo, ảnh 2019–2020 cũng có thể bị báo dù không có sự cố.

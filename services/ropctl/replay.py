@@ -107,6 +107,11 @@ def prepare(db, r, orgs, model):
     others = {k.removeprefix("lock:replay:") for k in r.scan_iter("lock:replay:*", count=1000)} - set(orgs)
     if others and db.models.find_one({"_id": {"$ne": model["_id"]}}):         # mọi phiên dùng chung mô hình active
         raise Busy(f"{', '.join(sorted(others))} đang được phát lại bằng mô hình khác")
+    seed(db, orgs, model)
+
+
+def seed(db, orgs, model):
+    """Collection kèm validator, mô hình active và một người dùng cho mỗi đơn vị."""
     with open(os.path.join(ROOT, "seed", "validators.json"), encoding="utf-8") as f:
         v = json.load(f)
     have = set(db.list_collection_names())
