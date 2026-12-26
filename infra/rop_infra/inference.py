@@ -46,6 +46,7 @@ class InferenceStack(Stack):
         # gửi tin và đọc số tin đang chờ (trang hạ tầng); không nhận hay xóa tin. Kiểm quyền người dùng nằm ở API
         api = iam.Role.from_role_name(self, "ApiRole", "rop-api", mutable=True)
         api.add_to_principal_policy(iam.PolicyStatement(actions=["sqs:SendMessage", "sqs:GetQueueAttributes"], resources=[queue.queue_arn]))
+        api.add_to_principal_policy(iam.PolicyStatement(actions=["sqs:GetQueueAttributes"], resources=[dlq.queue_arn]))      # chỉ đếm tin hỏng
 
         alarm = cw.Alarm(self, "DlqNotEmpty", alarm_name="rop-inference-dlq",
                          metric=dlq.metric_approximate_number_of_messages_visible(period=Duration.minutes(5)),

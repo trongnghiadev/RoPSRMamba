@@ -81,7 +81,7 @@ export const CHECKS: Record<string, Check> = {
   model_same_person: { name: "Mô hình đang dùng qua hai người", good: "Người kích hoạt khác người tải lên.", bad: "Một người vừa tải lên vừa kích hoạt mô hình đang dùng.", of: "model" },
   few_system_admins: { name: "Đủ hai quản trị hệ thống", good: "Có từ hai người, nên việc cần hai người duyệt vẫn làm được.", bad: "Còn ít hơn hai người, nên không ai duyệt được việc cần hai người.", of: "user" },
   org_without_admin: { name: "Đơn vị nào cũng có quản trị", good: "Mỗi đơn vị đang mở có ít nhất một người quản lý tài khoản.", bad: "Đơn vị đang mở mà không còn ai quản lý tài khoản.", of: "org" },
-  no_totp: { name: "Xác thực hai lớp", good: "Mọi bác sĩ và quản trị đã bật.", bad: "Bác sĩ hoặc quản trị chưa bật xác thực hai lớp. Bản chạy trên máy chưa có mật khẩu nên chưa bật được.", of: "user" },
+  no_totp: { name: "Xác thực hai lớp", good: "Mọi bác sĩ và quản trị đã bật.", bad: "Bác sĩ hoặc quản trị chưa bật xác thực hai lớp. Hệ thống chưa mở tính năng này nên chưa ai bật được.", of: "user" },
   failed_logins: { name: "Đăng nhập sai nhiều lần", good: "Không tài khoản nào sai từ 5 lần.", bad: "Đã nhập sai từ 5 lần.", of: "user" },
   dev_login: { name: "Đăng nhập giả lập", good: "Đang tắt.", bad: "Đang mở: ai dùng máy này cũng vào được mọi tài khoản mà không cần mật khẩu. Chỉ bật khi chạy thử.", of: "text" },
   no_rate_limit: { name: "Giới hạn số lần gọi", good: "Redis đang đếm số lần gọi của từng người.", bad: "Redis không trả lời nên hiện không ai bị giới hạn số lần gọi.", of: "text" },
