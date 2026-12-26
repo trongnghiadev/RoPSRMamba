@@ -5,7 +5,8 @@
 Biến môi trường: MONGO_URI, MONGO_DB (mặc định rop_ops), REDIS_URL (bỏ trống = không cache),
 RATE_LIMIT_PER_MIN (mặc định 120), API_TOKEN_SECRET, QUEUE_URL (bỏ trống = không nhận yêu cầu suy luận),
 BUCKET (bỏ trống = không trả đường dẫn ảnh và Grad-CAM), VECTOR_SEARCH (`atlas` = dùng index Atlas; mặc định `exact`, tính chính xác bằng numpy),
-DEV_LOGIN (`1` = mở đăng nhập giả lập cho người dùng mô phỏng; chỉ dùng trên máy).
+DEV_LOGIN (`1` = mở đăng nhập giả lập cho người dùng mô phỏng; chỉ dùng trên máy),
+COGNITO_CLIENT_ID và COGNITO_DOMAIN (có cả hai = đăng nhập bằng Cognito; chạy sau API Gateway, xem `services/api/lambda_handler.py`).
 """
 import json
 import logging
@@ -95,10 +96,12 @@ def jsonable(doc):
     return json.loads(json.dumps(doc, default=lambda o: o.isoformat() if isinstance(o, datetime) else str(o)))
 
 
-def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, queue=None, storage=None, dev_login=None):
+def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, queue=None, storage=None, dev_login=None, cognito=None):
     dev_login = os.environ.get("DEV_LOGIN") == "1" if dev_login is None else dev_login
     if dev_login and any(os.environ.get(k) for k in ("AWS_LAMBDA_FUNCTION_NAME", "AWS_EXECUTION_ENV", "ECS_CONTAINER_METADATA_URI_V4")):
         raise RuntimeError("DEV_LOGIN cho vào bằng tên người dùng, chỉ dùng trên máy")
+    if cognito is None and os.environ.get("COGNITO_CLIENT_ID") and os.environ.get("COGNITO_DOMAIN"):
+        cognito = {"client_id": os.environ["COGNITO_CLIENT_ID"], "domain": os.environ["COGNITO_DOMAIN"]}
     mongo_uri = mongo_uri or os.environ.get("MONGO_URI", "mongodb://localhost:27017/?directConnection=true")
     db = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)[mongo_db or os.environ.get("MONGO_DB", "rop_ops")]
     cache = Cache(redis_url if redis_url is not None else os.environ.get("REDIS_URL", ""))
@@ -107,7 +110,7 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
         queue = SqsQueue(os.environ["QUEUE_URL"])
     if storage is None and os.environ.get("BUCKET"):
         storage = S3Storage(os.environ["BUCKET"])
-    app = FastAPI(title="ROP API (prototype)")
+    app = FastAPI(title="ROP API (prototype)", **({"docs_url": None, "redoc_url": None, "openapi_url": None} if cognito else {}))          # trang tài liệu API chỉ mở trên máy
     exact_slots = app.state.exact_slots = threading.BoundedSemaphore(EXACT_SLOTS)
     app.state.db, app.state.cache, app.state.fills = db, cache, 0
 
@@ -159,6 +162,27 @@ def create_app(mongo_uri=None, mongo_db=None, redis_url=None, rate_limit=None, q
     def health():
         db.command("ping")
         return {"mongo": "ok", "redis": "ok" if cache._do(lambda r: r.ping(), False) else "unavailable"}
+
+    @app.get("/auth/config")
+    def auth_config():
+        """Trang đăng nhập hỏi trước khi có phiên: đăng nhập bằng cách nào. Không có gì bí mật ở đây."""
+        return {"mode": "cognito", **cognito} if cognito else {"mode": "dev" if dev_login else "off"}
+
+    if cognito:
+        @app.post("/auth/token")
+        def exchange(request: Request):
+            """Đổi ID token của Cognito lấy token của API (15 phút, kèm phiên bản quyền). API Gateway đã kiểm chữ ký, hạn và client; hàm chỉ đọc
+            kết quả nó gắn vào sự kiện, thứ mà người gọi không tự gửi được. Tới bằng đường không qua bước kiểm đó thì không có kết quả, và bị từ chối."""
+            c = auth.gateway_claims(request.scope.get("aws.event"))
+            if not c or c.get("token_use") != "id" or c.get("aud") != cognito["client_id"] or not c.get("cognito:username"):
+                raise HTTPException(401, "invalid_token")
+            uid = c["cognito:username"]
+            if not cache.allow(uid, "login", limit):
+                raise HTTPException(429, "rate_limited")
+            perm = permissions(uid)
+            if perm["status"] != "active":
+                raise HTTPException(401, "org_locked" if perm["status"] == "locked" else "user_disabled")
+            return {"token": auth.mint(uid, perm["version"]), "user_id": uid, "expires_in": auth.TOKEN_TTL_S}
 
     if dev_login:
         def on_this_machine(request: Request):

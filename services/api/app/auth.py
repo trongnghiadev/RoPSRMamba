@@ -1,4 +1,4 @@
-"""Token giả lập cho prototype: người dùng mô phỏng không có mật khẩu; chỉ có `/dev/login` khi DEV_LOGIN=1.
+"""Token của API. Trên máy: `/dev/login` cấp cho người dùng mô phỏng, không cần mật khẩu. Trên AWS: `/auth/token` đổi từ ID token của Cognito.
 Token = base64url(JSON {sub, pv, exp}) + HMAC-SHA256. `pv` là perm_version lúc cấp token (đề tài §6.14)."""
 import base64
 import hashlib
@@ -19,6 +19,14 @@ def _b64(b):
 def mint(user_id, perm_version, ttl=TOKEN_TTL_S):
     body = _b64(json.dumps({"sub": user_id, "pv": perm_version, "exp": int(time.time()) + ttl}).encode())
     return body + "." + _b64(hmac.new(SECRET, body.encode(), hashlib.sha256).digest())
+
+
+def gateway_claims(event):
+    """Nội dung ID token mà API Gateway đã kiểm (JWT authorizer), hoặc None."""
+    try:
+        return event["requestContext"]["authorizer"]["jwt"]["claims"] or None
+    except (KeyError, TypeError):
+        return None
 
 
 def verify(token):

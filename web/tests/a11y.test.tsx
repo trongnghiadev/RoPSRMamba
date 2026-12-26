@@ -40,6 +40,7 @@ const API: Record<string, unknown> = {
     facets: { label: { rop: 3, no_rop: 2 }, split: { train: 4, none: 1 }, flag: { none: 1, too_dark: 2 }, dup: { near: 2, exact: 0 }, device: { none: 5 }, source: { s: 5 }, status: { ingested: 60, excluded: 1 } } },
   "/orgs/o/duplicates": { page: 0, page_size: 10, total: 2, differ: { label: 1, split: 0, eye: 0, patient: 0 }, compared: { label: 2, split: 2, eye: 0, patient: 1 }, groups: [{ differ: ["label"], unknown: ["eye"], images: [shot("i1"), shot("i2")] }, { differ: [], unknown: ["eye", "patient"], images: [shot("i4"), shot("i5")] }] },
   ...ADMIN_API,
+  "/auth/config": { mode: "dev" },
   "/dev/users": [{ id: "u1", name: "Nguyễn Văn An", org_id: "o", roles: ["doctor"], permissions: ALL }],
   "/orgs/o/live": { minutes: Array.from({ length: 15 }, (_, i) => ({ ...row, minute: row.minute + 60 * i })), total: row, waiting: 1, latency_s: { p50: 3, p95: 8, over_max: 0 }, drift_now: true, drift_watched: true, cost_usd_estimate: 0.01 },
   "/orgs/o/drift": { watched: true, window: 100, consecutive: 2, images: 3, since: 1.7e9, last: 1.7e9, closed: 3, alert: ["resolution"],
@@ -173,15 +174,16 @@ test("chọn người khác trong lúc chờ: phản hồi đến muộn của n
 });
 
 test("danh sách tài khoản: đang tải, API chưa mở, lỗi rồi thử lại, và trống", async () => {
-  let list: () => Response | Promise<Response> = () => new Promise<Response>(() => {});
-  const start = () => open("/sign-in/", { signedIn: false, answer: (p) => (p === "/dev/users" ? (list() as Response) : undefined) });
+  let list: () => Response | Promise<Response> = () => new Promise<Response>(() => {}), mode = "dev";
+  const start = () => open("/sign-in/", { signedIn: false, answer: (p) => (p === "/dev/users" ? (list() as Response) : p === "/auth/config" ? reply({ mode }) : undefined) });
   start();
   await screen.findByRole("heading", { name: "Đăng nhập" });
   expect([screen.queryByRole("alert"), screen.queryByRole("button", { name: "Thử lại" })]).toEqual([null, null]);
   cleanup();
-  list = () => reply({ detail: "Not Found" }, 404);
+  mode = "off";
   start();
   expect((await screen.findByRole("alert")).textContent).toMatch(/DEV_LOGIN=1/);
+  mode = "dev";
   list = () => reply([]);
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText(/chưa có người dùng nào/)).toBeTruthy();
