@@ -113,6 +113,7 @@ def report():
     for d in parts.get("warm", []) + parts.get("load", []):
         for name, s in d["summary"].items():
             rate = f", {s['images_per_min']:.0f} ảnh/phút" if "images_per_min" in s else ""
+            rate += f", {s['cold']} lần nguội" if s.get("cold") else ""
             print(f"{d['part']} {name}: {s['n']} ảnh, p50 {s['p50_ms']:.0f} ms, p95 {s['p95_ms']:.0f} ms, {s['usd_per_1000']:.4f} USD/1.000 ảnh{rate}; "
                   f"bằng tiền một endpoint GPU ở {s['images_per_hour_equal_gpu']:,.0f} ảnh/giờ")
 
@@ -124,8 +125,11 @@ def main(argv):
         sys.exit(__doc__)
     import boto3
     from botocore.config import Config
-    client = boto3.client("lambda", config=Config(read_timeout=130, max_pool_connections=MAX_PARALLEL, retries={"max_attempts": 1}))
-    part, lake = argv[:2]
+    client = boto3.client("lambda", config=Config(read_timeout=130, max_pool_connections=MAX_PARALLEL, retries={"total_max_attempts": 1}))      # không gọi lại
+    return measure(client, argv[0], argv[1], int(argv[2]) if argv[0] == "load" else None)
+
+
+def measure(client, part, lake, n=None):
     if part == "cold":
         rows, _ = run(client, events(lake, MAX_PARALLEL, {MODEL}), MAX_PARALLEL)
         rows = [r for r in rows if r["cold"]]
@@ -142,7 +146,6 @@ def main(argv):
             kept[name] = [r for r in rows if not r["cold"]]
             out[name] = summary(kept[name])
         return save(part, {"summary": out, "rows": kept})
-    n = int(argv[2])
     rows, wall = run(client, events(lake, n, {MODEL}), 3)
     if len(rows) != n:
         raise RuntimeError(f"chỉ có {len(rows)} ảnh")

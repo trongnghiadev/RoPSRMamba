@@ -1,6 +1,8 @@
 import base64
 import io
 import json
+import threading
+import time
 
 import pytest
 
@@ -56,9 +58,84 @@ def test_invoke_checks_the_answer():
 
 def test_run_leaves_room_for_the_api():
     c = Client()
+    assert e7.invoke(Client(body={"cold": True, "ms": {}, "models": [{"id": "a", "prob": 0.5}]}), {"image_key": "k", "models": []}, {"a": 0.0})["cold"]
     rows, wall = e7.run(c, [({"image_key": "k", "models": []}, {"a": 0.0})] * 7, 3)
     assert len(rows) == len(c.calls) == 7 and wall > 0
     with pytest.raises(ValueError):
         e7.run(c, [], e7.MAX_PARALLEL + 1)
     s = e7.summary(rows)
     assert (s["n"], s["p50_ms"], s["peak_mb"], s["steps_p50_ms"]) == (7, 700.1, 1103, {"load_models": 0})
+
+
+def test_worst_model_decides():
+    body = {"cold": False, "ms": {"load_models": 0}, "models": [{"id": "a", "prob": 0.5}, {"id": "b", "prob": 0.9}]}
+    with pytest.raises(RuntimeError):
+        e7.invoke(Client(body=body), {"image_key": "k", "models": []}, {"a": 0.0, "b": 0.0})
+
+
+def row(ms, init=None, cold=False):
+    return {"ms": ms, "billed_ms": ms, "memory_mb": 1024, "peak_mb": 10, "init_ms": init, "cold": cold, "steps": {"m": ms}, "prob_diff": 0}
+
+
+def test_summary_tail():
+    s = e7.summary([row(ms) for ms in range(1, 101)])
+    assert (s["p50_ms"], s["p95_ms"], s["max_ms"]) == (50, 95, 100)
+
+
+def test_run_parallel_is_what_was_asked():
+    lock, state = threading.Lock(), {"now": 0, "top": 0}
+
+    class Slow(Client):
+        def invoke(self, **kw):
+            with lock:
+                state["now"] += 1
+                state["top"] = max(state["top"], state["now"])
+            time.sleep(0.05)
+            with lock:
+                state["now"] -= 1
+            return super().invoke(**kw)
+
+    e7.run(Slow(), [({"image_key": "k", "models": []}, {"a": 0.0})] * 9, 3)
+    assert state["top"] == 3
+
+
+@pytest.fixture
+def lab(monkeypatch, tmp_path):
+    """Thay phần gọi Lambda bằng các dòng đo cho sẵn; `calls` giữ số lời gọi cùng lúc."""
+    calls = []
+
+    def setup(rows, wall=30.0):
+        def run(client, ev, parallel):
+            calls.append((len(ev), parallel))
+            return [dict(r) for r in rows[:len(ev)]], wall
+        monkeypatch.setattr(e7, "OUT", str(tmp_path))
+        monkeypatch.setattr(e7, "events", lambda lake, n, models=None: [None] * n)
+        monkeypatch.setattr(e7, "run", run)
+        return calls, lambda: json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    return setup
+
+
+def test_cold_keeps_only_cold_starts(lab, capsys):
+    calls, saved = lab([row(100, 400, True), row(1), row(200, 400, True), row(1), row(1)])
+    e7.measure(None, "cold", "lake")
+    assert calls == [(5, 5)] and [r["ms"] for r in saved()["rows"]] == [100, 200]
+    e7.report()
+    assert "2 lần, p50 500 ms, p95 600 ms" in capsys.readouterr().out
+
+
+def test_warm_drops_cold_starts(lab):
+    calls, saved = lab([row(9000, 400, True)] + [row(10)] * 99)
+    e7.measure(None, "warm", "lake")
+    assert calls == [(1, 1), (100, 1), (1, 1), (30, 1)]
+    assert saved()["summary"]["DenseNet-121"]["n"] == 99 and saved()["summary"]["DenseNet-121"]["max_ms"] == 10
+
+
+def test_load_rate_and_cold_count(lab, capsys):
+    calls, saved = lab([row(10, 400, True)] + [row(10)] * 59)
+    e7.measure(None, "load", "lake", 60)
+    s = saved()["summary"]["60 ảnh"]
+    assert calls == [(60, 3)] and s["images_per_min"] == 120 and s["cold"] == 1
+    e7.report()
+    assert "120 ảnh/phút, 1 lần nguội" in capsys.readouterr().out
+    with pytest.raises(RuntimeError):
+        e7.measure(None, "load", "lake", 61)

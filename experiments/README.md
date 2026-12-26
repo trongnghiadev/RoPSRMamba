@@ -1005,10 +1005,10 @@ python -m experiments.e7_lambda report
 | DenseNet-121, 3 lời gọi cùng lúc | 1.000 | 599 | 768 | 231 | 0,029 |
 | Cả bốn mô hình, lần lượt | 30 | 1.184 | 1.682 | | 0,060 |
 
-- **Khởi động nguội:** 5 lần, tổng thời gian khởi động và chạy từ 2,1 đến 4,3 giây, trung vị 2,3 giây. Lần gọi đầu tiên ngay sau khi deploy lâu hơn nhiều: 16 giây, đo một lần từ máy cá nhân.
+- **Khởi động nguội:** 5 lần, tổng thời gian khởi động và chạy từ 2,1 đến 4,3 giây, trung vị 2,3 giây. Lần gọi đầu tiên ngay sau khi deploy lâu hơn nhiều: 15,3 giây, đọc một lần từ nhật ký Lambda, không phải do script này đo.
 - **Mô hình chiếm khoảng một nửa thời gian:** 306 ms trên 599 ms. Phần còn lại là tiền xử lý (168 ms), đọc ảnh từ S3 (58 ms) và đo chất lượng (22 ms).
-- **Ảnh chậm là ảnh HVDROPDB:** 12 ảnh trên 0,9 giây trong 1.000 ảnh đều thuộc bộ này, chậm ở bước tiền xử lý (501 ms so với 168 ms). Mẫu 100 ảnh có p95 cao hơn vì chứa 25% ảnh HVDROPDB, trong khi mẫu 1.000 ảnh chỉ có 2,5%.
-- **INT8 không dùng được:** không bản nén nào của bốn mô hình đạt tiêu chí AUC, nên không đo trên Lambda. Bản nén tĩnh của DenseNet-121 cho mọi ảnh cùng một điểm (AUC 0,5).
-- **So với GPU, chỉ theo bảng giá:** một endpoint SageMaker `ml.g4dn.xlarge` giá 0,8106 USD/giờ, tính cả lúc không có ảnh, khoảng 592 USD nếu bật cả tháng. Số tiền một giờ đó trả được khoảng 27.600 ảnh trên Lambda. Dưới mức này thì Lambda rẻ hơn.
+- **Ảnh chậm nhất đều là ảnh HVDROPDB:** trong 1.000 ảnh có 12 ảnh trên 0,9 giây, và cả 12 thuộc bộ này (trên 25 ảnh của bộ). Chúng chậm ở bước tiền xử lý (501 ms so với 168 ms) và đo chất lượng (122 ms so với 22 ms). Mẫu 100 ảnh có p95 cao hơn vì chứa 25% ảnh HVDROPDB, trong khi mẫu 1.000 ảnh chỉ có 2,5%.
+- **INT8 chưa dùng được:** với hai cấu hình nén đã thử, không bản nào của bốn mô hình đạt tiêu chí AUC, nên không đo trên Lambda. Xception trượt sát ngưỡng: cận dưới −0,0106 và −0,0110, tiêu chí là trên −0,01. Bản nén tĩnh của DenseNet-121 cho mọi ảnh cùng một điểm (AUC 0,5).
+- **So với GPU, chỉ theo bảng giá:** một endpoint SageMaker `ml.g4dn.xlarge` giá 0,8106 USD/giờ, tính cả lúc không có ảnh, khoảng 592 USD nếu bật cả tháng. Số tiền một giờ đó trả được khoảng 27.600 ảnh trên Lambda. Dưới mức này thì Lambda rẻ hơn. Lần đo này mới đạt khoảng 13.900 ảnh/giờ với 3 lời gọi cùng lúc, nên chưa kiểm được Lambda có chạy tới mức đó hay không.
 
-Giới hạn: chi phí chỉ gồm thời gian chạy và lời gọi Lambda theo giá niêm yết, chưa có SQS, S3, MongoDB và chưa trừ hạn mức miễn phí. Số ảnh/phút gồm cả đường mạng từ máy cá nhân tới AWS. Khởi động nguội mới có 5 mẫu, lấy trong một đợt. Chưa đo tốc độ trên GPU và PyTorch CPU. Độ trễ người dùng thấy, qua hàng đợi và cơ sở dữ liệu, thuộc E13.
+Giới hạn: chi phí chỉ gồm thời gian chạy và lời gọi Lambda theo giá niêm yết, chưa có SQS, S3, MongoDB và chưa trừ hạn mức miễn phí; các lần chạy trong bảng không có lần khởi động nguội nào. Số ảnh/phút gồm cả đường mạng từ máy cá nhân tới AWS. Khởi động nguội mới có 5 mẫu, lấy trong một đợt. Chưa đo tốc độ trên GPU và PyTorch CPU. Độ trễ người dùng thấy, qua hàng đợi và cơ sở dữ liệu, thuộc E13.
