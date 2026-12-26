@@ -959,3 +959,26 @@ Ba lỗi tìm ra và đã sửa trong `services/api/app`:
 
 Giới hạn: 200 luồng trong một tiến trình, không phải 200 Lambda. `fenced_update` chưa có job nào gọi: J1 vẫn chưa có khóa. Ở mô hình và ngân sách ε, lúc treo nằm trước cả lệnh ghi có điều kiện; bằng
 chứng về ghi chen nhau lấy từ phần bắn đồng thời và phần Redis bị ngắt. Chưa đo số byte Athena quét. Cần đo lại trên Atlas, Upstash và Lambda.
+
+## E1: thu nhận ảnh trên AWS (26/12/2026)
+
+`experiments/e1_ingest.py` đọc nhật ký của hàm `rop-ingest`, giờ S3 ghi object và `updated_at` trong MongoDB Atlas; chỉ đọc. Hàm 1 GB, tối đa 5 lần gọi song song, mỗi lần tối đa 10 tin.
+
+```powershell
+python -m experiments.e1_ingest --bucket <bucket> --mongo-host <cụm Atlas> --since 2026-12-26T01:40:00Z
+```
+
+Nạp toàn bộ 5 nguồn: 11.141 tệp ảnh của 10.958 ảnh khác nhau. Số dưới đây lấy từ 7 đợt, mỗi đợt 1.500 ảnh gửi trong khoảng 15 giây.
+
+| Chỉ số | Trung vị của 7 đợt | Khoảng |
+|---|---|---|
+| Thông lượng (ảnh/phút) | 893 (IQR 854–911) | 824–994 |
+| Độ trễ S3 → MongoDB, p50 (giây) | 14,8 | 10,8–17,5 |
+| Độ trễ S3 → MongoDB, p95 (giây) | 41,1 | 29,9–49,7 |
+| Thời gian xử lý một ảnh trong hàm (ms) | 182 | 147–187 |
+
+- **Không có lỗi:** 0 tin lỗi trên 11.141, hàng đợi lỗi rỗng.
+- **Không trùng:** số bản ghi giữ nguyên 10.958. So với bản sao lưu trước khi nạp, chỉ `s3.bronze`, `s3.thumb` và `updated_at` đổi. Đọc thử 150 ảnh: điểm ảnh giống gốc và không còn EXIF.
+- **Độ trễ chủ yếu là chờ trong hàng đợi:** cả 7 đợt đều chạm mức 5 lần gọi song song. Khi tải lần lượt 20 ảnh thì trung vị là 11,8 giây, lâu nhất 21,0 giây.
+
+Giới hạn: độ trễ chỉ tính trên ảnh Ostrava (khoảng 800 ảnh mỗi đợt), vì bốn nguồn kia được nạp bằng tin gửi thẳng vào hàng đợi, không ghi lại object. Giờ của S3 làm tròn đến giây. Mọi ảnh đều đã có bản ghi từ trước nên đây là thời gian cập nhật, chưa phải chèn mới. Các đợt chạy nối tiếp trong một buổi. Chưa đo đồng bộ MongoDB → Iceberg trên AWS và số thao tác đỉnh trên Atlas.
