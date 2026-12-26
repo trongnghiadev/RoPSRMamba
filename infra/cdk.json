@@ -3,6 +3,7 @@
   "context": {
     "retainData": "true",
     "cloudFront": "false",
+    "inferenceImage": "sha256:51dfce6f84dfe4c0b5f9f47f49237981e3f43b63e283dc5e37c1bbf3f6cc7666",
     "@aws-cdk/core:defaultCrossStackReferences": "strong",
     "@aws-cdk/aws-s3:serverAccessLogsUseBucketPolicy": true
   }

@@ -88,7 +88,7 @@ Một ảnh `objects/bronze/` và danh sách mô hình → logit và xác suất
 - ONNX Runtime mặc định gửi telemetry về Microsoft; image tắt bằng `ORT_DISABLE_TELEMETRY=1`.
 - Ảnh hỏng trả về `error`. Yêu cầu sai, lỗi S3 hoặc mô hình không khớp thì ném lỗi.
 
-Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`), chưa deploy. Chưa có image trên ECR. Khi deploy, user Atlas của role suy luận cần thêm quyền đọc `images`.
+Hàng đợi, DLQ, hàm và lịch quét nằm trong stack `RopInference` (`infra/rop_infra/inference.py`). Digest của image đang dùng ghi ở `inferenceImage` trong `infra/cdk.json`. User Atlas của role suy luận cần ghi `jobs`, `predictions` và đọc `models`, `images`.
 
 Biến môi trường: `BUCKET`, `MONGO_URI_PARAM`, `REDIS_URL_PARAM` (tên tham số SSM) trên AWS; `DRIFT_BASELINE` nếu bật drift, `ALERT_TOPIC_ARN` nếu gửi thông báo drift; `LAKE_DIR` (thư mục cùng bố cục với bucket), `MONGO_URI`, `REDIS_URL` khi chạy trên máy; `MONGO_DB` mặc định `rop_ops`.
 
