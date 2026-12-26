@@ -131,7 +131,7 @@ Tập so sánh gồm 7.260 ảnh train/val/test. Không tính test_external (She
 
 Khi chia theo ảnh, trung bình 443 trong 702 bệnh nhân có từ 2 ảnh (khoảng 63 %) bị tách ra nhiều split. Các nhóm bị tách chứa 6.086 trong 7.260 ảnh, khoảng 84 %. Số 0 bệnh nhân rò của J6 chỉ tính trên ảnh có `patient_key`. 163 ảnh HVDROPDB không có mã bệnh nhân (R12), mỗi ảnh là một nhóm riêng trừ ảnh thuộc nhóm trùng, nên với chúng không kiểm tra được rò rỉ theo bệnh nhân.
 
-Đây là mức rò rỉ pipeline chặn được, chưa phải số đo ảnh hưởng lên độ chính xác mô hình; phần đó thuộc RQ11/E19.
+Đây là mức rò rỉ pipeline chặn được, chưa phải số đo ảnh hưởng lên độ chính xác mô hình; phần đó ở mục E11.
 
 **E6 — tái lập `data_version`** (bảng `local.gold.data_versions`; checksum của J8 là sha256 của danh sách (split, shard, sha256 từng shard) đã sắp, nên chỉ trùng khi mọi byte của mọi shard trùng)
 
@@ -1051,3 +1051,53 @@ docker compose -f docker/compose.yaml run --rm --no-deps spark python3 -m experi
 - **Ảnh hỏng:** tệp rỗng, trang HTML và tệp cụt bị từ chối ở cả JPEG, PNG, TIFF. PNG bị đổi bit cũng bị từ chối nhờ mã kiểm trong tệp. **JPEG và TIFF bị đổi bit hay mất một khối ở giữa vẫn được nhận**, vì hai định dạng này không có mã kiểm. Ảnh gửi từ trang web tránh được trường hợp này khi hỏng trên đường truyền, vì trình duyệt gửi kèm SHA-256 để S3 đối chiếu. Ảnh chép thẳng vào `landing/` hoặc đã hỏng từ nguồn thì chưa phát hiện được.
 
 Giới hạn: SQS và S3 là bản thay thế trên máy, chưa giết hàm thật trên AWS và chưa thử hai lần giao chạy song song. Chưa phủ phần ghi thống kê drift (đang tắt) và nhánh hàm báo lỗi `internal_error` ở lần giao cuối. J1 thử với 3.000 document trên một máy, mỗi điểm 3 lần, warehouse là thư mục chứ không phải Glue Catalog. TIFF chỉ thử loại không nén. Phần huấn luyện dùng mạng nhỏ trên CPU và checkpoint ghi vào đĩa, không phải Google Drive. Chưa thử MongoDB hay Redis ngắt giữa chừng (E18 có phần Redis).
+
+## E11: ảnh hưởng của sửa dữ liệu lên chỉ số mô hình (26/12/2026)
+
+Cùng một mô hình, cùng cấu hình, chỉ khác bộ ảnh và cách chia tập. Mô hình là bộ phân loại trên embedding ResNet-34 (ImageNet, không tinh chỉnh): hồi quy logistic, và 5-NN làm ví dụ về mô hình dễ nhớ ảnh đã thấy. AUC chấm chéo 5 phần, lặp 5 lần. Shenzhen (703 ảnh) không nằm trong phiên bản nào, dùng làm thước đo chung.
+
+```powershell
+docker compose -f docker/compose.yaml run --rm --no-deps spark python3 -m experiments.e11_repair export
+python -m experiments.e11_repair
+```
+
+| Phiên bản dữ liệu | Số tệp | Ảnh test có ảnh cùng nhóm trong train | Logistic: AUC báo cáo | Logistic: Shenzhen | 5-NN: AUC báo cáo | 5-NN: Shenzhen |
+|---|---|---|---|---|---|---|
+| (a) gộp thô, chia theo tệp | 7.371 | 89,3 % | 0,961 | 0,978 | 0,959 | 0,840 |
+| (b) khử trùng, chia theo bệnh nhân | 7.294 | 14,4 % | 0,924 | 0,978 | 0,794 | 0,840 |
+| (c) sửa đủ, chia theo nhóm | 7.260 | 0,0 % | 0,926 | 0,977 | 0,805 | 0,841 |
+| (c) sửa đủ nhưng chia theo ảnh | 7.260 | 89,2 % | 0,961 | 0,977 | 0,959 | 0,841 |
+| (d) như (c), bỏ 113 ảnh nghi sai nhãn khi huấn luyện | 7.260 | 0,0 % | 0,927 | 0,978 | 0,808 | 0,842 |
+
+Hiệu AUC, CI 95 % bootstrap theo nhóm bệnh nhân (1.000 lần):
+
+| Hiệu | Logistic | 5-NN |
+|---|---|---|
+| (a) − (c): tổng mức thổi phồng | +0,035 (+0,017 đến +0,049) | +0,154 (+0,085 đến +0,202) |
+| chia theo ảnh − chia theo nhóm, cùng ảnh của (c) | +0,035 (+0,016 đến +0,050) | +0,154 (+0,085 đến +0,202) |
+| (b) − (c): phần sửa thêm sau khi đã chia theo bệnh nhân | −0,001 (−0,006 đến +0,005) | −0,011 (−0,030 đến +0,005) |
+| (d) − (c): bỏ ảnh nghi sai nhãn | +0,002 (−0,002 đến +0,004) | +0,003 (−0,000 đến +0,006) |
+
+- **Dữ liệu chưa sửa làm AUC báo cáo cao hơn, còn mô hình không tốt hơn.** Trên Shenzhen, mô hình huấn luyện từ (a) và (c) chênh nhau dưới 0,001. Cùng là 5-NN, (a) báo 0,96 còn chia đúng chỉ được 0,81.
+- **Gần như toàn bộ mức thổi phồng do chia theo ảnh.** Lấy đúng bộ ảnh đã sửa mà chia theo ảnh thì AUC cũng tăng như (a).
+- **Chưa đo được tác dụng riêng của các bước sửa khác lên AUC.** Các khoảng tin cậy ở hai dòng cuối của bảng trên chứa 0. Hiệu (b) − (c) gộp nhiều việc: cách ly ảnh mâu thuẫn nhãn, gộp cặp nghi sinh đôi, giữ lại ảnh gần trùng trong cùng nhóm, và bỏ ảnh dính với Shenzhen. 50 trong 70 ảnh có ở (b) mà không có ở (c) thuộc việc cuối, chủ yếu để giữ sạch tập test ngoài chứ không phải sửa lỗi. Ở hai số đo phụ của 5-NN, khoảng tin cậy không chứa 0: (b) − (c) chỉ tính cặp cùng nguồn là −0,029 (−0,061 đến −0,003), (d) − (c) trên Shenzhen là +0,002 (+0,000 đến +0,004). Hiệu đầu chưa tính dao động do chia phần, hiệu sau có cận dưới sát 0, và cả hai nằm trong nhiều số đo phụ, nên không dùng để kết luận.
+- **Mức 14,4 % của (b)** đến từ 14 nhóm mà nguồn ghi hai mã bệnh nhân (nghi sinh đôi hoặc có ảnh trùng nhau), gồm 1.178 ảnh, nhóm lớn nhất 567 ảnh. AUC của (b) không cao hơn (c), nên chưa thấy phần rò rỉ này làm tăng điểm.
+- **Mức thổi phồng tùy bộ dữ liệu.** Ostrava có nhiều ảnh mỗi bệnh nhân và lệch nhiều nhất; hai bộ còn lại lệch ít:
+
+| Nguồn | Logistic: (a) / (c) | 5-NN: (a) / (c) |
+|---|---|---|
+| Ostrava (171 nhóm, nhóm lớn nhất 576 ảnh) | 0,962 / 0,911 | 0,976 / 0,745 |
+| ROP-VL (964 nhóm, nhiều nhất 6 ảnh) | 0,919 / 0,915 | 0,839 / 0,825 |
+| HVDROPDB (không có mã bệnh nhân) | 0,942 / 0,937 | 0,883 / 0,873 |
+
+- Đổi mức phạt L2 từ 1 đến 10.000, hiệu (a) − (c) của logistic nằm trong 0,027–0,040 (mỗi mức chạy một lần chia phần).
+- AUC trên Shenzhen của logistic cao hơn AUC nội bộ. Ảnh Shenzhen dễ phân biệt hơn với mô hình này, nên chỉ so cột Shenzhen giữa các phiên bản, không so với cột nội bộ.
+
+Giới hạn:
+- Đây là mô hình trên đặc trưng cố định. CNN tinh chỉnh có thể nhớ ảnh nhiều hơn hồi quy logistic; cần GPU nên chưa đo.
+- Bản "gộp thô" vẫn dùng ảnh đã qua tiền xử lý và ánh xạ nhãn chung. Ảnh hưởng của chữ in đè trên 3.426 ảnh Ostrava và của cách gộp nhãn tùy tiện chưa được tính.
+- Bootstrap giữ nguyên điểm số, không huấn luyện lại. Riêng việc chia phần đã làm AUC dao động (độ lệch chuẩn giữa 5 lần): (b) 0,008 và (c) 0,006 với logistic, (b) 0,033 và (c) 0,010 với 5-NN; khoảng tin cậy chưa gồm phần này.
+- Dùng chấm chéo thay cho một lần chia 70/15/15. Ảnh của tập test có tham gia, nhưng không dùng kết quả này để chọn mô hình.
+- Ostrava chỉ có 17 trong 171 nhóm có ảnh dương, nên số của Ostrava phụ thuộc vào ít bệnh nhân.
+- Nhánh (d) chỉ có cờ cho ảnh thuộc tập train cũ, và 60 trong 113 cờ nằm ở một nhóm. Phần lớn cờ chưa đủ căn cứ là nhãn sai (xem mục ảnh nghi sai nhãn), nên đây không phải phép đo tác dụng của việc sửa nhãn.
+- 163 ảnh HVDROPDB không có mã bệnh nhân nên không biết có rò rỉ hay không.
