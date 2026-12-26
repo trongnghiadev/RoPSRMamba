@@ -17,6 +17,22 @@ docker compose -f docker/compose.yaml exec spark python3 -m experiments.rq1_summ
 
 `make_scaled` chép `images` k lần vào DB riêng `rop_bench` (`_id` thêm `-r{k}`, `bench_only: true`) và xuất bản Parquet tương ứng. **Dữ liệu nhân bản chỉ dùng đo hiệu năng**, không dùng cho thống kê hay huấn luyện.
 
+## Bảng kết quả chung
+
+`results_table.py` đọc thẳng các tệp số đo trong `work/` rồi ghi `work/stats/results/ket_qua.md` và `ket_qua.csv`. Mọi kết quả lấy từ tệp, không gõ tay; tên dòng, vài mô tả điều kiện đo và phần giới hạn thì viết sẵn trong mã. Mỗi thí nghiệm có mẫu, số lần đo, nơi chạy và tệp nguồn; chỗ nào dễ hiểu sai thì có ghi chú dưới bảng.
+
+```powershell
+python -m experiments.results_table bench      # một lần: đọc các đợt E3, E10, E19 đã chọn từ pipeline_runs (chỉ đọc)
+python -m experiments.results_table
+```
+
+- Thiếu tệp thì ghi "chưa có số đo"; không tính được thì ghi "không tính được", không ghi 0. Thiếu cột, hoặc số dòng của một thí nghiệm khác với số đã khai trong mã (`ROWS`), thì script dừng.
+- Lặp dưới 5 lần thì được đánh dấu (hiện có thông lượng của E7, 1 lần). Cột "Số lần đo" để trống ở các số p50, p95 lấy từ nhiều request trong một đợt: đó cũng mới là một đợt đo.
+- Chưa có số đo: E9 (chi phí thật) và E13 (chưa chạy trên AWS; các lần chạy thử trên máy không được tính).
+- E3, E10, E19 lấy đúng đợt chạy mà phần dưới phân tích, không lấy đợt mới nhất.
+- Bảng chỉ lấy các con số chính. Đủ số, cách đo và giới hạn ở mục riêng của từng thí nghiệm bên dưới, riêng E15 ở thẻ sức khỏe trong `reports/`.
+- Có nhiều tệp cùng loại (E1, E7) thì lấy tệp đo nhiều nhất, không lấy tệp mới nhất.
+
 ## Kết quả trên prototype (22/12/2026)
 
 Máy: container Docker 8 nhân, MongoDB và Spark cùng máy (chưa có chi phí mạng). Thời gian là trung vị 5 lần, giây; bộ nhớ đỉnh trong CSV gồm cả JVM của Spark ở mọi cấu hình nên không dùng để so bộ nhớ. Số dưới đây lấy từ các batch ghi trong `pipeline_runs` (cột `batch`). Chạy lại toàn bộ cho trung vị lệch tới khoảng 50% so với lần trước (Pandas 1× gần gấp đôi nhưng chỉ chênh 0,03 s), nên chênh lệch dưới khoảng 0,1 s không nên diễn giải; thứ tự các engine ở E3 và kết quả đúng/sai ở E19 không đổi giữa các lần chạy.
