@@ -15,7 +15,10 @@ def handler(event, context, root=ROOT):
     path = event.get("rawPath", "/").lstrip("/")
     # địa chỉ của một trang (không có đuôi tệp) dùng chung index.html, trình duyệt tự chọn trang
     name = path if "." in path.rsplit("/", 1)[-1] else "index.html"
-    full = os.path.realpath(os.path.join(root, name))
+    try:
+        full = os.path.realpath(os.path.join(root, name))
+    except ValueError:                                                    # ký tự không thể có trong tên tệp, ví dụ byte 0
+        full = ""
     kind = name.rsplit(".", 1)[-1].lower()
     if not full.startswith(root + os.sep) or kind not in TYPES or not os.path.isfile(full):
         return {"statusCode": 404, "headers": {**HEADERS, "content-type": "text/plain; charset=utf-8", "cache-control": "no-store"}, "body": "Không có tệp này."}

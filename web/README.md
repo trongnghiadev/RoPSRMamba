@@ -1,6 +1,6 @@
 # Trang web
 
-React và TypeScript, build bằng Vite thành tệp tĩnh để đặt lên S3 + CloudFront (đề tài §6.9). Hiện mới chạy trên máy. Bố cục và phần lớn component gốc lấy từ [shadcn-admin](https://github.com/satnaing/shadcn-admin) của Sat Naing, và [shadcn/ui](https://github.com/shadcn-ui/ui), đều theo giấy phép MIT ([LICENSE-shadcn-admin](LICENSE-shadcn-admin), [LICENSE-shadcn-ui](LICENSE-shadcn-ui)).
+React và TypeScript, build bằng Vite thành tệp tĩnh để đặt lên AWS (đề tài §6.9): S3 + CloudFront, hoặc API Gateway phục vụ luôn khi chưa dùng được CloudFront; xem `RopServe` trong [infra](../infra/README.md). Bố cục và phần lớn component gốc lấy từ [shadcn-admin](https://github.com/satnaing/shadcn-admin) của Sat Naing, và [shadcn/ui](https://github.com/shadcn-ui/ui), đều theo giấy phép MIT ([LICENSE-shadcn-admin](LICENSE-shadcn-admin), [LICENSE-shadcn-ui](LICENSE-shadcn-ui)).
 
 | Việc | Dùng |
 |---|---|
@@ -91,7 +91,7 @@ npm --prefix web run dev
 
 - Giao diện chỉ ẩn trang không có quyền; API mới là nơi kiểm quyền.
 - Trang đăng nhập (`/sign-in/`) chỉ chọn tài khoản mô phỏng, không có mật khẩu. Mở thẳng một trang khi chưa đăng nhập thì được đưa tới đây rồi quay lại đúng trang đó; `redirect` chỉ nhận các trang có trong `src/lib/pages.ts`.
-- Token nằm trong `sessionStorage`, sống 15 phút và được xin lại qua `/dev/login`. Khi lên AWS phần này thay bằng Cognito, và CloudFront phải chuyển `/api/*` tới API Gateway, bỏ tiền tố `/api`. CloudFront cũng cần một function thêm `index.html` vào đường dẫn thư mục (`/live/` → `/live/index.html`), nếu không mở thẳng hay tải lại các trang con sẽ lỗi; bản build đã có sẵn tệp ở từng thư mục, và `404.html` cho địa chỉ lạ. Phần này chưa có trong `infra/`.
+- Token nằm trong `sessionStorage`, sống 15 phút. Bản trên máy xin lại qua `/dev/login`; trên AWS người dùng nhập mật khẩu ở trang của Cognito rồi API đổi lấy token. `RopServe` trong `infra/` lo phần còn lại: chuyển `/api/*` tới API và trả `index.html` cho mọi địa chỉ trang, nên mở thẳng hay tải lại một trang con vẫn được.
 - Giá trị chưa rõ được vẽ riêng, không gộp với "không ROP". Ô bị ẩn ghi "ẩn", không ghi 0.
 - Trang tải ảnh kiểm định dạng, cỡ, ảnh trùng và tính SHA-256 ngay trên máy, rồi gửi thẳng lên kho tệp. Tên tệp không rời khỏi trình duyệt. Trang không tự nhận ra chữ in trên ảnh, nên bắt người dùng xem từng ảnh và xác nhận. Tính SHA-256 cần trang mở bằng https hoặc localhost.
 - Ảnh gửi hỏng thì còn trong danh sách để gửi lại. Nếu tải lại trang trước khi gửi lại, ảnh đó hiện "Đang xử lý" tới hết 15 phút rồi báo chưa thấy ảnh.

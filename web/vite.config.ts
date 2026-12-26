@@ -16,7 +16,7 @@ const folders = (): Plugin => ({
 
 const API = process.env.API_URL ?? "http://127.0.0.1:8000";
 
-// Khi phát triển, Vite chuyển /api/* tới API nên trình duyệt chỉ thấy một nguồn, không cần CORS. Trên AWS việc này là của CloudFront.
+// Khi phát triển, Vite chuyển /api/* tới API nên trình duyệt chỉ thấy một nguồn, không cần CORS. Trên AWS việc này là của CloudFront hoặc API Gateway.
 export default defineConfig({
   plugins: [react(), tailwindcss(), folders()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") } },

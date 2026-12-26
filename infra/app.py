@@ -34,7 +34,8 @@ def build(app):
     inference = InferenceStack(app, "RopInference", env=env, bucket_name=base.bucket.bucket_name, alarm_topic=base.topic,
                                image_digest=app.node.try_get_context("inferenceImage"), drift_baseline=app.node.try_get_context("driftBaseline"))
     inference.add_stack_dependency(catalog)
-    front = app.node.try_get_context("cloudFront") or "true"
+    front = app.node.try_get_context("cloudFront")
+    front = "true" if front is None else str(front).lower()              # cdk.json ghi "false" hay false đều được
     if front not in ("true", "false"):
         raise ValueError(f"cloudFront phải là true hoặc false, không phải {front!r}")
     serve = ServeStack(app, "RopServe", env=env, bucket_name=base.bucket.bucket_name, vector_search=app.node.try_get_context("vectorSearch"),

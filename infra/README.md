@@ -43,6 +43,8 @@ docker compose -f docker/compose.yaml run --rm infra cdk synth --quiet
 docker compose -f docker/compose.yaml run --rm infra python3 -m pytest tests -q -p no:cacheprovider
 ```
 
+Khi `cloudFront` là `false`, synth cần bản build của trang web: chạy `npm --prefix web ci` và `npm --prefix web run build` trước.
+
 `cdk synth` chạy kèm cdk-nag (bộ AwsSolutions): vi phạm chưa ghi lý do sẽ làm synth thất bại. Các ngoại lệ đều có lý do trong mã (`ack(...)`). Test kiểm thêm: quyền chỉ có `*` ở cuối prefix đã định, mỗi role chỉ ghi được prefix của mình, chỉ Spark ghi được Glue, không có khóa truy cập trong template, không có dịch vụ cấm, và một ca đối chứng chứng minh cdk-nag thật sự chặn quyền `*`.
 
 ## Deploy

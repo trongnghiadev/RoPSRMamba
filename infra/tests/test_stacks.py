@@ -618,7 +618,8 @@ def test_serve_only_the_sign_in_route_takes_a_cognito_token(serve):
     t = serve[1]
     routes = {v["Properties"]["RouteKey"]: v["Properties"] for v in resources(t, "AWS::ApiGatewayV2::Route").values()}
     site = {k for k in routes if not k.split()[1].startswith("/api/")}
-    assert set(routes) - site == {"POST /api/auth/token", "ANY /api/{proxy+}"} and site in (set(), {"GET /", "GET /{proxy+}"})
+    assert set(routes) - site == {"POST /api/auth/token", "ANY /api/{proxy+}"} 
+    assert site == ({"GET /", "GET /{proxy+}"} if "AWS::CloudFront::Distribution" not in {v["Type"] for v in resources(t).values()} else set())
     assert routes["POST /api/auth/token"]["AuthorizationType"] == "JWT" and routes["ANY /api/{proxy+}"].get("AuthorizationType", "NONE") == "NONE"
     jwt = one(t, "AWS::ApiGatewayV2::Authorizer")
     client, = resources(t, "AWS::Cognito::UserPoolClient")
@@ -657,9 +658,11 @@ def function(t, name):
 def test_serve_both_ways_send_the_same_security_headers(cdn, gateway):
     sent = flat(function(gateway[1], "rop-site")["Environment"]["Variables"]["HEADERS"])
     conf = one(cdn[1], "AWS::CloudFront::ResponseHeadersPolicy")["ResponseHeadersPolicyConfig"]["SecurityHeadersConfig"]
-    names = re.findall(r'"([a-z-]+)":"', sent)
-    assert set(names) == {"content-security-policy", "x-content-type-options", "x-frame-options", "referrer-policy", "strict-transport-security"} and len(conf) == len(names)
-    assert f'"content-security-policy":"{flat(conf["ContentSecurityPolicy"]["ContentSecurityPolicy"])}"' in sent
+    same = {"content-security-policy": flat(conf["ContentSecurityPolicy"]["ContentSecurityPolicy"]), "x-content-type-options": "nosniff",
+            "x-frame-options": conf["FrameOptions"]["FrameOption"], "referrer-policy": conf["ReferrerPolicy"]["ReferrerPolicy"],
+            "strict-transport-security": f"max-age={conf['StrictTransportSecurity']['AccessControlMaxAgeSec']}"}
+    assert "ContentTypeOptions" in conf and len(conf) == len(same) and same["x-frame-options"] == "DENY"
+    assert sent == "{" + ",".join(f'"{k}":"{v}"' for k, v in same.items()) + "}"
 
 
 def test_serve_gateway_mode_needs_no_cloudfront(gateway):
@@ -669,19 +672,31 @@ def test_serve_gateway_mode_needs_no_cloudfront(gateway):
     role, = resources(t, "AWS::IAM::Role")
     mine = [s for v in resources(t, "AWS::IAM::Policy").values() if v["Properties"]["Roles"] == [{"Ref": role}] for s in v["Properties"]["PolicyDocument"]["Statement"]]
     assert {a for s in mine for a in as_list(s["Action"])} == {"logs:CreateLogStream", "logs:PutLogEvents"}
+    log, = resources(t, "AWS::Logs::LogGroup").keys() & {k for k in resources(t) if k.startswith("SiteLogs")}
+    assert [s["Resource"] for s in mine] == [{"Fn::GetAtt": [log, "Arn"]}]
     assert "execute-api" in flat(one(t, "AWS::Cognito::UserPoolClient")["CallbackURLs"][0])
     with pytest.raises(ValueError, match="cloudFront"):
         synth(cloudFront="yes")
 
 
-def test_site_handler(tmp_path):
+@pytest.mark.parametrize("value, cloudfront", [(None, True), (True, True), ("true", True), (False, False), ("false", False)])
+def test_serve_switch_reads_json_booleans(value, cloudfront):
+    """Gõ false không có dấu nháy mà vẫn ra CloudFront thì deploy nhầm."""
+    app = synth(cloudFront=value)[0]
+    assert ("AWS::CloudFront::Distribution" in {v["Type"] for v in resources(Template.from_stack(app.node.find_child("RopServe"))).values()}) is cloudfront
+
+
+def test_site_handler(tmp_path, monkeypatch):
     """Trang nào cũng trả index.html; tệp lạ và đường dẫn đi ra ngoài thư mục thì 404."""
     import base64
     import gzip
     import os
 
-    from services.site.handler import handler
+    from services.site import handler as site
+    monkeypatch.setattr(site, "HEADERS", {"x-frame-options": "DENY"})
     root = tmp_path / "site"
+    (tmp_path / "site2").mkdir()
+    (tmp_path / "site2" / "ben-canh.js").write_text("x")
     (root / "assets").mkdir(parents=True)
     (root / "index.html").write_text("trang", encoding="utf-8")
     (root / "assets" / "a-1.js").write_text("js", encoding="utf-8")
@@ -690,17 +705,20 @@ def test_site_handler(tmp_path):
     (tmp_path / "bimat.js").write_text("x")
 
     def get(path, **h):
-        r = handler({"rawPath": path, "headers": h}, None, root=os.path.realpath(root))
+        r = site.handler({"rawPath": path, "headers": h}, None, root=os.path.realpath(root))
+        assert r["headers"]["x-frame-options"] == "DENY", path                       # cả 200 lẫn 404
         return r["statusCode"], r["headers"], base64.b64decode(r["body"]) if r.get("isBase64Encoded") else r["body"]
     for path in ("/", "/live/", "/admin/jobs", "/sign-in/"):
         code, head, body = get(path)
         assert (code, body.decode(), head["cache-control"]) == (200, "trang", "no-cache") and head["content-type"].startswith("text/html")
     code, head, body = get("/assets/a-1.js")
     assert (code, body) == (200, b"js") and "immutable" in head["cache-control"] and "content-encoding" not in head and head["content-type"].startswith("text/javascript")
+    assert head["vary"] == "accept-encoding"
     code, head, body = get("/assets/a-1.js", **{"Accept-Encoding": "gzip, br"})
     assert head["content-encoding"] == "gzip" and gzip.decompress(body) == b"js"
-    for path in ("/khong-co.js", "/../bimat.js", "/assets/../../bimat.js", "//bimat.js", "/la.txt", "/assets/a-1.js.gz"):
-        assert get(path)[0] == 404, path
+    for path in ("/khong-co.js", "/../bimat.js", "/assets/../../bimat.js", "//bimat.js", "/la.txt", "/assets/a-1.js.gz", "/../site2/ben-canh.js", "/assets/khong-co.js", "/a\0.js"):
+        code, head, _ = get(path)
+        assert (code, head["cache-control"]) == (404, "no-store"), path
 
 
 def test_site_bundle(tmp_path, monkeypatch):
@@ -713,13 +731,20 @@ def test_site_bundle(tmp_path, monkeypatch):
     (tmp_path / "out" / "assets").mkdir(parents=True)
     (tmp_path / "out" / "index.html").write_text("trang", encoding="utf-8")
     (tmp_path / "out" / "assets" / "a.woff2").write_bytes(b"f")
+    for f in ("a.js", "a.css"):
+        (tmp_path / "out" / "assets" / f).write_text(f, encoding="utf-8")
     (tmp_path / "goi").mkdir()
     old = s.site_hash()
     assert s.SiteBundle().try_bundle(str(tmp_path / "goi"))
     assert gzip.decompress((tmp_path / "goi/site/index.html.gz").read_bytes()).decode() == "trang" and (tmp_path / "goi/handler.py").exists()
     assert (tmp_path / "goi/site/assets/a.woff2").exists() and not (tmp_path / "goi/site/assets/a.woff2.gz").exists()
+    assert [gzip.decompress((tmp_path / f"goi/site/assets/{f}.gz").read_bytes()).decode() for f in ("a.js", "a.css")] == ["a.js", "a.css"]
     (tmp_path / "out" / "index.html").write_text("trang 2", encoding="utf-8")
-    assert s.site_hash() != old
+    new = s.site_hash()
+    assert new != old
+    (tmp_path / "handler.py").write_text("khác", encoding="utf-8")                   # sửa hàm mà không sửa trang cũng phải deploy lại
+    monkeypatch.setattr(s, "SITE_CODE", str(tmp_path / "handler.py"))
+    assert s.site_hash() != new
 
 
 def test_serve_csp(cdn):
@@ -744,7 +769,7 @@ def test_serve_function(serve):
     assert flat(env["QUEUE_URL"]).endswith("/rop-inference") and {"COGNITO_CLIENT_ID", "COGNITO_DOMAIN", "BUCKET"} <= set(env)
     assert [k for k, v in resources(t, "AWS::IAM::Role").items() if "Api" in k] == []
     stage = one(t, "AWS::ApiGatewayV2::Stage")
-    assert stage["DefaultRouteSettings"]["ThrottlingRateLimit"] <= 50
+    assert stage["DefaultRouteSettings"]["ThrottlingRateLimit"] == (20 if "AWS::CloudFront::Distribution" in {v["Type"] for v in resources(t).values()} else 50)
     assert not re.search(r"sourceIp|querystring|claims|\$context\.path", flat(stage["AccessLogSettings"]["Format"]), re.I)
 
 
