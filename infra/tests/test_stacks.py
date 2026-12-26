@@ -337,7 +337,7 @@ def test_ingest_notification_only_landing(ingest):
     qc = n["NotificationConfiguration"]["QueueConfigurations"]
     assert len(qc) == 1 and qc[0]["Events"] == ["s3:ObjectCreated:*"]
     rules = qc[0]["Filter"]["Key"]["FilterRules"]
-    assert rules == [{"Name": "prefix", "Value": "landing/source="}]
+    assert rules == [{"Name": "prefix", "Value": "landing/source%3D"}]          # "=" phải mã hóa, nếu không S3 không khớp ảnh nào
     assert n["Managed"] is False                                       # bucket nhập vào: giữ cấu hình thông báo khác
 
 
