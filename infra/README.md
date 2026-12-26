@@ -63,6 +63,8 @@ Thêm `-c alertEmail=<email>` vào lệnh deploy nếu muốn nhận cảnh báo
 
 Thêm `-c webOrigin=https://<tên miền>` để trang web ở đúng địa chỉ đó gửi ảnh thẳng lên bucket (CORS, chỉ PUT). Lần deploy sau của `RopBase` thiếu tham số này thì CORS bị gỡ và trang tải ảnh không gửi được.
 
+Hai budget không trừ tín dụng (`IncludeCredit: false`): tài khoản gói Free trả bằng tín dụng, để mặc định thì budget luôn ghi 0 USD và không cảnh báo. Số tín dụng còn lại: `aws freetier get-account-plan-state --region us-east-1`.
+
 Budget `rop-glue-jobs` lọc theo tên dịch vụ `AWS Glue` trong Cost Explorer. Sau lần tính phí Glue đầu tiên, xem `aws ce get-dimension-values --dimension SERVICE` để chắc tên đúng, vì tên sai thì budget âm thầm ghi $0.
 
 Trước khi deploy `RopIngest`:

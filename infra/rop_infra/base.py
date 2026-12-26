@@ -111,13 +111,15 @@ class BaseStack(Stack):
                     threshold_type="PERCENTAGE"),
                 subscribers=[budgets.CfnBudget.SubscriberProperty(subscription_type="SNS", address=topic.topic_arn)])
 
+        # không trừ tín dụng: gói Free trả bằng tín dụng, trừ đi thì budget luôn thấy 0 và không bao giờ cảnh báo
+        gross = budgets.CfnBudget.CostTypesProperty(include_credit=False)
         budgets.CfnBudget(self, "MonthlyBudget", budget=budgets.CfnBudget.BudgetDataProperty(
-            budget_name="rop-monthly", budget_type="COST", time_unit="MONTHLY",
+            budget_name="rop-monthly", budget_type="COST", time_unit="MONTHLY", cost_types=gross,
             budget_limit=budgets.CfnBudget.SpendProperty(amount=monthly_usd, unit="USD")),
             notifications_with_subscribers=[notify("ACTUAL", 50), notify("ACTUAL", 80), notify("ACTUAL", 100),
                                             notify("FORECASTED", 100)])
         budgets.CfnBudget(self, "SparkBudget", budget=budgets.CfnBudget.BudgetDataProperty(
-            budget_name="rop-glue-jobs", budget_type="COST", time_unit="ANNUALLY",
+            budget_name="rop-glue-jobs", budget_type="COST", time_unit="ANNUALLY", cost_types=gross,
             time_period=budgets.CfnBudget.TimePeriodProperty(start=SPARK_BUDGET_START),
             cost_filters={"Service": SPARK_SERVICE_NAMES},
             budget_limit=budgets.CfnBudget.SpendProperty(amount=spark_usd, unit="USD")),
