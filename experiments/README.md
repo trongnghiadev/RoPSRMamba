@@ -986,3 +986,29 @@ Nạp toàn bộ 5 nguồn: 11.141 tệp ảnh của 10.958 ảnh khác nhau. S�
 - **Tải lần lượt 20 ảnh, không có hàng chờ:** trung vị vẫn 11,8 giây, lâu nhất 21,0 giây. Hàng đợi được cấu hình gom tin tối đa 5 giây trước khi gọi hàm; phần còn lại chưa tách riêng để đo.
 
 Giới hạn: độ trễ chỉ tính trên ảnh Ostrava (khoảng 800 ảnh mỗi đợt), vì bốn nguồn kia được nạp bằng tin gửi thẳng vào hàng đợi, không ghi lại object; không suy số này ra cho khoảng 700 ảnh còn lại của mỗi đợt, vốn được gửi sau. Hàm lấy `updated_at` ngay trước khi ghi ảnh và ghi MongoDB, nên độ trễ chưa gồm các bước ghi đó. Giờ của S3 làm tròn đến giây. Mọi ảnh đều đã có bản ghi từ trước nên đây là thời gian cập nhật, chưa phải chèn mới. Các đợt chạy nối tiếp trong một buổi. Chưa đo đồng bộ MongoDB → Iceberg trên AWS và số thao tác đỉnh trên Atlas.
+
+## E7: suy luận trên Lambda (26/12/2026)
+
+`experiments/e7_lambda.py` gọi thẳng hàm `rop-inference` (3.008 MB, x86, FP32) trên ảnh val rồi đọc thời gian Lambda tự báo. Không đi qua hàng đợi, không ghi dự đoán hay job. Mỗi lần gọi đều so xác suất với kết quả ONNX đã đo; lệch lớn nhất dưới 1e-15.
+
+```powershell
+python -m experiments.e7_lambda cold work/lake        # hàm phải nghỉ một lúc trước đó
+python -m experiments.e7_lambda warm work/lake
+python -m experiments.e7_lambda load work/lake 1000
+python -m experiments.e7_lambda report
+```
+
+| Cách gọi | Số ảnh | p50 (ms) | p95 (ms) | Ảnh/phút | USD/1.000 ảnh |
+|---|---|---|---|---|---|
+| DenseNet-121, lần lượt | 100 | 552 | 1.031 | | 0,029 |
+| DenseNet-121, 3 lời gọi cùng lúc | 100 | 610 | 1.076 | 211 | 0,032 |
+| DenseNet-121, 3 lời gọi cùng lúc | 1.000 | 599 | 768 | 231 | 0,029 |
+| Cả bốn mô hình, lần lượt | 30 | 1.184 | 1.682 | | 0,060 |
+
+- **Khởi động nguội:** 5 lần, tổng thời gian khởi động và chạy từ 2,1 đến 4,3 giây, trung vị 2,3 giây. Lần gọi đầu tiên ngay sau khi deploy lâu hơn nhiều: 15,3 giây, đọc một lần từ nhật ký Lambda, không phải do script này đo.
+- **Mô hình chiếm khoảng một nửa thời gian:** 306 ms trên 599 ms. Phần còn lại là tiền xử lý (168 ms), đọc ảnh từ S3 (58 ms) và đo chất lượng (22 ms).
+- **Ảnh chậm nhất đều là ảnh HVDROPDB:** trong 1.000 ảnh có 12 ảnh trên 0,9 giây, và cả 12 thuộc bộ này (trên 25 ảnh của bộ). Chúng chậm ở bước tiền xử lý (501 ms so với 168 ms) và đo chất lượng (122 ms so với 22 ms). Mẫu 100 ảnh có p95 cao hơn vì chứa 25% ảnh HVDROPDB, trong khi mẫu 1.000 ảnh chỉ có 2,5%.
+- **INT8 chưa dùng được:** với hai cấu hình nén đã thử, không bản nào của bốn mô hình đạt tiêu chí AUC, nên không đo trên Lambda. Xception trượt sát ngưỡng: cận dưới −0,0106 và −0,0110, tiêu chí là trên −0,01. Bản nén tĩnh của DenseNet-121 cho mọi ảnh cùng một điểm (AUC 0,5).
+- **So với GPU, chỉ theo bảng giá:** một endpoint SageMaker `ml.g4dn.xlarge` giá 0,8106 USD/giờ, tính cả lúc không có ảnh, khoảng 592 USD nếu bật cả tháng. Số tiền một giờ đó trả được khoảng 27.600 ảnh trên Lambda. Dưới mức này thì Lambda rẻ hơn. Lần đo này mới đạt khoảng 13.900 ảnh/giờ với 3 lời gọi cùng lúc, nên chưa kiểm được Lambda có chạy tới mức đó hay không.
+
+Giới hạn: chi phí chỉ gồm thời gian chạy và lời gọi Lambda theo giá niêm yết, chưa có SQS, S3, MongoDB và chưa trừ hạn mức miễn phí; các lần chạy trong bảng không có lần khởi động nguội nào. Số ảnh/phút gồm cả đường mạng từ máy cá nhân tới AWS. Khởi động nguội mới có 5 mẫu, lấy trong một đợt. Chưa đo tốc độ trên GPU và PyTorch CPU. Độ trễ người dùng thấy, qua hàng đợi và cơ sở dữ liệu, thuộc E13.
