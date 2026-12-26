@@ -1101,3 +1101,64 @@ Giới hạn:
 - Ostrava chỉ có 17 trong 171 nhóm có ảnh dương, nên số của Ostrava phụ thuộc vào ít bệnh nhân.
 - Nhánh (d) chỉ có cờ cho ảnh thuộc tập train cũ, và 60 trong 113 cờ nằm ở một nhóm. Phần lớn cờ chưa đủ căn cứ là nhãn sai (xem mục ảnh nghi sai nhãn), nên đây không phải phép đo tác dụng của việc sửa nhãn.
 - 163 ảnh HVDROPDB không có mã bệnh nhân nên không biết có rò rỉ hay không.
+
+## E5: cách lưu bảng, bản cục bộ (26/12/2026)
+
+Cùng các dòng và cột của `bronze.images` (cột lồng được làm phẳng vì CSV không chứa được), lưu theo bảy cách rồi chạy bốn truy vấn bằng Spark. Parquet và Iceberg đều nén zstd; CSV có bản không nén và bản nén gzip. Mỗi ô là trung vị của 6 lần đo sau 2 vòng khởi động; bảy cách phải cho cùng kết quả, nếu không script dừng. Số byte không đổi qua các lần lặp, nhưng đổi khi dựng lại bảng vì thứ tự dòng khác: hai lần dựng ở cỡ 100×, Spark đọc 87 và 128 MB cho cùng câu lấy mọi cột từ Parquet.
+
+```powershell
+docker compose -f docker/compose.yaml run --rm --no-deps spark python3 -m experiments.e5_layouts
+```
+
+Mỗi ô ghi: MB cần đọc / MB Spark đọc / giây. "Cần đọc" tính từ chân tệp Parquet: các cột cần dùng ở những nhóm dòng không loại được, cộng chân tệp; CSV thì là cả tệp. "Spark đọc" là bộ đếm của Hadoop, gồm cả metadata và phần đọc dư khi mở tệp.
+
+Cỡ thật, 10.958 dòng:
+
+| Cách lưu | Số tệp | Dung lượng (MB) | Đếm theo nguồn và nhãn, cả bảng | Chất lượng ảnh theo máy, một nguồn | Mọi cột của một nguồn | Tìm một ảnh theo mã |
+|---|---|---|---|---|---|---|
+| CSV | 1 | 5,07 | 5,07 / 5,18 / 0,11 | 5,07 / 5,18 / 0,12 | 5,07 / 5,18 / 0,09 | 5,07 / 5,18 / 0,09 |
+| CSV nén gzip | 1 | 0,99 | 0,99 / 0,99 / 0,12 | 0,99 / 0,99 / 0,11 | 0,99 / 0,99 / 0,10 | 0,99 / 0,99 / 0,10 |
+| Parquet | 1 | 1,44 | 0,01 / 0,15 / 0,07 | 0,05 / 0,29 / 0,08 | 1,44 / 1,54 / 0,07 | 1,44 / 1,48 / 0,07 |
+| Iceberg, không phân vùng | 1 | 1,44 | 0,01 / 0,16 / 0,07 | 0,05 / 0,23 / 0,09 | 1,44 / 1,55 / 0,06 | 1,44 / 1,48 / 0,06 |
+| Iceberg, phân vùng theo nguồn | 5 | 1,47 | 0,03 / 0,43 / 0,08 | 0,01 / 0,09 / 0,08 | 0,05 / 0,08 / 0,05 | 1,46 / 1,53 / 0,08 |
+| Như trên, ghi bằng 100 lần nối nhỏ | 499 | 5,29 | 2,28 / 7,81 / 0,60 | 0,46 / 1,61 / 0,19 | 0,62 / 1,49 / 0,31 | 4,48 / 7,74 / 1,28 |
+| Như trên, sau khi gộp tệp | 5 | 1,47 | 0,03 / 0,55 / 0,11 | 0,01 / 0,21 / 0,09 | 0,05 / 0,20 / 0,06 | 1,47 / 1,65 / 0,09 |
+
+Nhân 100, 1.095.800 dòng:
+
+| Cách lưu | Số tệp | Dung lượng (MB) | Đếm theo nguồn và nhãn, cả bảng | Chất lượng ảnh theo máy, một nguồn | Mọi cột của một nguồn | Tìm một ảnh theo mã |
+|---|---|---|---|---|---|---|
+| CSV | 10 | 507 | 507 / 511 / 1,34 | 507 / 511 / 1,15 | 507 / 511 / 1,82 | 507 / 511 / 1,42 |
+| CSV nén gzip | 10 | 104 | 104 / 104 / 1,72 | 104 / 104 / 1,54 | 104 / 104 / 2,29 | 104 / 104 / 1,83 |
+| Parquet | 10 | 132 | 0,47 / 1,53 / 0,14 | 2,91 / 5,09 / 0,12 | 132 / 128 / 0,89 | 132 / 134 / 0,60 |
+| Iceberg, không phân vùng | 10 | 132 | 0,46 / 1,51 / 0,12 | 2,91 / 4,17 / 0,11 | 132 / 134 / 0,82 | 132 / 134 / 0,45 |
+| Iceberg, phân vùng theo nguồn | 5 | 127 | 0,24 / 0,82 / 0,12 | 0,16 / 0,36 / 0,08 | 3,72 / 3,78 / 0,40 | 127 / 128 / 0,52 |
+| Như trên, ghi bằng 100 lần nối nhỏ | 500 | 146 | 2,58 / 41,2 / 0,57 | 1,03 / 7,51 / 0,17 | 4,88 / 5,82 / 0,64 | 145 / 151 / 1,32 |
+| Như trên, sau khi gộp tệp | 5 | 127 | 0,24 / 0,94 / 0,12 | 0,16 / 0,48 / 0,08 | 3,72 / 3,90 / 0,43 | 127 / 128 / 0,52 |
+
+- **Ở cỡ thật, cách lưu chưa làm tiền quét khác nhau.** Cả bảng chỉ 1–5,3 MB, dưới mức tính tối thiểu 10 MB mỗi truy vấn của Athena, nên theo bảng giá mọi ô đều là 50 USD cho một triệu truy vấn. Số này chưa gồm tiền yêu cầu đọc S3, vốn tăng theo số tệp phải mở và bất lợi cho bảng vụn. Về thời gian, sáu cách lưu ít tệp đều có trung vị dưới 0,15 giây.
+- **Định dạng cột có lợi khi truy vấn chỉ cần vài cột.** Ở cỡ 100×, câu đếm cần 0,47 MB với Parquet, còn CSV phải đọc cả tệp: 507 MB, hoặc 104 MB nếu nén gzip.
+- **Lấy mọi cột thì Parquet không tiết kiệm hơn CSV nén.** Với dữ liệu này, CSV nén gzip nhỏ hơn cả Parquet (104 so với 132 MB). Lợi ở câu này đến từ phân vùng: từ 132 xuống 3,72 MB.
+- **Phân vùng theo nguồn chỉ giúp khi truy vấn lọc theo nguồn.** Tìm một ảnh theo mã gần như không giảm (127 so với 132 MB), nên việc này để cho MongoDB.
+- **Iceberg không phân vùng cần đọc bằng Parquet.** Phần lợi về byte đến từ định dạng cột và phân vùng, không phải từ riêng Iceberg.
+- **Tệp vụn mới là vấn đề thật ở cỡ này.** 100 lần nối nhỏ tạo 499 tệp, nặng gấp 3,6 lần. Câu đếm phải đọc 7,81 MB thay vì 0,55 MB và mất 0,60 giây thay vì 0,11 giây. Gộp tệp mất khoảng 3 giây và đưa bảng về 5 tệp.
+- **Gộp tệp không dọn metadata.** Sau khi gộp, metadata vẫn 8,27 MB. Cho snapshot cũ hết hạn chỉ còn 6,56 MB, vì phần lớn là các phiên bản `metadata.json` cũ. Bật thêm `write.metadata.delete-after-commit.enabled` và chỉ giữ một phiên bản cũ thì còn 0,15 MB. Đổi lại, bảng không còn xem hay quay về các snapshot cũ được nữa.
+
+Tiền quét ước tính cho một triệu truy vấn ở cỡ 100×, theo số MB cần đọc và giá 5 USD mỗi TB (us-east-1, vùng khác có thể khác):
+
+| Cách lưu | Đếm cả bảng | Mọi cột của một nguồn |
+|---|---|---|
+| CSV | 2.536 | 2.536 |
+| CSV nén gzip | 518 | 518 |
+| Parquet | 50 | 662 |
+| Iceberg, phân vùng theo nguồn | 50 | 50 |
+
+50 USD là mức tối thiểu.
+
+Giới hạn:
+- Chạy bằng Spark trên đĩa của một máy, chưa phải Athena trên S3. Số byte Athena tính tiền chưa đo; tiền yêu cầu S3 chưa tính.
+- Dữ liệu nhân bản chép lại các dòng thật với mã mới, nên nén tốt hơn dữ liệu thật ở cùng cỡ. Cỡ 100× chỉ để thấy xu hướng.
+- "Cần đọc" chỉ tính bỏ cả cột và cả nhóm dòng. Spark còn bỏ được từng trang, nên với Parquet nó có thể đọc ít hơn (128 so với 132 MB).
+- Câu tìm theo mã dùng một mã nằm giữa bảng. Mã nằm sát đầu hoặc cuối thứ tự có thể bỏ qua được nhiều tệp hơn.
+- Bảng vụn mô phỏng 100 lần đồng bộ, mỗi lần có ảnh mới từ cả năm nguồn. Đồng bộ thật có thể ít tệp hơn.
+- Các chênh lệch dưới 0,1 giây nằm trong dao động giữa các lần, không dùng để xếp hạng.
