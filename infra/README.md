@@ -87,6 +87,15 @@ Deploy `RopInference` gồm hai lần, vì hàm cần image có sẵn trong ECR:
 
 Đừng truyền digest bằng `-c`: lần deploy sau quên tham số thì CDK xóa hàm và lịch, trong khi API vẫn nhận yêu cầu. `--exclusively` để không deploy lại `RopBase`: thiếu `-c alertEmail` thì stack đó mất đăng ký email cảnh báo. Grad-CAM trên Lambda đo một lần: 4,2 giây cho một ảnh DenseNet-121 khi hàm đã khởi động sẵn; lần gọi đầu tiên sau khi deploy mất thêm khoảng 15 giây. Lô 5 tin dự kiến vừa 120 s; chưa thử lô đầy. Trước bước 3 cần có SSM `/rop/inference/mongo_uri` (dạng giống `/rop/ingest/mongo_uri`) và `/rop/redis/url`, và user Atlas của role `rop-inference` ghi được `jobs`, `predictions`, đọc được `models`, `images`.
 
+Đo phát lại (E13, `experiments/README.md`) không ghi vào `rop_ops`: tạm cho hai hàm ghi sang database `rop_replay`, đo xong thì trả lại. Bộ đếm trong Redis vẫn dùng chung, nên trang Phát lại trực tiếp hiện cả ảnh của lần đo, tối đa 2 giờ. Không đo khi đang bật `driftBaseline`.
+
+1. Trên Atlas, thêm quyền `readWrite` trên `rop_replay` cho database user của role `rop-ingest` và `rop-inference`; người chạy đo cần thêm `dbAdmin` để tạo validator.
+2. `cdk deploy RopIngest RopInference --exclusively -c mongoDb=rop_replay`.
+3. Đo xong, chạy `python -m experiments.e13_replay check --bucket <bucket>` cho tới khi nó báo hàng đợi và DLQ rỗng. Còn tin mà đã trả hàm về thì ảnh phát lại sẽ được nạp vào `rop_ops`. Tin của lần đo nằm trong DLQ thì xem lý do rồi xóa, **không gửi lại**.
+4. Chạy lại lệnh ở bước 2 **không có** `-c mongoDb`, rồi chạy `check` lần nữa: cả hai hàm phải ghi vào `rop_ops`.
+
+Trong lúc đo, ảnh tải từ trang web sẽ không vào hệ thống và yêu cầu dự đoán từ trang web bị bỏ qua, nên đừng dùng hai việc này.
+
 Deploy `RopServe` (trang web, API, đăng nhập). Chuẩn bị trước:
 
 - Chọn `"cloudFront"` trong `infra/cdk.json`. Đang là `false` vì AWS từ chối tạo CloudFront cho tới khi tài khoản được xác minh (lỗi 403 "Your account must be verified", phải liên hệ AWS Support). Xác minh xong thì đổi thành `true` và deploy lại. Tên miền sẽ đổi, nên phải làm lại từ bước 2.

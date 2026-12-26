@@ -475,6 +475,24 @@ def inference():
     return inference_app(inferenceImage=DIGEST)
 
 
+@pytest.mark.parametrize("ctx, want", [({}, "rop_ops"), ({"mongoDb": "rop_replay"}, "rop_replay")])
+def test_only_the_two_pipeline_functions_follow_the_database_choice(ctx, want):
+    app, *_ = synth(inferenceImage=DIGEST, **ctx)
+    got = {}
+    for stack in ("RopIngest", "RopInference", "RopServe"):
+        for v in resources(Template.from_stack(app.node.find_child(stack)), "AWS::Lambda::Function").values():
+            db = v["Properties"].get("Environment", {}).get("Variables", {}).get("MONGO_DB")
+            if db:
+                got[v["Properties"]["FunctionName"]] = db
+    assert got.pop("rop-ingest") == got.pop("rop-inference") == want
+    assert set(got.values()) <= {"rop_ops"}                          # trang web không đi theo
+
+
+def test_unknown_database_is_rejected():
+    with pytest.raises(ValueError, match="mongoDb"):
+        synth(mongoDb="rop_opps")
+
+
 def test_inference_first_deploy_has_no_function():
     """Lần deploy đầu chưa có image trong ECR: chỉ có kho và hàng đợi."""
     _, t = inference_app(inferenceImage=None)          # cdk.json có thể đã ghi digest

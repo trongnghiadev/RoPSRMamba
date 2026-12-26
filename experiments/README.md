@@ -1162,3 +1162,50 @@ Giới hạn:
 - Câu tìm theo mã dùng một mã nằm giữa bảng. Mã nằm sát đầu hoặc cuối thứ tự có thể bỏ qua được nhiều tệp hơn.
 - Bảng vụn mô phỏng 100 lần đồng bộ, mỗi lần có ảnh mới từ cả năm nguồn. Đồng bộ thật có thể ít tệp hơn.
 - Các chênh lệch dưới 0,1 giây nằm trong dao động giữa các lần, không dùng để xếp hạng.
+
+## E13: phát lại lượt khám trên AWS (chưa chạy)
+
+`experiments/e13_replay.py` gửi ảnh theo lịch của `ropctl replay` qua đúng luồng thật: S3 → SQS → `rop-ingest` → MongoDB Atlas → SQS → `rop-inference`. Mới chạy thử trên máy với 60 ảnh để kiểm script, **chưa có số đo trên AWS**.
+
+```powershell
+python -m experiments.e13_replay plan
+python -m experiments.e13_replay run --local --speed 20000 --minutes 1 --images 60
+python -m experiments.e13_replay run --bucket <bucket> --speed 1000 --minutes 10
+python -m experiments.e13_replay collect --bucket <bucket> --run <mã lần chạy>
+python -m experiments.e13_replay check --bucket <bucket>
+python -m experiments.e13_replay report
+python -m experiments.e13_replay clean --bucket <bucket> --run <mã lần chạy>
+```
+
+Trước khi chạy trên AWS phải cho hai hàm ghi tạm sang database `rop_replay` (xem `infra/README.md`); script dừng nếu hàm còn ghi vào `rop_ops`, đang theo dõi drift, hoặc hàng đợi chưa rỗng. `MONGO_URI` là địa chỉ cụm Atlas. Mốc giờ thô được lưu khi đo xong hoặc dừng vì lỗi: hỏng ở bước đọc nhật ký hay MongoDB thì chạy `collect`, không phải đo lại. `clean` chỉ đếm; thêm `--delete` mới xóa, và chỉ xóa những gì manifest của lần chạy ghi lại, khi hàng đợi đã rỗng.
+
+Chạy thẳng trên máy đo, không chạy trong container: cần AWS CLI và Python có thư viện của `services/api/requirements.txt` và `services/ingest/requirements.txt`, thêm `opencv-python-headless` và `onnxruntime`.
+
+Khóa của `aws login` hết hạn sau 15 phút, nên đừng xuất khóa ra biến môi trường. Thêm vào `~/.aws/config` một hồ sơ tự làm mới rồi đặt `$env:AWS_PROFILE = "rop-do"`:
+
+```ini
+[profile rop-do]
+region = ap-south-1
+credential_process = aws configure export-credentials --profile default --format process
+```
+
+Kế hoạch đo, mỗi lần lấy đoạn đầu của lịch năm đơn vị, mọi ảnh đều gửi dự đoán:
+
+| Hệ số tua | Đoạn lịch | Số lần | Ảnh mỗi lần | Phút dày nhất (ảnh) | Dự kiến, đủ số lần (USD) |
+|---|---|---|---|---|---|
+| 100× | 15 phút | 1 | 36 | 19 | 0,002 |
+| 1.000× | 10 phút | 1 | 291 | 49 | 0,016 |
+| 5.000× | 5 phút | 3 | 773 | 198 | 0,127 |
+| 20.000× | 2 phút | 3 | 1.258 | 677 | 0,207 |
+
+Hàm suy luận xử lý khoảng 231 ảnh/phút khi gọi thẳng (E7), nên 5.000× nằm sát mức này và 20.000× vượt hẳn. Tiền tính theo giá niêm yết, chưa trừ hạn mức miễn phí.
+
+Mỗi lần chạy ghi: độ trễ từ lúc gửi tới lúc có dự đoán, số tin chờ mỗi 5 giây, thời gian xả hết sau ảnh cuối, số hàm chạy cùng lúc, ảnh thiếu, tin vào DLQ, tin còn chờ sau khi đo, và chi phí cho 1.000 ca. Độ trễ của mỗi ảnh chia ba đoạn (cộng được theo từng ảnh, không cộng được theo phân vị): từ lúc gửi tới lúc thấy ảnh trong MongoDB, yêu cầu `/predict`, và từ lúc `/predict` trả lời tới lúc có dự đoán.
+
+Giới hạn đã biết trước khi chạy:
+- Ảnh được chép sẵn lên S3 rồi sao sang `landing/` đúng giờ, nên không đo thời gian tải ảnh từ bệnh viện.
+- API chạy trên máy đo, không phải trên Lambda. Đoạn `/predict` gồm cả đường mạng từ máy đo tới Atlas và SQS, nên được tách riêng.
+- Máy đo hỏi MongoDB khoảng mỗi giây xem ảnh đã vào chưa, nên đoạn đầu và độ trễ cả luồng dài hơn thật ít nhất nửa giây.
+- Tin bị lỗi chỉ vào DLQ sau ba lần giao, tức khoảng 18 phút (nạp ảnh) hoặc 36 phút (suy luận). Script chờ tối đa 15 phút sau ảnh cuối, nên lỗi thường hiện ở "ảnh thiếu" và "tin còn chờ" chứ chưa ở DLQ.
+- Atlas M0 không cho đọc bộ đếm thao tác qua lệnh, nên số thao tác đỉnh phải xem ở trang theo dõi của Atlas. Hạn mức lệnh Redis chưa được đo.
+- Độ dài hàng đợi do SQS báo chỉ gần đúng.

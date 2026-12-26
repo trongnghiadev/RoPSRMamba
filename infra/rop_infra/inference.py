@@ -23,7 +23,7 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 class InferenceStack(Stack):
-    def __init__(self, scope: Construct, cid: str, *, bucket_name: str, alarm_topic, image_digest=None, drift_baseline=None, **kw):
+    def __init__(self, scope: Construct, cid: str, *, bucket_name: str, alarm_topic, image_digest=None, drift_baseline=None, mongo_db="rop_ops", **kw):
         super().__init__(scope, cid, **kw)
         if image_digest and not DIGEST.fullmatch(image_digest):
             raise ValueError(f"inferenceImage phải là digest sha256:…, không phải {image_digest!r}")
@@ -57,9 +57,9 @@ class InferenceStack(Stack):
         CfnOutput(self, "RepositoryUri", value=repo.repository_uri)
         CfnOutput(self, "QueueUrl", value=queue.queue_url)            # QUEUE_URL của API
         if image_digest:
-            self.function(repo, queue, bucket_name, image_digest, alarm_topic, drift_baseline)
+            self.function(repo, queue, bucket_name, image_digest, alarm_topic, drift_baseline, mongo_db)
 
-    def function(self, repo, queue, bucket_name, image_digest, alarm_topic, drift_baseline):
+    def function(self, repo, queue, bucket_name, image_digest, alarm_topic, drift_baseline, mongo_db):
         role = iam.Role.from_role_name(self, "InferenceRole", "rop-inference", mutable=True)
         log_group = logs.LogGroup(self, "InferenceLogs", log_group_name="/aws/lambda/rop-inference",
                                   retention=logs.RetentionDays.TWO_WEEKS, removal_policy=RemovalPolicy.DESTROY)
@@ -68,7 +68,7 @@ class InferenceStack(Stack):
             code=lambda_.DockerImageCode.from_ecr(repo, tag_or_digest=image_digest), role=role,
             timeout=Duration.seconds(TIMEOUT_S), memory_size=3008, log_group=log_group,     # 3.008 MB: trần của tài khoản mới
             retry_attempts=1, max_event_age=Duration.minutes(30),       # chỉ cho lịch quét; tin SQS thử lại theo hàng đợi
-            environment={"BUCKET": bucket_name, "MONGO_URI_PARAM": "/rop/inference/mongo_uri", "MONGO_DB": "rop_ops",
+            environment={"BUCKET": bucket_name, "MONGO_URI_PARAM": "/rop/inference/mongo_uri", "MONGO_DB": mongo_db,
                          "REDIS_URL_PARAM": "/rop/redis/url", "ALERT_TOPIC_ARN": alarm_topic.topic_arn,
                          **({"DRIFT_BASELINE": drift_baseline} if drift_baseline else {})})
         alarm_topic.grant_publish(role)                                 # thông báo drift

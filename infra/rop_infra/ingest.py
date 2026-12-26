@@ -43,7 +43,7 @@ class PipBundle:
 
 
 class IngestStack(Stack):
-    def __init__(self, scope: Construct, cid: str, *, bucket_name: str, alarm_topic=None, **kw):
+    def __init__(self, scope: Construct, cid: str, *, bucket_name: str, alarm_topic=None, mongo_db="rop_ops", **kw):
         super().__init__(scope, cid, **kw)
         # role rop-ingest thuộc RopCatalog; nhập theo tên để quyền đọc hàng đợi nằm ở stack này (không vòng phụ thuộc)
         role = iam.Role.from_role_name(self, "IngestRole", "rop-ingest", mutable=True)
@@ -67,7 +67,7 @@ class IngestStack(Stack):
             self, "Ingest", function_name="rop-ingest", runtime=lambda_.Runtime.PYTHON_3_12,
             architecture=lambda_.Architecture.X86_64, handler="services.ingest.handler.lambda_handler",
             code=code, role=role, timeout=Duration.seconds(TIMEOUT_S), memory_size=1024, log_group=log_group,
-            environment={"MONGO_URI_PARAM": MONGO_URI_PARAM, "MONGO_DB": "rop_ops"})
+            environment={"MONGO_URI_PARAM": MONGO_URI_PARAM, "MONGO_DB": mongo_db})
         ack(fn, "AwsSolutions-L1", "Ghim Python 3.12 cho khớp wheel đã cài khi bundling (Pillow, pymongo)")
         # tối đa 5 hàm chạy song song: giữ số kết nối tới Atlas M0 (giới hạn 500) và 100 thao tác/s ở mức an toàn
         fn.add_event_source(sources.SqsEventSource(queue, batch_size=10, max_batching_window=Duration.seconds(5),
